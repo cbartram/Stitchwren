@@ -29,6 +29,8 @@ import java.util.Optional;
  */
 public final class Thumbnailer {
     static final int[] FABRICS = {0xECEEF1, 0x8E939B, 0x2E3238};
+    /** The margin on each side, as a part of the side of the picture. */
+    private static final float MARGIN = 0.07f;
 
     private final DesignReader reader;
 
@@ -56,7 +58,7 @@ public final class Thumbnailer {
             }
             PixelArea area;
             try {
-                area = PixelArea.fitting(bounds.get(), pixels, pixels);
+                area = area(bounds.get(), pixels);
             } catch (IllegalArgumentException e) {
                 return lasting("The design is too far from the hoop center.");
             }
@@ -87,6 +89,14 @@ public final class Thumbnailer {
 
     private static Thumbnail forNow(String reason) {
         return new Thumbnail.Broken(reason, false);
+    }
+
+    /** The design in the middle of a square picture, with a margin of fabric around it. */
+    static PixelArea area(Bounds design, int pixels) {
+        int inner = Math.max(1, pixels - 2 * Math.round(pixels * MARGIN));
+        PixelArea fitted = PixelArea.fitting(design, inner, inner);
+        int margin = (pixels - inner) / 2;
+        return new PixelArea(fitted.left() - margin, fitted.top() - margin, pixels, pixels, fitted.pixelsPerMm());
     }
 
     static Thumbnail.Picture picture(StitchPlan plan, PixelArea area, int fabric) {

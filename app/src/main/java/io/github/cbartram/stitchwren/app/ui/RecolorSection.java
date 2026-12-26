@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import javafx.beans.InvalidationListener;
+import javafx.application.Platform;
 import javafx.beans.binding.Bindings;
 import javafx.scene.Node;
 import javafx.scene.control.Alert;
@@ -31,15 +32,19 @@ import javafx.scene.layout.VBox;
 import javafx.stage.FileChooser;
 
 /**
- * The recolor controls in the properties area: change the thread of the selected block, match the design to a chart,
- * import one's own threads and reset. It takes no room while no design is open.
+ * The recolor controls in the properties area, in two parts: {@link #picked()} changes the thread of the selected part
+ * of the design, and {@link #all()} matches all of it to a chart, imports one's own threads and resets. Neither takes
+ * room while no design is open.
  */
-final class RecolorSection extends VBox implements MenuSource {
+final class RecolorSection {
     private final DesignViewModel designs;
     private final ThreadListStore store;
     private List<ThreadColor> ownThreads;
 
-    private final Label title = new Label("Thread colors");
+    private final VBox picked = new VBox();
+    private final VBox all = new VBox();
+    private final Label pickedTitle = new Label("Picked part");
+    private final Label allTitle = new Label("All threads");
     private final Label noColors = ThreadViews.wrapped("DST files hold no colors, so choose the threads here. "
             + "A PES file keeps your choice as the nearest of 64 colors, and a DST file holds none.", "hint");
     private final VBox selected = new VBox();
@@ -47,7 +52,7 @@ final class RecolorSection extends VBox implements MenuSource {
     private final ChoiceBox<ThreadChart> charts = new ChoiceBox<>();
     private final Button match = new Button("Preview match…");
     private final Button importList = new Button("Import my threads…");
-    private final Button reset = new Button("Reset colors");
+    private final Button reset = new Button("Reset threads");
     private final Label status = ThreadViews.wrapped("", "hint");
     private final VBox machine = new VBox();
 
@@ -55,15 +60,18 @@ final class RecolorSection extends VBox implements MenuSource {
         this.designs = designs;
         this.store = new ThreadListStore(settings);
         this.ownThreads = store.load();
-        getStyleClass().add("section");
-        getStylesheets().add(ThreadViews.stylesheet());
-        visibleProperty().bind(Bindings.isNotEmpty(getChildren()));
-        managedProperty().bind(visibleProperty());
+        for (VBox box : List.of(picked, all)) {
+            box.getStyleClass().add("section");
+            box.getStylesheets().add(ThreadViews.stylesheet());
+            box.visibleProperty().bind(Bindings.isNotEmpty(box.getChildren()));
+            box.managedProperty().bind(box.visibleProperty());
+        }
 
-        title.getStyleClass().add("area-title");
+        pickedTitle.getStyleClass().add("part-title");
+        allTitle.getStyleClass().add("part-title");
         selected.getStyleClass().add("recolor-group");
         machine.getStyleClass().add("recolor-group");
-        Label matchTitle = new Label("Match all blocks to");
+        Label matchTitle = new Label("Match all parts to");
         matchTitle.setLabelFor(charts);
         charts.setMaxWidth(Double.MAX_VALUE);
         charts.setMinWidth(0);
@@ -90,15 +98,25 @@ final class RecolorSection extends VBox implements MenuSource {
         show(matching);
     }
 
+    Node picked() {
+        return picked;
+    }
+
+    Node all() {
+        return all;
+    }
+
     private void show(Node matching) {
         StitchPlan plan = designs.planProperty().get();
         if (plan == null || plan.blocks().isEmpty()) {
-            getChildren().clear();
+            picked.getChildren().clear();
+            all.getChildren().clear();
             return;
         }
         // The controls stay where they are, so the keyboard focus doesn't get lost after a change.
-        if (getChildren().isEmpty()) {
-            getChildren().addAll(title, noColors, selected, change, matching, reset, machine);
+        if (picked.getChildren().isEmpty()) {
+            picked.getChildren().addAll(pickedTitle, selected, change, noColors);
+            all.getChildren().addAll(allTitle, matching, reset, machine);
         }
         boolean dst = designs.design()
                 .map(design -> design.name().toLowerCase(Locale.ROOT).endsWith(".dst"))
@@ -117,13 +135,13 @@ final class RecolorSection extends VBox implements MenuSource {
         if (none) {
             change.setAccessibleText(null);
             selected.getChildren().setAll(ThreadViews.wrapped(
-                    "Choose a block in the strip below to change its thread.", "hint"));
+                    "Choose a part in the strip below to change its thread.", "hint"));
             return;
         }
         ThreadColor thread = plan.blocks().get(block).thread();
-        HBox row = ThreadViews.row(thread, "Block " + (block + 1) + ": " + ThreadStripArea.threadName(thread));
+        HBox row = ThreadViews.row(thread, "Part " + (block + 1) + ": " + ThreadStripArea.threadName(thread));
         selected.getChildren().setAll(row);
-        change.setAccessibleText("Change thread of block " + (block + 1) + ", " + ThreadViews.spoken(thread));
+        change.setAccessibleText("Change thread of part " + (block + 1) + ", " + ThreadViews.spoken(thread));
     }
 
     /** Lists the threads that the machine will show clearly different from the chosen ones. */
@@ -133,7 +151,7 @@ final class RecolorSection extends VBox implements MenuSource {
         List<ThreadColor> used = ChartMatch.different(plan);
         if (shown == null) {
             machine.getChildren().add(ThreadViews.wrapped("This design uses " + used.size() + " different threads. "
-                    + "A PES file can tell only 64 apart, so give some blocks the same thread before saving.", "hint"));
+                    + "A PES file can tell only 64 apart, so give some parts the same thread before saving.", "hint"));
             return;
         }
         for (ThreadColor thread : used) {
@@ -173,10 +191,7 @@ final class RecolorSection extends VBox implements MenuSource {
             return;
         }
         ChangeThreadPane pane = new ChangeThreadPane(plan, block, choices());
-        Dialog<ButtonType> dialog = dialog("Change thread", pane, "Change");
-        dialog.getDialogPane().lookupButton(dialog.getDialogPane().getButtonTypes().getFirst())
-                .disableProperty().bind(pane.nothingChosen());
-        dialog.setOnShown(_ -> pane.focusThreads());
+        Dialog<ButtonType> dialog = changeDialog(pane);
         if (accepted(dialog, plan)) {
             pane.chosen().ifPresent(thread -> {
                 if (pane.allWithThread()) {
@@ -186,6 +201,15 @@ final class RecolorSection extends VBox implements MenuSource {
                 }
             });
         }
+    }
+
+    private Dialog<ButtonType> changeDialog(ChangeThreadPane pane) {
+        Dialog<ButtonType> dialog = dialog("Change thread", pane, "Change");
+        dialog.getDialogPane().lookupButton(dialog.getDialogPane().getButtonTypes().getFirst())
+                .disableProperty().bind(pane.nothingChosen());
+        // Later, because the dialog gives its default button the focus after it is shown.
+        dialog.setOnShown(_ -> Platform.runLater(() -> Platform.runLater(pane::focusThreads)));
+        return dialog;
     }
 
     private void previewMatch() {
@@ -204,7 +228,7 @@ final class RecolorSection extends VBox implements MenuSource {
         }, () -> alert("This chart has too few threads", "The design uses " + ChartMatch.different(plan).size()
                 + " different threads and " + chart.name() + " has " + chart.threads().size()
                 + ". Matching would turn different threads into one, so nothing changed. "
-                + "Add threads to your list, or first give some blocks the same thread."));
+                + "Add threads to your list, or first give some parts the same thread."));
     }
 
     private void importList() {
@@ -213,7 +237,7 @@ final class RecolorSection extends VBox implements MenuSource {
         chooser.getExtensionFilters().addAll(
                 new FileChooser.ExtensionFilter("CSV files", "*.csv", "*.CSV", "*.txt"),
                 new FileChooser.ExtensionFilter("All files", "*.*"));
-        File file = chooser.showOpenDialog(getScene().getWindow());
+        File file = chooser.showOpenDialog(picked.getScene().getWindow());
         if (file == null) {
             return;
         }
@@ -233,7 +257,7 @@ final class RecolorSection extends VBox implements MenuSource {
 
     private Dialog<ButtonType> dialog(String heading, Node content, String accept) {
         Dialog<ButtonType> dialog = new Dialog<>();
-        dialog.initOwner(getScene().getWindow());
+        dialog.initOwner(picked.getScene().getWindow());
         dialog.setTitle(heading);
         dialog.setResizable(true);
         dialog.getDialogPane().getStylesheets().add(ThreadViews.stylesheet());
@@ -264,7 +288,7 @@ final class RecolorSection extends VBox implements MenuSource {
 
     private void alert(String heading, String text) {
         Alert alert = new Alert(Alert.AlertType.ERROR);
-        alert.initOwner(getScene().getWindow());
+        alert.initOwner(picked.getScene().getWindow());
         alert.setTitle(heading);
         alert.setHeaderText(heading);
         Label content = ThreadViews.wrapped(text);

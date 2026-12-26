@@ -17,7 +17,7 @@ import javafx.scene.paint.Color;
 import javafx.scene.shape.Rectangle;
 
 /**
- * The threads of the plan in the properties area, one row for each block. It grows with the plan up to a few rows and
+ * The parts of the plan in the properties area, one row for each with its thread. It grows with the plan up to a few rows and
  * scrolls from there.
  */
 final class ThreadList extends ListView<ThreadRow> {
@@ -28,11 +28,16 @@ final class ThreadList extends ListView<ThreadRow> {
 
     ThreadList(DesignViewModel designs) {
         getStyleClass().add("thread-list");
-        setAccessibleText("Thread list");
+        setAccessibleText("List of parts");
         setFixedCellSize(ROW_HEIGHT);
         setCellFactory(_ -> new Row());
         // Later, because a click is still telling the list about itself.
-        blocks = new BlockList<>(this, designs, () -> Platform.runLater(this::reveal));
+        // A part that was picked elsewhere leaves the area around the list where it is.
+        blocks = new BlockList<>(this, designs, () -> Platform.runLater(() -> {
+            if (isFocused()) {
+                reveal();
+            }
+        }));
         // The list may be taller than the pane around it, so getting the focus shows the selected row.
         focusedProperty().addListener((_, _, focused) -> {
             if (focused) {
@@ -99,7 +104,7 @@ final class ThreadList extends ListView<ThreadRow> {
             name.setText(row.number() + ". " + row.name());
             stitches.setText(row.stitches());
             setGraphic(box);
-            setAccessibleText("Block " + row.number() + " of " + getListView().getItems().size() + ", " + row.name()
+            setAccessibleText("Part " + row.number() + " of " + getListView().getItems().size() + ", " + row.name()
                     + ", " + row.stitches());
         }
     }

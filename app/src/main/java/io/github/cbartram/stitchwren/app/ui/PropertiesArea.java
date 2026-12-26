@@ -4,37 +4,31 @@ package io.github.cbartram.stitchwren.app.ui;
 import io.github.cbartram.stitchwren.app.model.DesignViewModel;
 import io.github.cbartram.stitchwren.app.model.MachineViewModel;
 import io.github.cbartram.stitchwren.app.settings.SettingsStore;
-import java.util.List;
 import java.util.concurrent.Executor;
 import javafx.scene.control.Label;
-import javafx.scene.control.MenuItem;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.layout.VBox;
 
 /**
- * The area on the right. It holds the facts about the design and the recolor controls, one below the other.
+ * The area on the right. What is done with the picked part comes first, then the checks and the list of parts, then
+ * what concerns the whole design, and the facts last. It scrolls back to the top when a part is picked elsewhere.
  */
-final class PropertiesArea extends ScrollPane implements MenuSource {
-    private final RecolorSection recolor;
-
+final class PropertiesArea extends ScrollPane {
     PropertiesArea(DesignViewModel designs, MachineViewModel machines, SettingsStore store, Executor background) {
-        recolor = new RecolorSection(designs, store);
+        DesignFacts facts = new DesignFacts(designs, machines, background);
+        RecolorSection recolor = new RecolorSection(designs, store);
         Label title = new Label("Properties");
         title.getStyleClass().add("area-title");
-        VBox content = new VBox(title, new DesignFacts(designs, machines, background), recolor);
+        VBox content = new VBox(title, facts.none(), recolor.picked(), facts.checks(), facts.parts(), recolor.all(),
+                facts.facts(), facts.machine());
         content.getStyleClass().add("area");
         setContent(content);
         ScrollAreas.keyboard(this, "Properties");
         ScrollAreas.followFocus(this);
-    }
-
-    @Override
-    public List<MenuItem> fileItems() {
-        return recolor.fileItems();
-    }
-
-    @Override
-    public List<MenuItem> viewItems() {
-        return recolor.viewItems();
+        designs.selectedBlockProperty().addListener((_, _, block) -> {
+            if (block.intValue() != DesignViewModel.NO_BLOCK && !facts.onPartList()) {
+                setVvalue(0);
+            }
+        });
     }
 }

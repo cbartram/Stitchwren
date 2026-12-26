@@ -65,7 +65,7 @@ final class Exporter implements MenuSource {
 
     @Override
     public List<MenuItem> fileItems() {
-        MenuItem save = new MenuItem("Save to USB or a folder…");
+        MenuItem save = new MenuItem("Save to USB…");
         save.setAccelerator(KeyCombination.valueOf("Shortcut+E"));
         save.setOnAction(_ -> show());
         save.disableProperty().bind(designs.planProperty().isNull());

@@ -64,7 +64,7 @@ public final class MainWindow {
         BorderPane content = new BorderPane();
         LibraryArea libraryArea = new LibraryArea(store, background, designs, this::chooseFile, this::revealLibrary);
         PropertiesArea propertiesArea = new PropertiesArea(designs, machines, store, background);
-        library = new SidePanel(Side.LEFT, "library", libraryArea, settings.library().width(),
+        library = new SidePanel(Side.LEFT, "library", ScrollAreas.whenShort(libraryArea), settings.library().width(),
                 settings.library().shown(), content.widthProperty());
         properties = new SidePanel(Side.RIGHT, "properties", propertiesArea,
                 settings.properties().width(), settings.properties().shown(), content.widthProperty());
@@ -72,16 +72,18 @@ public final class MainWindow {
         content.setLeft(library);
         content.setCenter(hoop);
         content.setRight(properties);
+        // A short window takes its height from the middle, so that the thread strip stays whole.
+        content.setMinHeight(0);
         content.setBottom(new ThreadStripArea(designs));
 
         // Everything that brings menu items of its own.
         exporter = new Exporter(stage, designs, machines, background);
-        List<MenuSource> menuSources = List.of(exporter, libraryArea, hoop, propertiesArea);
+        List<MenuSource> menuSources = List.of(exporter, libraryArea, hoop);
         HBox toolBar = new HBox(exporter.button());
         toolBar.getStyleClass().add("tool-bar-row");
         BorderPane root = new BorderPane(content);
-        root.setTop(new VBox(MainMenu.create(stage, this::chooseFile, library.shownProperty(),
-                properties.shownProperty(), machines, menuSources), toolBar,
+        root.setTop(new VBox(MainMenu.create(stage, this::chooseFile, this::close, this::quit,
+                library.shownProperty(), properties.shownProperty(), machines, menuSources), toolBar,
                 new NoticeBar(designs, root.heightProperty())));
         Scene scene = new Scene(root, WIDTH, HEIGHT);
         scene.getStylesheets().add(MainWindow.class.getResource("main-window.css").toExternalForm());
@@ -92,6 +94,32 @@ public final class MainWindow {
         stage.setTitle("Stitchwren");
         designs.designProperty().addListener((_, _, design) -> stage.setTitle(design.name() + " (Stitchwren)"));
         place(settings);
+    }
+
+    /**
+     * Asks before unsaved changes are lost, when another design opens or the app closes. A run without a person at it
+     * leaves this out.
+     */
+    public void askBeforeDiscarding() {
+        designs.askBeforeDiscarding(unsaved -> DiscardQuestion.ask(stage, unsaved));
+        // Closing the window, and Quit in the app menu of a Mac.
+        stage.setOnCloseRequest(event -> {
+            if (!designs.mayDiscard()) {
+                event.consume();
+            }
+        });
+    }
+
+    private void close() {
+        if (designs.mayDiscard()) {
+            stage.close();
+        }
+    }
+
+    private void quit() {
+        if (designs.mayDiscard()) {
+            Platform.exit();
+        }
     }
 
     private void revealLibrary() {

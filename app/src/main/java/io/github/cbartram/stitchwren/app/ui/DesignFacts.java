@@ -14,20 +14,22 @@ import javafx.scene.control.Label;
 import javafx.scene.layout.VBox;
 
 /**
- * The facts about the plan, what the check of it found, its threads and the machine, in the properties area.
+ * What the properties area says about the plan: its facts, what the check of it found, its parts and the machine.
+ * {@link PropertiesArea} puts them in order.
  */
-final class DesignFacts extends VBox {
+final class DesignFacts {
     /** Held here, because the view models it watches only hold it through its listeners. */
     private final DesignFactsViewModel model;
+    private final Label none = new Label("No design is open.");
+    private final VBox facts = new VBox();
+    private final VBox checks;
+    private final VBox parts;
+    private final ThreadList list;
+    private final VBox machine = new VBox();
 
     DesignFacts(DesignViewModel designs, MachineViewModel machines, Executor background) {
         model = new DesignFactsViewModel(designs, machines, background, Platform::runLater);
-        getStyleClass().add("section");
-        getStylesheets().add(DesignFacts.class.getResource("design-facts.css").toExternalForm());
-
-        Label none = new Label("No design is open.");
         none.getStyleClass().add("hint");
-        VBox facts = new VBox();
         facts.getStyleClass().add("section");
 
         Label status = new Label();
@@ -38,31 +40,58 @@ final class DesignFacts extends VBox {
         showWhen(status, model.checkStatusProperty().isNotEmpty());
         FindingList findings = new FindingList(finding -> FixViews.button(finding,
                 () -> model.checkedPlanProperty().get(), machines::unit, designs, background));
-        VBox checks = new VBox(heading("Checks"), status, findings, FixViews.undo(designs));
+        checks = new VBox(heading("Checks"), status, findings, FixViews.undo(designs));
         checks.getStyleClass().add("part");
 
-        ThreadList threads = new ThreadList(designs);
-        VBox threadPart = new VBox(heading("Threads"), threads);
-        threadPart.getStyleClass().add("part");
+        list = new ThreadList(designs);
+        parts = new VBox(heading("Parts"), list);
+        parts.getStyleClass().add("part");
 
-        VBox machine = new VBox();
         machine.getStyleClass().add("section");
 
         var open = Bindings.createBooleanBinding(() -> !model.factsProperty().get().isEmpty(), model.factsProperty());
         showWhen(facts, open);
         showWhen(checks, open);
-        showWhen(threadPart, open);
+        showWhen(parts, open);
         showWhen(none, open.not());
 
         model.factsProperty().addListener((_, _, next) -> show(facts, next));
         model.machineFactsProperty().addListener((_, _, next) -> show(machine, next));
         model.findingsProperty().addListener((_, _, next) -> findings.show(next));
-        model.threadsProperty().addListener((_, _, next) -> threads.show(next));
+        model.threadsProperty().addListener((_, _, next) -> list.show(next));
         show(facts, model.factsProperty().get());
         show(machine, model.machineFactsProperty().get());
         findings.show(model.findingsProperty().get());
-        threads.show(model.threadsProperty().get());
-        getChildren().addAll(none, facts, checks, threadPart, machine);
+        list.show(model.threadsProperty().get());
+        String stylesheet = DesignFacts.class.getResource("design-facts.css").toExternalForm();
+        for (VBox box : List.of(facts, checks, parts, machine)) {
+            box.getStylesheets().add(stylesheet);
+        }
+    }
+
+    Node none() {
+        return none;
+    }
+
+    Node facts() {
+        return facts;
+    }
+
+    Node checks() {
+        return checks;
+    }
+
+    Node parts() {
+        return parts;
+    }
+
+    /** Whether the keyboard is on the list of parts. */
+    boolean onPartList() {
+        return list.isFocused();
+    }
+
+    Node machine() {
+        return machine;
     }
 
     private static void showWhen(Node node, javafx.beans.value.ObservableBooleanValue shown) {

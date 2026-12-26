@@ -4,7 +4,6 @@ package io.github.cbartram.stitchwren.app.ui;
 import io.github.cbartram.stitchwren.app.model.LengthUnit;
 import io.github.cbartram.stitchwren.app.model.MachineViewModel;
 import java.util.List;
-import javafx.application.Platform;
 import javafx.beans.property.BooleanProperty;
 import javafx.scene.control.CheckMenuItem;
 import javafx.scene.control.Menu;
@@ -23,16 +22,16 @@ import lombok.NoArgsConstructor;
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class MainMenu {
-    static MenuBar create(Stage stage, Runnable openFile, BooleanProperty libraryShown,
+    static MenuBar create(Stage stage, Runnable openFile, Runnable close, Runnable quit, BooleanProperty libraryShown,
                           BooleanProperty propertiesShown, MachineViewModel machines, List<MenuSource> sources) {
         boolean mac = System.getProperty("os.name").startsWith("Mac");
         Menu file = new Menu("File", null,
                 item("Open…", "Shortcut+O", openFile));
         addSection(file, sources.stream().flatMap(source -> source.fileItems().stream()).toList());
-        file.getItems().addAll(new SeparatorMenuItem(), item("Close window", "Shortcut+W", stage::close));
+        file.getItems().addAll(new SeparatorMenuItem(), item("Close window", "Shortcut+W", close));
         if (!mac) {
             // A Mac has its own Quit in the app menu.
-            file.getItems().add(item("Quit", "Shortcut+Q", Platform::exit));
+            file.getItems().add(item("Quit", "Shortcut+Q", quit));
         }
 
         Menu view = new Menu("View", null,

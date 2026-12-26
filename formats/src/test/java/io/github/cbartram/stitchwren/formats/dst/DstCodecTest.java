@@ -61,7 +61,7 @@ class DstCodecTest {
 
         assertThat(design.plan()).isEqualTo(SMALL);
         assertThat(design.name()).isEqualTo("Emma");
-        assertThat(design.warnings()).singleElement().asString().contains("thread colors");
+        assertThat(design.warnings()).singleElement().asString().contains("no colors");
         assertThat(new String(file, 0, 512, StandardCharsets.US_ASCII).strip()).isEqualTo(String.join("\r",
                 "LA:Emma            ", "ST:     13", "CO:  1", "+X:   50", "-X:   50", "+Y:   40", "-Y:   40",
                 "AX:-   50", "AY:-   40", "MX:+    0", "MY:+    0", "PD:******", "\u001a").strip());

@@ -41,7 +41,7 @@ final class RendererFingerprint {
         for (int fabric : fabrics) {
             // One scale with flat threads and one with shaded threads.
             for (int pixels : new int[]{24, 96}) {
-                PixelArea area = PixelArea.fitting(plan.bounds().orElseThrow(), pixels, pixels);
+                PixelArea area = Thumbnailer.area(plan.bounds().orElseThrow(), pixels);
                 int[] picture = Thumbnailer.picture(plan, area, fabric).argb();
                 fingerprint.append('-').append(Integer.toHexString(Arrays.hashCode(picture)));
             }

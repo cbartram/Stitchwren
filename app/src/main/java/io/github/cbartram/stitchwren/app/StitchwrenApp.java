@@ -46,6 +46,9 @@ public final class StitchwrenApp extends Application {
         SettingsStore settings = new SettingsStore(
                 smoke || measure ? Optional.empty() : Optional.of(SettingsFolder.current()));
         window = new MainWindow(stage, designs, machines, settings, dark, background);
+        if (!smoke && !measure) {
+            window.askBeforeDiscarding();
+        }
         window.show();
         List<Path> files = files(arguments);
         if (smoke) {

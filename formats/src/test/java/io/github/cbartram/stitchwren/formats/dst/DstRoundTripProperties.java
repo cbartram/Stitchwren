@@ -44,7 +44,7 @@ class DstRoundTripProperties {
 
         DecodedDesign design = codec.read(ByteBuffer.wrap(codec.write(plan, new WriteOptions("Test"))));
 
-        assertThat(design.warnings()).singleElement().asString().contains("thread colors");
+        assertThat(design.warnings()).singleElement().asString().contains("no colors");
         assertThat(design.plan().blocks()).hasSameSizeAs(plan.blocks());
         for (int i = 0; i < plan.blocks().size(); i++) {
             List<Point> expected = needlePositions(plan.blocks().get(i));

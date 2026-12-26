@@ -51,6 +51,24 @@ class ThumbnailerTest {
     }
 
     @Test
+    void theDesignKeepsAMarginFromTheEdge() throws IOException {
+        Path file = Designs.write(temporary.resolve("a.pes"), 40);
+
+        for (int pixels : new int[]{72, 144}) {
+            var picture = assertInstanceOf(Thumbnail.Picture.class, thumbnailer.draw(file, pixels));
+            int fabric = picture.argb()[0];
+            int margin = pixels / 18;
+            for (int y = 0; y < pixels; y++) {
+                for (int x = 0; x < pixels; x++) {
+                    if (x < margin || y < margin || x >= pixels - margin || y >= pixels - margin) {
+                        assertEquals(fabric, picture.argb()[y * pixels + x], x + ", " + y);
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
     void brokenAndEmptyFilesSayWhy() throws IOException {
         Path broken = Files.writeString(temporary.resolve("broken.pes"), "not a design at all");
         Path empty = Files.createFile(temporary.resolve("empty.dst"));

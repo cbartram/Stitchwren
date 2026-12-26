@@ -5,6 +5,7 @@ import javafx.application.Platform;
 import javafx.geometry.Bounds;
 import javafx.scene.Node;
 import javafx.scene.control.ScrollPane;
+import javafx.scene.layout.Region;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
@@ -34,6 +35,21 @@ final class ScrollAreas {
                 });
             }
         });
+    }
+
+    /**
+     * The area as it is while there is room for all of it. When there isn't, it scrolls, so that none of it covers
+     * what is below.
+     */
+    static ScrollPane whenShort(Region content) {
+        ScrollPane pane = new ScrollPane(content);
+        pane.setFitToWidth(true);
+        pane.setFitToHeight(true);
+        pane.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        pane.setFocusTraversable(false);
+        pane.getStyleClass().add("when-short");
+        followFocus(pane);
+        return pane;
     }
 
     /**

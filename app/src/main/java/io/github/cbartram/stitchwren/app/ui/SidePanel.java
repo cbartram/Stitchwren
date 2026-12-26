@@ -58,6 +58,8 @@ final class SidePanel extends HBox {
         });
 
         content.setMinWidth(0);
+        content.setMinHeight(0);
+        setMinHeight(0);
         content.prefWidthProperty().bind(javafx.beans.binding.Bindings.createDoubleBinding(
                 () -> Math.min(wanted.get(), Math.max(MIN_WIDTH, (windowWidth.get() - MIDDLE) / 2)),
                 wanted, windowWidth));

@@ -27,13 +27,13 @@ final class ThreadStripArea extends StackPane {
 
     private final ListView<StitchBlock> chips = new ListView<>();
     private final BlockList<StitchBlock> selection;
-    private final Label empty = new Label("The threads of a design show here, in sewing order.");
+    private final Label empty = new Label("The parts of a design show here, in sewing order.");
 
     ThreadStripArea(DesignViewModel designs) {
         getStyleClass().add("thread-strip");
         chips.setOrientation(Orientation.HORIZONTAL);
         chips.setCellFactory(_ -> new Chip());
-        chips.setAccessibleText("Threads in sewing order");
+        chips.setAccessibleText("Parts in sewing order");
         chips.setPlaceholder(new Label());
         selection = new BlockList<>(chips, designs);
         empty.getStyleClass().add("hint");
@@ -88,7 +88,7 @@ final class ThreadStripArea extends StackPane {
             name.setText((getIndex() + 1) + ". " + thread);
             stitches.setText(count);
             setGraphic(box);
-            setAccessibleText("Block " + (getIndex() + 1) + " of " + getListView().getItems().size() + ", " + thread
+            setAccessibleText("Part " + (getIndex() + 1) + " of " + getListView().getItems().size() + ", " + thread
                     + ", " + count);
         }
     }

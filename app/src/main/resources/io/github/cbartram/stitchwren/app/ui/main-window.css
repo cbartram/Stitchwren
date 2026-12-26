@@ -47,6 +47,13 @@
     -fx-padding: 0;
 }
 
+.when-short,
+.when-short > .viewport {
+    -fx-background-color: transparent;
+    -fx-background-insets: 0;
+    -fx-padding: 0;
+}
+
 .keyboard-scroll {
     -fx-border-width: 2;
     -fx-border-color: transparent;

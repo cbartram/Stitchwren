@@ -100,16 +100,16 @@ public final class PesCodec implements DesignCodec {
             count--;
         }
         if (count > colors.length) {
-            warnings.add("The file names " + colors.length + " thread colors for " + count
-                    + " color blocks. The others have placeholder colors.");
+            warnings.add("The file names " + colors.length + " threads for " + count
+                    + " parts. The other parts have placeholder colors.");
         } else if (count < colors.length) {
-            warnings.add("The file names " + colors.length + " thread colors but uses only " + count + ".");
+            warnings.add("The file names " + colors.length + " threads but uses only " + count + ".");
         }
         List<StitchBlock> blocks = new ArrayList<>(count);
         for (int i = 0; i < count; i++) {
             Optional<ThreadColor> thread = i < colors.length ? PecPalette.byNumber(colors[i]) : Optional.empty();
             if (i < colors.length && thread.isEmpty()) {
-                warnings.add("Block " + (i + 1) + " has an unknown thread color, so it has a placeholder color.");
+                warnings.add("Part " + (i + 1) + " has an unknown thread, so it has a placeholder color.");
             }
             blocks.add(new StitchBlock(thread.orElse(PecPalette.placeholder(i)), commands.get(i)));
         }
@@ -122,7 +122,7 @@ public final class PesCodec implements DesignCodec {
                 .orElseThrow(() -> new DesignEncodingException("The design has no stitches"));
         if (plan.blocks().size() > MAX_BLOCKS) {
             throw new DesignEncodingException("The design has " + plan.blocks().size()
-                    + " color blocks, and a PES file holds at most " + MAX_BLOCKS);
+                    + " parts, and a PES file holds at most " + MAX_BLOCKS);
         }
         PecBounds pecBounds = PecBounds.of(bounds);
         Map<ThreadColor, Integer> colors =

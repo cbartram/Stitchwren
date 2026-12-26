@@ -55,7 +55,7 @@ final class MatchPreviewPane extends VBox {
         String numbers = row.blocks().stream()
                 .map(block -> String.valueOf(block + 1))
                 .collect(Collectors.joining(", "));
-        return (row.blocks().size() == 1 ? "Block " : "Blocks ") + numbers;
+        return (row.blocks().size() == 1 ? "Part " : "Parts ") + numbers;
     }
 
     private final class Cell extends ListCell<ChartMatch.Row> {

@@ -1,13 +1,18 @@
 # How the app is put together
 
-Packages below `io.github.cbartram.stitchwren.app`:
+Packages below `io.github.cbartram.stitchwren.app`. The package itself holds `Main`, `StitchwrenApp` and the runs
+without a person, `SmokeRun` (`--smoke`) and `MeasureRun` (`--measure`).
 
 * `model`: view models without JavaFX nodes. `DesignViewModel` is the open design: the design as read (name, file,
-  reader warnings), the plan to show and to save, the selected block, and why the last file didn't open.
-  `MachineViewModel` is the machine and the unit of length.
+  reader warnings), the plan to show and to save, the selected part, and why the last file didn't open. It also knows
+  whether there are changes that weren't saved, and asks before they are lost. `DesignFactsViewModel` is the facts,
+  the check and the list of parts, `ExportViewModel` the save dialog, and `MachineViewModel` the machine and the unit
+  of length.
 * `ui`: `MainWindow` puts together `LibraryArea`, `HoopArea`, `PropertiesArea` and `ThreadStripArea`. Each area watches
-  the view models itself. `PropertiesArea` stacks `DesignFacts` and `RecolorSection`, which shows once it has content.
-  A `MenuSource` brings its own File and View menu items, so `MainMenu` doesn't change for a new one.
+  the view models itself. `PropertiesArea` puts the pieces of `DesignFacts` and `RecolorSection` in order: what is
+  done with the picked part, the checks, the list of parts, what concerns all threads, then the facts.
+  A `MenuSource` brings its own File and View menu items, so `MainMenu` doesn't change for a new one. The thread
+  strip is never covered: in a short window the middle gives way, and the library scrolls.
 * `hoop`: the hoop canvas without its nodes, so it is tested without a display. `HoopView` is the position and scale
   math, `HoopModel` what the canvas shows, `TileScheduler` which tiles to draw and keep, `HoopContent` the highlight.
   `HoopArea` paints them and reads the gestures.
@@ -15,6 +20,29 @@ Packages below `io.github.cbartram.stitchwren.app`:
 * `library`: the library folders without JavaFX nodes. `LibraryViewModel` scans them, `ThumbnailLoader` gets the
   pictures and `ThumbnailCache` keeps them on disk.
 * `settings`: `SettingsStore` keeps named groups of values in the settings folder. It does nothing for `--smoke`.
+* `recolor`: changes of thread on top of the design as read (`Recolor`), thread charts, matching to them and the
+  import of one's own threads from a CSV file.
+* `usb`: finds the USB drives of a Mac or a Windows computer and ejects them. `VolumeWatcher` lists them again and
+  again while the save dialog is open.
+
+## Words
+One word for each thing, in everything a person reads:
+
+| Word | What it is |
+|---|---|
+| design | what is sewn. A file is the design on a disk |
+| part | a stretch of the design that is sewn with one thread, numbered in sewing order (in the code: block) |
+| thread | the spool that goes on the machine, with its name and number |
+| color | how a thread looks |
+| thread change | where the machine stops for another thread |
+| thread chart | the threads to choose from: Brother's, or one's own list |
+| USB drive | what is plugged into the machine |
+| Save to USB… | opens the save dialog, which also saves to a folder |
+
+## Changes that aren't saved
+Changed threads and applied fixes live only in the open design. `DesignViewModel` asks before another design replaces
+it, and `MainWindow` before the window closes or the app quits, when the plan differs both from the design as read and
+from the plan that was last saved. `ExportViewModel` tells it about each save that succeeded.
 
 Where new features fit:
 
@@ -30,4 +58,4 @@ Where new features fit:
   saved. `files` writes them through `Disk`, one step at a time, so tests can make each step fail. Saves run on a
   thread that isn't a daemon, and closing the app waits for it.
 * Fixes: `DesignViewModel` keeps the applied fixes above the recolor layer and makes them again after every change of
-  colors, so resetting colors never brings back a problem that was fixed. Opening a design forgets them.
+  threads, so resetting threads never brings back a problem that was fixed. Opening a design forgets them.

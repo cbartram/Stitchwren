@@ -20,6 +20,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.Executor;
+import java.util.function.Predicate;
 import java.util.stream.IntStream;
 import javafx.beans.property.ReadOnlyBooleanProperty;
 import javafx.beans.property.ReadOnlyBooleanWrapper;
@@ -52,6 +53,19 @@ public final class DesignViewModel {
     /** For each block of the shown plan, the blocks of the design as read that it is made of. */
     private List<List<Integer>> origins = List.of();
     private long latestRequest;
+    /** The plan that was last saved, or null when this design wasn't saved. */
+    private StitchPlan savedPlan;
+    private Predicate<Unsaved> discard = _ -> true;
+    private boolean asking;
+
+    /**
+     * What would be lost with the open design.
+     *
+     * @param design  the name of the design
+     * @param changes the changes that were made to it, one line each
+     */
+    public record Unsaved(String design, List<String> changes) {
+    }
 
     /**
      * @param background    runs the reading of files
@@ -65,7 +79,8 @@ public final class DesignViewModel {
 
     /**
      * Reads a file in the background and shows it. When it can't be read, the design that is open stays and
-     * {@link #problemProperty()} says why. A file that is asked for later always wins over this one.
+     * {@link #problemProperty()} says why. It also stays when it has unsaved changes and the answer is to keep them.
+     * A file that is asked for later always wins over this one.
      */
     public void open(Path file) {
         long request = ++latestRequest;
@@ -84,6 +99,53 @@ public final class DesignViewModel {
         } else if (!files.isEmpty()) {
             problem.set(new Problem("Open one design at a time",
                     "You chose " + files.size() + " files. Choose just one of them."));
+        }
+    }
+
+    /** @param question answers whether unsaved changes may be lost. Without one, nobody is asked */
+    public void askBeforeDiscarding(Predicate<Unsaved> question) {
+        discard = question;
+    }
+
+    /** Takes note that a plan of the open design was saved. */
+    public void saved(StitchPlan written) {
+        savedPlan = written;
+    }
+
+    /**
+     * The changes that would be lost now. There are none when the plan is as the design was read, or as it was last
+     * saved.
+     */
+    public Optional<Unsaved> unsavedChanges() {
+        OpenDesign open = design.get();
+        if (open == null || plan.get().equals(open.plan()) || plan.get().equals(savedPlan)) {
+            return Optional.empty();
+        }
+        List<String> changes = new ArrayList<>();
+        if (!recolor.apply(open.plan()).equals(open.plan())) {
+            changes.add("The threads that you changed");
+        }
+        fixed.get().forEach(fix -> changes.add("The fix \"" + fix + "\""));
+        return Optional.of(new Unsaved(open.name(), List.copyOf(changes)));
+    }
+
+    /**
+     * Whether the open design may go, as when the app closes. Asks when changes would be lost. While that question is
+     * open, the answer to another one is no.
+     */
+    public boolean mayDiscard() {
+        Optional<Unsaved> lost = unsavedChanges();
+        if (lost.isEmpty()) {
+            return true;
+        }
+        if (asking) {
+            return false;
+        }
+        asking = true;
+        try {
+            return discard.test(lost.get());
+        } finally {
+            asking = false;
         }
     }
 
@@ -278,6 +340,11 @@ public final class DesignViewModel {
         loading.set(false);
         switch (result) {
             case Result.Read(OpenDesign read) -> {
+                // Asked now, so that a file that can't be read asks nothing. Another file may be asked for meanwhile.
+                if (!mayDiscard() || request != latestRequest) {
+                    return;
+                }
+                savedPlan = null;
                 selectedBlock.set(NO_BLOCK);
                 recolor = Recolor.NONE;
                 recolored.set(false);

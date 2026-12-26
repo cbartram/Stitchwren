@@ -173,7 +173,7 @@ class PesCodecTest {
 
         assertThat(read(write(new StitchPlan(Collections.nCopies(255, block)), "")).plan().blocks()).hasSize(255);
         assertThatThrownBy(() -> write(new StitchPlan(Collections.nCopies(256, block)), ""))
-                .isInstanceOf(DesignEncodingException.class).hasMessageContaining("256 color blocks");
+                .isInstanceOf(DesignEncodingException.class).hasMessageContaining("256 parts");
     }
 
     @Test
@@ -214,7 +214,7 @@ class PesCodecTest {
         assertThat(read(file).warnings()).singleElement().asString().contains("uses only 2");
         file[PEC + 48] = 1;
         file[PEC + 49] = 99;
-        assertThat(read(file).warnings()).singleElement().asString().contains("Block 1");
+        assertThat(read(file).warnings()).singleElement().asString().contains("Part 1");
     }
 
     @Test

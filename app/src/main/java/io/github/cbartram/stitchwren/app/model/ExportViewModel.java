@@ -514,6 +514,7 @@ public final class ExportViewModel {
                 }
                 Volume drive = place instanceof Destination.Drive(Volume volume) ? volume : null;
                 yield () -> {
+                    designs.saved(work.prepared().plan());
                     ejectable.set(drive);
                     saved.set(new Outcome(true, message + (drive == null ? "" : ADVICE)));
                 };

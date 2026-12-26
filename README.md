@@ -1,10 +1,16 @@
 # Stitchwren
 
-An open source Mac app for machine embroidery. It will let you browse designs, combine them, change thread colors, add
-names, and save files that your machine can sew. It is designed for the Brother SE700 first.
+An open source Mac app for machine embroidery, made for the Brother SE700 first. It shows your folders of designs as
+pictures, lets you change threads, checks that a design fits the machine, and saves it to a USB drive.
 
-**Status:** early development. The file reading and writing works in tests and hasn't been tried on a machine yet, so
-please don't sew anything you care about with it. The window is new and still simple.
+1. **Pick** a design: add a folder to the library and double click a picture, or open a `.pes` or `.dst` file.
+2. **Check** it: the right side says what would go wrong on the machine, and offers a fix where there is one.
+3. **Save** it: choose **Save to USB…**, then eject the drive and plug it into the machine.
+
+Combining designs and adding names are planned and not built yet.
+
+**Status:** early development. The first tests on an SE700 and on a Mac look good, and their details aren't written
+down yet. Try every design on scrap fabric first.
 
 ## Download
 The app for Macs with Apple silicon is on the [releases page](https://github.com/cbartram/Stitchwren/releases).

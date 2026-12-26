@@ -39,23 +39,49 @@ xattr -dr com.apple.quarantine /Applications/Stitchwren.app
 The second command removes the mark that the browser put on the download. Use it only if you know where the file came
 from.
 
-## What to try in this version
-The middle of the window now shows the design on the hoop, and you can move around in it. This takes about ten minutes.
+## What to try
+The newest version on the releases page is still an early test build that can't do all of this. A newer one comes with
+the next version tag, and this list is for that one. It takes about twenty minutes. Use a USB drive with nothing on it
+that you would miss.
 
-1. **Open** a `.pes` or `.dst` file with **File, Open…**, or drop it on the window. Is the whole hoop in view, with the
-   design in it and a small cross in the middle?
-2. **Pinch** with two fingers on the trackpad. Does it follow your fingers, and does the spot under them stay put? Does
-   it ever jump or zoom the wrong way? While you pinch, the threads may look a little blurry. They should get sharp
-   when you stop.
-3. **Slide** with two fingers to move around. Does it feel smooth?
-4. Click a thread in the strip at the bottom. The other colors fade, and the one you picked shows completely, also
-   where later ones cover it. Press the arrow keys to step through them. Does the picture ever flash?
-5. In the **View** menu, try **Zoom in**, **Zoom out**, **Whole hoop** and **Real size**.
-6. **Check real size with a ruler.** Choose **View, Real size** and hold a ruler to the screen. The square around the
-   hoop should be 100 mm wide and 100 mm tall. Write down what you measure. If you have a second screen, move the window
-   there, choose **Real size** again and measure again.
-7. Click the picture and press the arrow keys. Does it move?
-8. Switch the Mac between light and dark in System Settings, Appearance. Does the app follow?
+**The library**
+1. Click **Add folder…** and choose a folder with designs, such as your downloads. Do the pictures show up, and can you
+   tell the designs apart? Type part of a name in **Search by name**.
+2. Double click a picture. Then drop another file from the Finder on the window.
+
+**The hoop**
+
+3. Is the whole hoop in view, with the design in it? **Pinch** with two fingers and **slide** with two fingers. Does it
+   follow you smoothly, and get sharp when you stop?
+4. Click a part in the strip at the bottom. The other parts fade. Press the arrow keys to step through them.
+5. In the **View** menu, try **Zoom in**, **Zoom out**, **Whole hoop** and **Real size**. With **Real size**, hold a
+   ruler to the screen: the square around the hoop should be 100 mm wide and 100 mm tall.
+
+**Checks and fixes**
+
+6. Read what **Checks** says on the right. When there is a button for a fix, click it, read what will change, apply it,
+   and then take it back with **Undo**.
+
+**Threads**
+
+7. Pick a part and click **Change thread…**. Type a color name, choose a thread and click **Change**.
+8. Try **Preview match…**, then **Reset threads**.
+9. Change a thread again, then open another design. The app should ask before your change is lost.
+
+**Saving**
+
+10. Plug in the USB drive and click **Save to USB…**. Is the drive listed? Save, then click the button that ejects it.
+11. Pull the drive out, plug it into the machine, and look for the design there. Sew it on scrap fabric first.
+
+**Looks**
+
+12. Make the window small. Switch the Mac between light and dark in System Settings, Appearance. Can you still read and
+    reach everything?
+
+### When something is wrong
+Write down what you clicked, what you expected and what happened instead, with the exact words of any message. Add the
+name of the design, and take a picture of the window (Shift, Command and 4, then the space bar, then click the window).
+Note the version of the app and of macOS. Send the file of the design too, if you are allowed to share it.
 
 ### Measure how fast it draws
 Quit the app, then run this in the Terminal. The window moves by itself for about half a minute. Don't touch anything

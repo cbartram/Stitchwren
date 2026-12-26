@@ -20,6 +20,7 @@ import javafx.scene.control.ListView;
 import javafx.scene.control.RadioButton;
 import javafx.scene.control.TextField;
 import javafx.scene.control.ToggleGroup;
+import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 
@@ -53,22 +54,24 @@ final class ChangeThreadPane extends VBox {
         threads.setMinHeight(90);
         VBox.setVgrow(threads, Priority.ALWAYS);
         getChildren().addAll(
-                ThreadViews.wrapped("Block " + (block + 1) + " has " + ThreadViews.spoken(current) + " now."),
+                ThreadViews.wrapped("Part " + (block + 1) + " has " + ThreadViews.spoken(current) + " now."),
                 label("Thread chart", charts), charts, label("Search", search), search, threads);
 
         int same = Recolor.sameThread(plan, block).size();
         if (same > 1) {
             ToggleGroup scope = new ToggleGroup();
-            all.setText("All " + same + " blocks with this thread");
+            all.setText("All " + same + " parts with this thread");
             all.setToggleGroup(scope);
             all.setSelected(true);
-            RadioButton one = new RadioButton("Only block " + (block + 1));
+            RadioButton one = new RadioButton("Only part " + (block + 1));
             one.setToggleGroup(scope);
             scope.selectedToggleProperty().addListener(_ -> showMachine());
             getChildren().addAll(all, one);
         }
         getChildren().add(machine);
 
+        // Typing on the list searches it.
+        threads.addEventFilter(KeyEvent.KEY_TYPED, this::type);
         charts.valueProperty().addListener(_ -> showThreads());
         search.textProperty().addListener(_ -> showThreads());
         threads.getSelectionModel().selectedItemProperty().addListener(_ -> showMachine());
@@ -82,10 +85,25 @@ final class ChangeThreadPane extends VBox {
     /** Puts the keyboard on the list, with the chosen thread in view. */
     void focusThreads() {
         threads.requestFocus();
-        ThreadColor chosen = threads.getSelectionModel().getSelectedItem();
-        if (chosen != null) {
-            threads.scrollTo(chosen);
+        int chosen = threads.getSelectionModel().getSelectedIndex();
+        if (chosen >= 0) {
+            threads.getFocusModel().focus(chosen);
+            // One thread above it shows that the list goes on upward.
+            threads.scrollTo(Math.max(0, chosen - 1));
         }
+    }
+
+    private void type(KeyEvent event) {
+        String typed = event.getCharacter();
+        if (event.isShortcutDown() || typed.isEmpty() || Character.isISOControl(typed.charAt(0))
+                // A space on its own selects in a list, and no search starts with one.
+                || typed.isBlank() && search.getText().isEmpty()) {
+            return;
+        }
+        search.requestFocus();
+        search.setText(search.getText() + typed);
+        search.positionCaret(search.getText().length());
+        event.consume();
     }
 
     /** A label that a screen reader says together with what the control holds. */

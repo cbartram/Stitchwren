@@ -73,7 +73,7 @@ public final class DstCodec implements DesignCodec {
                 .orElseThrow(() -> new DesignEncodingException("The design has no stitches"));
         if (plan.blocks().size() > MAX_BLOCKS) {
             throw new DesignEncodingException("The design has " + plan.blocks().size()
-                    + " color blocks, and a DST file holds at most " + MAX_BLOCKS);
+                    + " parts, and a DST file holds at most " + MAX_BLOCKS);
         }
         Encoder encoder = new Encoder();
         encoder.encode(plan.blocks());
@@ -242,7 +242,7 @@ public final class DstCodec implements DesignCodec {
             for (int i = 0; i < blocks.size(); i++) {
                 result.add(new StitchBlock(PecPalette.placeholder(i), blocks.get(i)));
             }
-            warnings.add("DST files don't hold thread colors, so these are placeholders.");
+            warnings.add("DST files hold no colors, so these are placeholders.");
             if (sequins) {
                 warnings.add("The design has sequins, which were left out.");
             }
