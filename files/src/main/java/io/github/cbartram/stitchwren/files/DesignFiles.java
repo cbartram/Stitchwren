@@ -35,7 +35,7 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class DesignFiles {
     /** Many times more than a design with the most stitches a machine takes. */
-    private static final long MAX_FILE_SIZE = 64L * 1024 * 1024;
+    public static final long MAX_FILE_SIZE = 64L * 1024 * 1024;
 
     public static DecodedDesign read(Path file) throws IOException, DesignFormatException {
         DesignCodec codec = codecFor(file);

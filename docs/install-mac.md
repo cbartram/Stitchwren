@@ -40,7 +40,11 @@ The second command removes the mark that the browser put on the download. Use it
 from.
 
 ## What to try in this version
-This version is a drawing test, not the real app yet. It takes about ten minutes.
+This drawing test takes about ten minutes. The app opens its new window, so start the test in the Terminal:
+
+```bash
+/Applications/Stitchwren.app/Contents/MacOS/Stitchwren --drawlab
+```
 
 1. **Look.** Is there a window with colorful flowers inside a square? Is the menu at the top of the screen, like in
    other Mac apps?
@@ -61,8 +65,8 @@ JavaFX can draw through OpenGL or Metal on a Mac. To compare them, run each of t
 all**. The log keeps the results of both, so copy it once at the end:
 
 ```bash
-JAVA_TOOL_OPTIONS="-Dprism.verbose=true -Dprism.order=mtl" /Applications/Stitchwren.app/Contents/MacOS/Stitchwren
-JAVA_TOOL_OPTIONS="-Dprism.verbose=true -Dprism.order=es2" /Applications/Stitchwren.app/Contents/MacOS/Stitchwren
+JAVA_TOOL_OPTIONS="-Dprism.verbose=true -Dprism.order=mtl" /Applications/Stitchwren.app/Contents/MacOS/Stitchwren --drawlab
+JAVA_TOOL_OPTIONS="-Dprism.verbose=true -Dprism.order=es2" /Applications/Stitchwren.app/Contents/MacOS/Stitchwren --drawlab
 ```
 
 The line that starts with "Prism pipeline name" shows which one is in use.

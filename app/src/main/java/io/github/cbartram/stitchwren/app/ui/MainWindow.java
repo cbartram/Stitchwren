@@ -1,0 +1,173 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package io.github.cbartram.stitchwren.app.ui;
+
+import io.github.cbartram.stitchwren.app.model.DesignViewModel;
+import io.github.cbartram.stitchwren.app.model.MachineViewModel;
+import io.github.cbartram.stitchwren.app.window.WindowBounds;
+import io.github.cbartram.stitchwren.app.settings.SettingsStore;
+import io.github.cbartram.stitchwren.app.window.WindowSettings;
+import io.github.cbartram.stitchwren.core.StitchPlan;
+import java.io.File;
+import java.io.IOException;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.concurrent.Executor;
+import javafx.application.Platform;
+import javafx.beans.property.ReadOnlyBooleanProperty;
+import javafx.beans.property.ReadOnlyObjectProperty;
+import javafx.geometry.Rectangle2D;
+import javafx.geometry.Side;
+import javafx.scene.Scene;
+import javafx.scene.input.Dragboard;
+import javafx.scene.input.TransferMode;
+import javafx.scene.layout.BorderPane;
+import javafx.scene.layout.VBox;
+import javafx.stage.FileChooser;
+import javafx.stage.Screen;
+import javafx.stage.Stage;
+
+/**
+ * The window with its four areas: library, hoop, properties and thread strip. It only puts them together. Each area
+ * watches the view models itself.
+ */
+public final class MainWindow {
+    private static final double WIDTH = 1200;
+    private static final double HEIGHT = 800;
+    private static final double MIN_WIDTH = 720;
+    private static final double MIN_HEIGHT = 480;
+
+    private final Stage stage;
+    private final DesignViewModel designs;
+    private final SettingsStore store;
+    private final SidePanel library;
+    private final SidePanel properties;
+    private final HoopArea hoop;
+    private WindowBounds lastBounds;
+    private Path lastFolder;
+
+    /**
+     * @param store      what is kept between starts
+     * @param dark       whether the system is in its dark theme
+     * @param background runs the drawing of pictures
+     */
+    public MainWindow(Stage stage, DesignViewModel designs, MachineViewModel machines, SettingsStore store,
+                      ReadOnlyBooleanProperty dark, Executor background) {
+        this.stage = stage;
+        this.designs = designs;
+        this.store = store;
+        WindowSettings settings = WindowSettings.load(store);
+        BorderPane content = new BorderPane();
+        LibraryArea libraryArea = new LibraryArea(this::chooseFile);
+        PropertiesArea propertiesArea = new PropertiesArea(designs, machines);
+        library = new SidePanel(Side.LEFT, "library", libraryArea, settings.library().width(),
+                settings.library().shown(), content.widthProperty());
+        properties = new SidePanel(Side.RIGHT, "properties", propertiesArea,
+                settings.properties().width(), settings.properties().shown(), content.widthProperty());
+        hoop = new HoopArea(designs, machines, dark, background);
+        content.setLeft(library);
+        content.setCenter(hoop);
+        content.setRight(properties);
+        content.setBottom(new ThreadStripArea(designs));
+
+        // Everything that brings menu items of its own.
+        List<MenuSource> menuSources = List.of(libraryArea, hoop, propertiesArea);
+        BorderPane root = new BorderPane(content);
+        root.setTop(new VBox(MainMenu.create(stage, this::chooseFile, library.shownProperty(),
+                properties.shownProperty(), machines, menuSources), new NoticeBar(designs, root.heightProperty())));
+        Scene scene = new Scene(root, WIDTH, HEIGHT);
+        scene.getStylesheets().add(MainWindow.class.getResource("main-window.css").toExternalForm());
+        acceptDrops(scene);
+        stage.setScene(scene);
+        stage.setMinWidth(MIN_WIDTH);
+        stage.setMinHeight(MIN_HEIGHT);
+        stage.setTitle("Stitchwren");
+        designs.designProperty().addListener((_, _, design) -> stage.setTitle(design.name() + " (Stitchwren)"));
+        place(settings);
+    }
+
+    public void show() {
+        stage.show();
+    }
+
+    /** The plan in the picture on screen, or null when it shows no design. */
+    public ReadOnlyObjectProperty<StitchPlan> drawnPlanProperty() {
+        return hoop.drawnPlanProperty();
+    }
+
+    /** Remembers the window for the next start. */
+    public void saveSettings() throws IOException {
+        new WindowSettings(Optional.ofNullable(lastBounds), stage.isMaximized(),
+                new WindowSettings.Side(library.wantedWidth(), library.shownProperty().get()),
+                new WindowSettings.Side(properties.wantedWidth(), properties.shownProperty().get())).save(store);
+    }
+
+    private void place(WindowSettings settings) {
+        settings.bounds().ifPresent(saved -> {
+            List<WindowBounds> screens = new ArrayList<>();
+            screens.add(bounds(Screen.getPrimary().getVisualBounds()));
+            Screen.getScreens().forEach(screen -> screens.add(bounds(screen.getVisualBounds())));
+            WindowBounds window = saved.atLeast(MIN_WIDTH, MIN_HEIGHT).onto(screens);
+            stage.setMinWidth(Math.min(MIN_WIDTH, window.width()));
+            stage.setMinHeight(Math.min(MIN_HEIGHT, window.height()));
+            stage.setX(window.x());
+            stage.setY(window.y());
+            stage.setWidth(window.width());
+            stage.setHeight(window.height());
+            lastBounds = window;
+        });
+        stage.setMaximized(settings.maximized());
+        stage.xProperty().addListener(_ -> rememberBounds());
+        stage.yProperty().addListener(_ -> rememberBounds());
+        stage.widthProperty().addListener(_ -> rememberBounds());
+        stage.heightProperty().addListener(_ -> rememberBounds());
+    }
+
+    /** Waits a moment, because the window moves before it says that it is maximized. */
+    private void rememberBounds() {
+        Platform.runLater(() -> {
+            if (stage.isShowing() && !stage.isMaximized() && !stage.isIconified() && !stage.isFullScreen()) {
+                lastBounds = new WindowBounds(stage.getX(), stage.getY(), stage.getWidth(), stage.getHeight());
+            }
+        });
+    }
+
+    private static WindowBounds bounds(Rectangle2D screen) {
+        return new WindowBounds(screen.getMinX(), screen.getMinY(), screen.getWidth(), screen.getHeight());
+    }
+
+    private void acceptDrops(Scene scene) {
+        scene.setOnDragOver(event -> {
+            if (event.getDragboard().hasFiles()) {
+                event.acceptTransferModes(TransferMode.COPY);
+            }
+            event.consume();
+        });
+        scene.setOnDragDropped(event -> {
+            Dragboard dragboard = event.getDragboard();
+            boolean files = dragboard.hasFiles();
+            if (files) {
+                designs.open(dragboard.getFiles().stream().map(File::toPath).toList());
+            }
+            event.setDropCompleted(files);
+            event.consume();
+        });
+    }
+
+    private void chooseFile() {
+        FileChooser chooser = new FileChooser();
+        chooser.setTitle("Open a design");
+        chooser.getExtensionFilters().addAll(
+                new FileChooser.ExtensionFilter("Embroidery designs", "*.pes", "*.dst", "*.PES", "*.DST"),
+                new FileChooser.ExtensionFilter("All files", "*.*"));
+        if (lastFolder != null && lastFolder.toFile().isDirectory()) {
+            chooser.setInitialDirectory(lastFolder.toFile());
+        }
+        File file = chooser.showOpenDialog(stage);
+        if (file != null) {
+            lastFolder = file.toPath().getParent();
+            designs.open(file.toPath());
+        }
+    }
+}

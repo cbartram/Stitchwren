@@ -1,0 +1,102 @@
+.area {
+    -fx-padding: 12;
+    -fx-spacing: 12;
+}
+
+.section {
+    -fx-spacing: 12;
+}
+
+.area-title,
+.notice-title {
+    -fx-font-weight: bold;
+}
+
+.hint,
+.chip-detail {
+    -fx-text-fill: -color-fg-muted;
+}
+
+.hoop-message {
+    -fx-background-color: -color-bg-default;
+    -fx-background-radius: 6;
+    -fx-padding: 6 10 6 10;
+    -fx-text-alignment: center;
+}
+
+.notice {
+    -fx-padding: 8 12 8 12;
+    -fx-alignment: center-left;
+    -fx-border-width: 0 0 1 0;
+}
+
+.notice.error {
+    -fx-background-color: -color-danger-subtle;
+    -fx-border-color: -color-danger-emphasis;
+}
+
+.notice.warning {
+    -fx-background-color: -color-warning-subtle;
+    -fx-border-color: -color-warning-emphasis;
+}
+
+.notice-details,
+.notice-details > .viewport {
+    -fx-background-color: transparent;
+    -fx-background-insets: 0;
+    -fx-padding: 0;
+}
+
+.keyboard-scroll {
+    -fx-border-width: 2;
+    -fx-border-color: transparent;
+}
+
+.keyboard-scroll:focused {
+    -fx-border-color: -color-accent-emphasis;
+}
+
+.edge {
+    -fx-background-color: -color-border-muted;
+}
+
+.edge:focused {
+    -fx-background-color: -color-accent-emphasis;
+}
+
+.thread-strip {
+    -fx-border-color: -color-border-default transparent transparent transparent;
+}
+
+.thread-strip .list-view:focused {
+    -fx-border-color: -color-accent-emphasis;
+    -fx-border-width: 2;
+}
+
+.thread-strip .list-cell {
+    -fx-padding: 4;
+    -fx-background-color: transparent;
+}
+
+.chip {
+    -fx-alignment: center-left;
+    -fx-padding: 6;
+    -fx-background-radius: 8;
+    -fx-border-radius: 8;
+    -fx-border-width: 2;
+    -fx-border-color: -color-border-muted;
+}
+
+.thread-strip .list-cell:selected .chip {
+    -fx-border-color: -color-accent-emphasis;
+    -fx-background-color: -color-accent-subtle;
+}
+
+.swatch {
+    -fx-stroke: -color-fg-muted;
+    -fx-stroke-width: 1;
+}
+
+.button:focused {
+    -fx-effect: dropshadow(three-pass-box, -color-accent-emphasis, 4, 0.8, 0, 0);
+}

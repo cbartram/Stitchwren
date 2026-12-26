@@ -56,6 +56,11 @@ class ModuleRulesTest {
             .resideInAnyPackage(FILES, CORE, FORMATS, ENGINE, "java..", "lombok");
 
     @ArchTest
+    static final ArchRule VIEW_MODELS_HOLD_NO_NODES = noClasses().that().resideInAPackage(ROOT + ".app.model..")
+            .should().dependOnClassesThat()
+            .resideInAnyPackage("javafx.application..", "javafx.scene..", "javafx.stage..", "atlantafx..");
+
+    @ArchTest
     static final ArchRule PURE_MODULES_NEVER_USE_THE_NETWORK = noClasses().that().resideInAnyPackage(PURE)
             .should().dependOnClassesThat().resideInAnyPackage("java.net..", "javax.net..");
 

@@ -4,7 +4,7 @@ An open source Mac app for machine embroidery. It will let you browse designs, c
 names, and save files that your machine can sew. It is designed for the Brother SE700 first.
 
 **Status:** early development. The file reading and writing works in tests and hasn't been tried on a machine yet, so
-please don't sew anything you care about with it. The window is still an experiment.
+please don't sew anything you care about with it. The window is new and still simple.
 
 ## Download
 The app for Macs with Apple silicon is on the [releases page](https://github.com/cbartram/Stitchwren/releases).
@@ -17,7 +17,7 @@ Any Java from version 17 on can start the build. It downloads Java 25 by itself.
 ./gradlew build                                        # compile and run all tests
 ./gradlew :cli:run --args="info design.pes"            # command line tool: info, render, convert, validate, sewtest
 ./gradlew :cli:run --args="sewtest --out sewtest"      # test files for docs/sewing-checklist.md
-./gradlew :app:run                                     # the drawing experiment
+./gradlew :app:run                                     # the app, --args="--drawlab" for the drawing experiment
 ./gradlew :app:packageApp                              # app/build/package: .dmg on a Mac, app folder on Windows
 ./gradlew :formats:oracle                              # compare with pyembroidery, see tools/oracle
 ./gradlew :render:test -PupdateGoldenImages            # draw the pictures in render/src/test/golden again
@@ -49,6 +49,7 @@ A Mac refuses app versions that start with 0, so the app on the Mac has the vers
 - [Installing on a Mac](docs/install-mac.md)
 - [File format notes](docs/file-formats.md)
 - [Drawing experiment](docs/drawing-experiment.md)
+- [How the app is put together](docs/app-structure.md)
 
 ## License
 GPL 3.0 only, see [LICENSE](LICENSE). Ported code and libraries are listed in [NOTICE.md](NOTICE.md).
