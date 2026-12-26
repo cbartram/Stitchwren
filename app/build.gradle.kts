@@ -26,6 +26,7 @@ dependencies {
     }
 
     testImplementation(libs.archunit)
+    testImplementation(libs.jqwik)
 }
 
 tasks.named<JavaExec>("run") {

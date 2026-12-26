@@ -5,7 +5,6 @@ import io.github.cbartram.stitchwren.app.model.DesignFactsViewModel.ThreadRow;
 import io.github.cbartram.stitchwren.app.model.DesignViewModel;
 import java.util.List;
 import javafx.application.Platform;
-import javafx.geometry.Bounds;
 import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.control.Label;
@@ -34,6 +33,12 @@ final class ThreadList extends ListView<ThreadRow> {
         setCellFactory(_ -> new Row());
         // Later, because a click is still telling the list about itself.
         blocks = new BlockList<>(this, designs, () -> Platform.runLater(this::reveal));
+        // The list may be taller than the pane around it, so getting the focus shows the selected row.
+        focusedProperty().addListener((_, _, focused) -> {
+            if (focused) {
+                Platform.runLater(() -> Platform.runLater(this::reveal));
+            }
+        });
     }
 
     void show(List<ThreadRow> rows) {
@@ -57,23 +62,10 @@ final class ThreadList extends ListView<ThreadRow> {
         }
         area.layout();
         layout();
-        Node content = area.getContent();
-        double viewport = area.getViewportBounds().getHeight();
-        double range = content.getLayoutBounds().getHeight() - viewport;
-        if (viewport <= 0 || range <= 0) {
-            return;
-        }
         lookupAll(".list-cell").stream()
                 .filter(node -> node instanceof ListCell<?> cell && cell.getIndex() == selected && cell.isVisible())
                 .findFirst()
-                .ifPresent(cell -> {
-                    Bounds row = content.sceneToLocal(cell.localToScene(cell.getBoundsInLocal()));
-                    double top = area.getVvalue() * range;
-                    double wanted = Math.clamp(top, row.getMaxY() - viewport, row.getMinY());
-                    if (wanted != top) {
-                        area.setVvalue(Math.clamp(wanted / range, 0, 1));
-                    }
-                });
+                .ifPresent(cell -> ScrollAreas.reveal(area, cell));
     }
 
     private static final class Row extends ListCell<ThreadRow> {

@@ -60,7 +60,7 @@ public final class MainWindow {
         WindowSettings settings = WindowSettings.load(store);
         BorderPane content = new BorderPane();
         LibraryArea libraryArea = new LibraryArea(this::chooseFile);
-        PropertiesArea propertiesArea = new PropertiesArea(designs, machines, background);
+        PropertiesArea propertiesArea = new PropertiesArea(designs, machines, store, background);
         library = new SidePanel(Side.LEFT, "library", libraryArea, settings.library().width(),
                 settings.library().shown(), content.widthProperty());
         properties = new SidePanel(Side.RIGHT, "properties", propertiesArea,

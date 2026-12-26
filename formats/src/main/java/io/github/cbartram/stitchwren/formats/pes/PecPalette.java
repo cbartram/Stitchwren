@@ -101,6 +101,19 @@ public final class PecPalette {
     }
 
     /**
+     * The preset that the machine shows for each thread of a design that is saved as PES.
+     *
+     * @param threads the thread of every block, in sewing order
+     * @throws DesignEncodingException when there are more different threads than presets
+     */
+    public static Map<ThreadColor, ThreadColor> shownByMachine(List<ThreadColor> threads)
+            throws DesignEncodingException {
+        Map<ThreadColor, ThreadColor> shown = new HashMap<>();
+        assign(threads).forEach((thread, number) -> shown.put(thread, THREADS.get(number - 1)));
+        return shown;
+    }
+
+    /**
      * Picks a palette number for each distinct thread, so that two different threads never look like the same one
      * on the machine. The closest pairs are matched first, which means a thread that is in the palette always gets
      * its own entry.

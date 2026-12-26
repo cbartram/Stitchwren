@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package io.github.cbartram.stitchwren.app.model;
 
+import io.github.cbartram.stitchwren.app.recolor.ChartMatch;
+import io.github.cbartram.stitchwren.app.recolor.Recolor;
 import io.github.cbartram.stitchwren.core.StitchPlan;
+import io.github.cbartram.stitchwren.core.ThreadColor;
 import io.github.cbartram.stitchwren.files.DesignFiles;
 import io.github.cbartram.stitchwren.formats.DecodedDesign;
 import io.github.cbartram.stitchwren.formats.DesignCodecs;
@@ -37,6 +40,8 @@ public final class DesignViewModel {
     private final ReadOnlyIntegerWrapper selectedBlock = new ReadOnlyIntegerWrapper(this, "selectedBlock", NO_BLOCK);
     private final ReadOnlyObjectWrapper<Problem> problem = new ReadOnlyObjectWrapper<>(this, "problem");
     private final ReadOnlyBooleanWrapper loading = new ReadOnlyBooleanWrapper(this, "loading");
+    private final ReadOnlyBooleanWrapper recolored = new ReadOnlyBooleanWrapper(this, "recolored");
+    private Recolor recolor = Recolor.NONE;
     private long latestRequest;
 
     /**
@@ -94,6 +99,39 @@ public final class DesignViewModel {
         select(Math.clamp((long) from + steps, 0, count - 1));
     }
 
+    /** Sews one block with another thread. A number without a block changes nothing. */
+    public void recolorBlock(int block, ThreadColor thread) {
+        if (block >= 0 && block < blockCount()) {
+            show(recolor.with(design.get().plan(), List.of(block), thread));
+        }
+    }
+
+    /** Sews every block that now has the same thread as this one with another thread. */
+    public void recolorThread(int block, ThreadColor thread) {
+        if (block >= 0 && block < blockCount()) {
+            show(recolor.with(design.get().plan(), Recolor.sameThread(plan.get(), block), thread));
+        }
+    }
+
+    /** Takes over a suggestion, unless the plan it was made for isn't shown any more. */
+    public void applyMatch(ChartMatch match) {
+        if (match.before() == plan.get()) {
+            show(recolor.swapped(design.get().plan(), match.swaps()));
+        }
+    }
+
+    /** Goes back to the threads that the design was read with. */
+    public void resetColors() {
+        if (design.get() != null) {
+            show(Recolor.NONE);
+        }
+    }
+
+    /** Whether any block has another thread than it was read with. */
+    public ReadOnlyBooleanProperty recoloredProperty() {
+        return recolored.getReadOnlyProperty();
+    }
+
     public void dismissProblem() {
         problem.set(null);
     }
@@ -108,8 +146,8 @@ public final class DesignViewModel {
     }
 
     /**
-     * The plan to show and to save, or null before the first design is open. It changes after
-     * {@link #designProperty()}.
+     * The plan to show and to save, or null before the first design is open. It is the design as read with the chosen
+     * threads, and it changes after {@link #designProperty()}.
      */
     public ReadOnlyObjectProperty<StitchPlan> planProperty() {
         return plan.getReadOnlyProperty();
@@ -131,6 +169,25 @@ public final class DesignViewModel {
         return plan.get() == null ? 0 : plan.get().blocks().size();
     }
 
+    private void show(Recolor next) {
+        if (!next.equals(recolor)) {
+            recolor = next;
+            recolored.set(!next.threads().isEmpty());
+            showPlan(next.apply(design.get().plan()));
+        }
+    }
+
+    /**
+     * The one place where the plan changes. The selected block stays when the new plan has it, and nothing is selected
+     * when it doesn't. The selection goes first, so that nobody sees a block that the plan hasn't got.
+     */
+    void showPlan(StitchPlan next) {
+        if (selectedBlock.get() >= next.blocks().size()) {
+            selectedBlock.set(NO_BLOCK);
+        }
+        plan.set(next);
+    }
+
     private void finish(long request, Result result) {
         if (request != latestRequest) {
             return;
@@ -139,8 +196,10 @@ public final class DesignViewModel {
         switch (result) {
             case Result.Read(OpenDesign read) -> {
                 selectedBlock.set(NO_BLOCK);
+                recolor = Recolor.NONE;
+                recolored.set(false);
                 design.set(read);
-                plan.set(read.plan());
+                showPlan(read.plan());
             }
             case Result.Failed(Problem failure) -> problem.set(failure);
         }

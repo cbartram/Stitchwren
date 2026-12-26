@@ -9,12 +9,12 @@ import io.github.cbartram.stitchwren.core.Command;
 import io.github.cbartram.stitchwren.core.Point;
 import io.github.cbartram.stitchwren.core.StitchBlock;
 import io.github.cbartram.stitchwren.core.StitchPlan;
+import io.github.cbartram.stitchwren.core.ThreadColor;
 import io.github.cbartram.stitchwren.engine.machine.MachineProfiles;
 import io.github.cbartram.stitchwren.engine.validate.Finding;
 import io.github.cbartram.stitchwren.engine.validate.Severity;
 import io.github.cbartram.stitchwren.formats.DecodedDesign;
 import io.github.cbartram.stitchwren.formats.pes.PecPalette;
-import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -24,7 +24,6 @@ import java.util.Deque;
 import java.util.List;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
-import javafx.beans.property.ReadOnlyObjectWrapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -227,42 +226,52 @@ class DesignFactsViewModelTest {
                 .anyMatch(message -> message.contains("3.941 × 0.000 in, too big for the 3.937 × 3.937 in field"));
     }
 
-    /** Sets the plan and keeps the design, the way recoloring will. */
-    @SuppressWarnings("unchecked")
-    private void changePlan(StitchPlan plan) throws Exception {
-        Field field = DesignViewModel.class.getDeclaredField("plan");
-        field.setAccessible(true);
-        ((ReadOnlyObjectWrapper<StitchPlan>) field.get(designs)).set(plan);
+    /** As many different threads as a PES file can tell apart, and one block more with the first of them. */
+    private static StitchPlan fullOfThreads() {
+        StitchBlock[] blocks = new StitchBlock[65];
+        for (int i = 0; i < blocks.length; i++) {
+            blocks[i] = block(i % 64, 0, 3);
+        }
+        return plan(blocks);
+    }
+
+    private static final ThreadColor OWN = new ThreadColor(0x123456, "My navy", "", "7");
+
+    private List<String> codes() {
+        return model.findingsProperty().get().stream().map(Finding::code).toList();
     }
 
     @Test
-    void aChangedPlanOfTheSameDesignIsCheckedAnew() throws Exception {
-        open(troubled());
+    void aRecolorOfTheSameDesignIsShownAndCheckedAnew() {
+        open(plan(block(1, 0, 3), block(2, 5, 8)));
         finishChecks();
         assertThat(model.checkedPlanProperty().get()).isSameAs(designs.planProperty().get());
         OpenDesign design = designs.design().orElseThrow();
 
-        changePlan(plan(block(2, 0, 3)));
+        designs.recolorBlock(0, OWN);
 
         assertThat(designs.design()).containsSame(design);
+        assertThat(model.threadsProperty().get()).extracting(ThreadRow::name).first().isEqualTo("My navy");
         assertThat(model.checkedPlanProperty().get()).isNull();
-        assertThat(model.findingsProperty().get()).isEmpty();
         assertThat(model.checkStatusProperty().get()).isEqualTo("Checking the design…");
-        assertThat(model.threadsProperty().get()).hasSize(1);
         finishChecks();
         assertThat(model.checkedPlanProperty().get()).isSameAs(designs.planProperty().get());
     }
 
     @Test
-    void aFineDesignStopsSayingSoWhileItsChangedPlanIsChecked() throws Exception {
-        open(plan(block(1, 0, 3)));
+    void theFindingsFollowARecolorAndItsReset() {
+        open(fullOfThreads());
         finishChecks();
+        assertThat(codes()).doesNotContain("FORMAT_LIMIT");
 
-        changePlan(troubled());
-
-        assertThat(model.checkStatusProperty().get()).isEqualTo("Checking the design…");
+        designs.recolorBlock(64, OWN);
         finishChecks();
-        assertThat(model.findingsProperty().get()).isNotEmpty();
+        assertThat(codes()).contains("FORMAT_LIMIT");
+        assertThat(model.threadsProperty().get().get(64).name()).isEqualTo("My navy");
+
+        designs.resetColors();
+        finishChecks();
+        assertThat(codes()).doesNotContain("FORMAT_LIMIT");
     }
 
     @Test
