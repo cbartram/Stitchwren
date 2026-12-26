@@ -9,7 +9,6 @@ subprojects {
     apply(plugin = "java-library")
 
     group = "io.github.cbartram.stitchwren"
-    version = "0.1.0"
 
     extensions.configure<JavaPluginExtension> {
         toolchain {

@@ -37,13 +37,21 @@ tasks.named<JavaExec>("run") {
 
 val mac = System.getProperty("os.name").startsWith("Mac")
 
+// A Mac refuses app versions that start with 0, so the app gets the project version with 1 added to the first number:
+// 0.2.0 is 1.2.0 and 1.0.0 is 2.0.0. A higher project version is always a higher app version.
+val projectVersion = version.toString()
+require(Regex("""\d+\.\d+\.\d+""").matches(projectVersion)) {
+    "The version in gradle.properties must be three numbers such as 0.2.0, not $projectVersion"
+}
+val packageVersion = projectVersion.split(".").let { (major, minor, patch) -> "${major.toInt() + 1}.$minor.$patch" }
+
 runtime {
     options = listOf("--strip-debug", "--no-header-files", "--no-man-pages")
     modules = listOf("java.desktop", "java.logging", "java.net.http", "java.xml", "jdk.unsupported")
     jpackage {
         imageName = "Stitchwren"
-        // A Mac refuses versions that start with 0.
-        appVersion = "1.0.0"
+        installerName = "Stitchwren"
+        appVersion = packageVersion
         jvmArgs = listOf("--enable-native-access=ALL-UNNAMED")
         installerType = "dmg"
         if (mac) {
@@ -56,9 +64,14 @@ tasks.register<Sync>("packageApp") {
     group = "distribution"
     description = "Packages the app with its own Java: a .dmg on a Mac, and a folder with an .exe on Windows."
     dependsOn(if (mac) "jpackage" else "jpackageImage")
+    val dmgName = "Stitchwren-$projectVersion.dmg"
     from(layout.buildDirectory.dir("jpackage")) {
         // Copying the .app itself could break its signature.
-        if (mac) include("*.dmg")
+        if (mac) {
+            include("*.dmg")
+            // jpackage puts the app version into the name, and the file is named after the project version.
+            rename { dmgName }
+        }
     }
     into(layout.buildDirectory.dir("package"))
 }

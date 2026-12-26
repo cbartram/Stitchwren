@@ -6,6 +6,10 @@ names, and save files that your machine can sew. It is designed for the Brother 
 **Status:** early development. The file reading and writing works in tests and hasn't been tried on a machine yet, so
 please don't sew anything you care about with it. The window is still an experiment.
 
+## Download
+The app for Macs with Apple silicon is on the [releases page](https://github.com/cbartram/Stitchwren/releases).
+[Installing on a Mac](docs/install-mac.md) has the steps.
+
 ## Build
 Any Java from version 17 on can start the build. It downloads Java 25 by itself.
 
@@ -31,6 +35,14 @@ Any Java from version 17 on can start the build. It downloads Java 25 by itself.
 | `app` | JavaFX |
 
 `core`, `formats`, `engine` and `render` never use JavaFX. A test in `app` enforces this.
+
+## Releases
+The version is in `gradle.properties`, as three numbers. To release it, push a tag with the same version and a `v` in
+front, such as `v0.2.0`. The workflow publishes a pre-release with the `.dmg` that passed the tests, the signature check
+and the start of the app. If the tag and the version differ, nothing is published.
+
+A Mac refuses app versions that start with 0, so the app on the Mac has the version with 1 added to the first number:
+0.2.0 is 1.2.0 and 1.0.0 is 2.0.0.
 
 ## Documents
 - [Sewing checklist](docs/sewing-checklist.md): nine test files to run on the real machine

@@ -3,6 +3,8 @@ name: Build
 on:
   push:
     branches: [main]
+    # A tag such as v0.2.0 also publishes a pre-release.
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
   pull_request:
   workflow_dispatch:
 
@@ -11,7 +13,8 @@ permissions:
 
 concurrency:
   group: build-${{ github.ref }}
-  cancel-in-progress: true
+  # A run for a tag may be publishing, so it isn't stopped.
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
 
 defaults:
   run:
@@ -62,6 +65,9 @@ jobs:
     needs: test
     runs-on: macos-26
     timeout-minutes: 25
+    outputs:
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
+      sha256: ${{ steps.checksum.outputs.sha256 }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
@@ -72,6 +78,7 @@ jobs:
       - run: sh ./gradlew :app:packageApp
       # Uploaded before the checks, so that a failed check doesn't hide the file.
       - uses: actions/upload-artifact@v7
+        id: upload
         with:
           path: app/build/package/*.dmg
           archive: false
@@ -85,3 +92,52 @@ jobs:
       - name: Start the app
         timeout-minutes: 3
         run: /tmp/stitchwren/Stitchwren.app/Contents/MacOS/Stitchwren --smoke
+      - name: Note the checksum of the checked file
+        id: checksum
+        run: |
+          sha256=$(shasum -a 256 app/build/package/*.dmg | cut -d ' ' -f 1)
+          echo "sha256=$sha256" >> "$GITHUB_OUTPUT"
+
+  release:
+    name: Publish a pre-release
+    needs: [test, oracle, mac]
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      # The file that the mac job checked. Nothing is built again.
+      - uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ needs.mac.outputs.artifact-id }}
+          path: release
+      - name: Publish the file
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          SHA256: ${{ needs.mac.outputs.sha256 }}
+        run: |
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Only tags like v0.2.0 are released. Nothing was published."
+            exit 1
+          fi
+          name="Stitchwren-${TAG#v}.dmg"
+          built=(release/*)
+          if [[ "${built[*]}" != "release/$name" ]]; then
+            echo "::error::Tag $TAG doesn't match the version in gradle.properties: the build made" \
+              "${built[*]#release/} and the tag needs $name. Nothing was published."
+            exit 1
+          fi
+          echo "$SHA256  release/$name" | sha256sum --check --strict
+          guide="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$TAG/docs/install-mac.md"
+          cat > notes.md <<EOF
+          An early version of Stitchwren for Macs with Apple silicon (M1 or later). Its embroidery files may not \
+          have been tried on a machine yet, so please don't sew anything you care about with it.
+
+          How to install it: [Installing Stitchwren on a Mac]($guide)
+
+          SHA-256 of \`$name\`: \`$SHA256\`
+          EOF
+          gh release create "$TAG" "release/$name" --repo "$GITHUB_REPOSITORY" --verify-tag --prerelease \
+            --title "Stitchwren ${TAG#v}" --notes-file notes.md

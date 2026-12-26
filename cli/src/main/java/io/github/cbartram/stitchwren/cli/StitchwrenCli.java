@@ -9,7 +9,7 @@ import picocli.CommandLine;
 /**
  * The command line tool.
  */
-@CommandLine.Command(name = "stitchwren", mixinStandardHelpOptions = true, version = "stitchwren 0.1.0",
+@CommandLine.Command(name = "stitchwren", mixinStandardHelpOptions = true, versionProvider = BuildVersion.class,
         description = "Inspects, converts and checks embroidery files.",
         subcommands = {InfoCommand.class, RenderCommand.class, ConvertCommand.class, ValidateCommand.class,
             SewTestCommand.class})
