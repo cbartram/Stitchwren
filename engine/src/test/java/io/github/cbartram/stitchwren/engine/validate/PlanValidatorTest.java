@@ -48,6 +48,8 @@ class PlanValidatorTest {
                 .toArray(Command[]::new);
 
         assertThat(codes(commands)).containsExactly("TOO_MANY_STITCHES");
+        assertThat(PlanValidator.validate(plan(commands), MACHINE).getFirst().message())
+                .contains("takes at most", "fewer stitches", "split");
         commands[0] = new Command.Trim();
         assertThat(codes(commands)).isEmpty();
     }

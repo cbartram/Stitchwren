@@ -37,7 +37,8 @@ public final class PlanValidator {
         }
         if (plan.stitchCount() > machine.maxStitches()) {
             findings.add(new Finding(Severity.ERROR, "TOO_MANY_STITCHES", text(
-                    "The design has %,d stitches, and the %s takes at most %,d, so it can't sew this design.",
+                    "The design has %,d stitches, and the %s takes at most %,d. Use a design with fewer stitches, "
+                            + "or split this one in two with the program that made it and sew one after the other.",
                     plan.stitchCount(), machine.name(), machine.maxStitches())));
         }
         checkStitches(plan, machine, lengths, findings);

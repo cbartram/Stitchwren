@@ -17,6 +17,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.stream.Stream;
 import java.util.Locale;
 import java.util.concurrent.Executor;
 import javafx.beans.property.ReadOnlyObjectProperty;
@@ -188,11 +189,14 @@ public final class DesignFactsViewModel {
         MachineProfile machine = machines.machine();
         LengthUnit unit = machines.unit();
         String name = DesignFiles.baseName(designs.design().orElseThrow().file());
+        List<Finding> read = designs.design().orElseThrow().warningFindings();
         background.execute(() -> {
             if (request != latestCheck) {
                 return;
             }
-            List<Finding> result = find(plan, name, machine, unit);
+            List<Finding> result = Stream.concat(find(plan, name, machine, unit).stream(), read.stream())
+                    .sorted(Comparator.comparing(Finding::severity))
+                    .toList();
             userInterface.execute(() -> {
                 if (request == latestCheck) {
                     checkedPlan.set(plan);
@@ -206,9 +210,7 @@ public final class DesignFactsViewModel {
     private static List<Finding> find(StitchPlan plan, String name, MachineProfile machine, LengthUnit unit) {
         try {
             DesignCodec codec = DesignCodecs.forFileName("design." + machine.formats().getFirst()).orElseThrow();
-            return DesignFiles.check(plan, codec, name, machine, unit).stream()
-                    .sorted(Comparator.comparing(Finding::severity))
-                    .toList();
+            return DesignFiles.check(plan, codec, name, machine, unit);
         } catch (IOException | RuntimeException e) {
             System.getLogger(DesignFactsViewModel.class.getName())
                     .log(System.Logger.Level.ERROR, "Checking the design failed", e);

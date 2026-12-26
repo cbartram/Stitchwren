@@ -48,6 +48,7 @@ public final class DesignFiles {
     private static final long LONGEST_DST_MOVE = 121;
     private static final int JUMPS_PER_DST_TRIM = 3;
     private static final int DST_HEADER_SIZE = 512;
+    private static final int DST_RECORD_SIZE = 3;
     private static final int PEC_HEADER_SIZE = 512;
     private static final int PEC_PICTURE_SIZE = 6 * 38;
 
@@ -131,7 +132,44 @@ public final class DesignFiles {
                     .map(finding -> new Finding(finding.severity(), finding.code(), finding.message()))
                     .toList(), null);
         }
+        if (codec.extensions().contains("dst")) {
+            dstCuts(plan).ifPresent(findings::add);
+        }
         return new Encoded(findings, encoded);
+    }
+
+    /**
+     * Warns of the places where a machine cuts the thread of a DST file although the plan has no trim there, between
+     * two stitches of one thread color.
+     */
+    private static Optional<Finding> dstCuts(StitchPlan plan) {
+        long extra = cuts(expectedDst(plan)) - cuts(plan.blocks().stream().map(block -> places(block.commands()))
+                .toList());
+        if (extra == 0) {
+            return Optional.empty();
+        }
+        return Optional.of(new Finding(Severity.WARNING, "DST_CUTS", "A DST file has no trim of its own, so a "
+                + "machine cuts the thread at a long move. With this file it cuts " + counted(extra, "extra time")
+                + ", where the design has no trim."));
+    }
+
+    /** How many stretches between two stitches of a block have a cut in them. */
+    private static long cuts(List<List<Place>> blocks) {
+        long cuts = 0;
+        for (List<Place> block : blocks) {
+            boolean sewn = false;
+            boolean cut = false;
+            for (Place place : block) {
+                if (place.kind() == Command.Trim.class) {
+                    cut = sewn;
+                } else if (place.kind() == Command.Stitch.class) {
+                    cuts += cut ? 1 : 0;
+                    cut = false;
+                    sewn = true;
+                }
+            }
+        }
+        return cuts;
     }
 
     /** Offers to merge neighboring blocks only when the merged plan can be encoded. */
@@ -297,7 +335,8 @@ public final class DesignFiles {
 
     /**
      * Whether the sizes in the header are those of the plan. A PES file holds the width, the height and the length of
-     * its stitch data in front of it. A DST file holds how far the design reaches from the hoop center.
+     * its stitch data in front of it. A DST file holds how far the design reaches from the hoop center, how many
+     * records follow the header and how often the thread color changes.
      */
     static boolean sameHeader(DesignCodec codec, StitchPlan plan, byte[] encoded) {
         Bounds bounds = plan.bounds().orElseThrow();
@@ -316,7 +355,10 @@ public final class DesignFiles {
                     && (file.getShort(block + 10) & 0xFFFF) == maxY - minY;
         }
         String header = new String(encoded, 0, DST_HEADER_SIZE, StandardCharsets.ISO_8859_1);
-        return header.contains(extent("+X", Math.max(0, maxX))) && header.contains(extent("-X", Math.max(0, -minX)))
+        int records = (encoded.length - DST_HEADER_SIZE) / DST_RECORD_SIZE;
+        return header.contains(String.format(Locale.ROOT, "\rST:%7d\r", records))
+                && header.contains(String.format(Locale.ROOT, "\rCO:%3d\r", plan.threadChanges()))
+                && header.contains(extent("+X", Math.max(0, maxX))) && header.contains(extent("-X", Math.max(0, -minX)))
                 // A DST file counts upward.
                 && header.contains(extent("+Y", Math.max(0, -minY)))
                 && header.contains(extent("-Y", Math.max(0, maxY)));

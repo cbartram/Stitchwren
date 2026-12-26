@@ -84,7 +84,7 @@ class DesignViewModelTest {
         designs.open(broken);
 
         assertThat(problem().title()).isEqualTo("broken.pes can't be opened");
-        assertThat(problem().detail()).startsWith("The file is damaged");
+        assertThat(problem().detail()).matches("The (file|stitch data|part of the file)[^.]*\\.");
         assertThat(designs.design().orElseThrow().name()).isEqualTo("good.pes");
         assertThat(designs.loadingProperty().get()).isFalse();
     }

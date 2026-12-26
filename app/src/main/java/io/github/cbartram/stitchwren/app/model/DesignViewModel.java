@@ -313,7 +313,7 @@ public final class DesignViewModel {
             DecodedDesign decoded = reader.read(file);
             return new Result.Read(new OpenDesign(decoded.plan(), name, file, decoded.warnings()));
         } catch (DesignFormatException e) {
-            return failed(title, "The file is damaged, or it isn't really a design. " + sentence(e.getMessage()));
+            return failed(title, damage(e.getMessage()));
         } catch (NoSuchFileException e) {
             return failed(title, "The file isn't there. It may have been moved, renamed or deleted.");
         } catch (FileSystemException e) {
@@ -330,6 +330,13 @@ public final class DesignViewModel {
 
     private static Result failed(String title, String detail) {
         return new Result.Failed(new Problem(title, detail));
+    }
+
+    /** What the reader found says it by itself, unless it only says that the file is broken or of another kind. */
+    private static String damage(String found) {
+        boolean general = found == null || found.isBlank() || found.equals("The file is damaged or incomplete")
+                || found.startsWith("This isn't a ");
+        return general ? "The file is damaged, or it isn't really a design." : sentence(found);
     }
 
     private static String sentence(String message) {

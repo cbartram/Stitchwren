@@ -37,7 +37,7 @@ final class DesignFacts extends VBox {
         status.accessibleTextProperty().bind(model.checkStatusProperty());
         showWhen(status, model.checkStatusProperty().isNotEmpty());
         FindingList findings = new FindingList(finding -> FixViews.button(finding,
-                () -> model.checkedPlanProperty().get(), designs, background));
+                () -> model.checkedPlanProperty().get(), machines::unit, designs, background));
         VBox checks = new VBox(heading("Checks"), status, findings, FixViews.undo(designs));
         checks.getStyleClass().add("part");
 

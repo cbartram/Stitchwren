@@ -64,57 +64,78 @@ public final class Fixes {
     }
 
     /**
-     * Says what a fix did, by comparing the plan before and after it.
+     * Says what a fix did, by comparing the plan before and after it, with lengths in millimeters.
      *
      * @param code the code of the finding that was fixed
      */
     public static String outcome(String code, StitchPlan before, StitchPlan after) {
+        return describe(code, before, after, LengthText.MILLIMETERS, false);
+    }
+
+    /** Says what a fix is going to do, for showing it before it is applied. */
+    public static String preview(String code, StitchPlan before, StitchPlan after, LengthText lengths) {
+        return describe(code, before, after, lengths, true);
+    }
+
+    private static String describe(String code, StitchPlan before, StitchPlan after, LengthText lengths,
+                                   boolean ahead) {
         int blocks = before.blocks().size() - after.blocks().size();
         return switch (code) {
-            case "EMPTY_BLOCK" -> "Removed " + counted(blocks, "thread color") + " that sewed nothing.";
-            case "OUTSIDE_FIELD" -> moved(HoopFit.sewn(before).orElseThrow(), HoopFit.sewn(after).orElseThrow());
-            case "SHORT_STITCH" -> "Merged " + counted(ShortStitches.count(before), "short stitch")
-                    + ", which takes " + counted(before.stitchCount() - after.stitchCount(), "stitch") + " out.";
-            case "LONG_STITCH" -> split(before, after);
-            case "FORMAT_LIMIT" -> "Joined neighboring parts that use the same thread. "
-                    + counted(before.blocks().size(), "part") + " became " + after.blocks().size() + ".";
+            case "EMPTY_BLOCK" -> (ahead ? "This will remove " : "Removed ") + counted(blocks, "thread color")
+                    + " that sewed nothing.";
+            case "OUTSIDE_FIELD" -> moved(HoopFit.sewn(before).orElseThrow(), HoopFit.sewn(after).orElseThrow(),
+                    lengths, ahead);
+            case "SHORT_STITCH" -> (ahead ? "This will merge " : "Merged ")
+                    + counted(ShortStitches.count(before), "short stitch") + (ahead ? ", which will take "
+                    : ", which takes ")
+                    + counted(before.stitchCount() - after.stitchCount(), "stitch") + " out.";
+            case "LONG_STITCH" -> split(before, after, ahead);
+            case "FORMAT_LIMIT" -> (ahead ? "This will join " : "Joined ")
+                    + "neighboring parts that use the same thread. " + counted(before.blocks().size(), "part")
+                    + (ahead ? " will become " : " became ") + after.blocks().size() + ".";
             default -> throw new IllegalArgumentException("No fix for " + code);
         };
     }
 
-    private static String moved(HoopFit.Area before, HoopFit.Area after) {
+    private static String moved(HoopFit.Area before, HoopFit.Area after, LengthText lengths, boolean ahead) {
         double right = (after.minX() + after.maxX() - before.minX() - before.maxX()) / 20.0;
         double down = (after.minY() + after.maxY() - before.minY() - before.maxY()) / 20.0;
         List<String> ways = new ArrayList<>();
         if (right != 0) {
-            ways.add(text("%.1f mm %s", Math.abs(right), right > 0 ? "right" : "left"));
+            ways.add(lengths.stitch(Math.abs(right)) + (right > 0 ? " right" : " left"));
         }
         if (down != 0) {
-            ways.add(text("%.1f mm %s", Math.abs(down), down > 0 ? "down" : "up"));
+            ways.add(lengths.stitch(Math.abs(down)) + (down > 0 ? " down" : " up"));
         }
-        String move = ways.isEmpty() ? "" : "Moved the design " + String.join(" and ", ways) + ".";
+        String move = ways.isEmpty() ? ""
+                : (ahead ? "This will move the design " : "Moved the design ") + String.join(" and ", ways) + ".";
         if (before.width() == after.width() && before.height() == after.height()) {
             return move;
         }
         double kept = Math.max((double) after.width() / Math.max(1, before.width()),
                 (double) after.height() / Math.max(1, before.height()));
-        String shrunk = text("Shrunk the design by %.1f %%, to %.1f x %.1f mm. The smaller copy keeps every stitch, "
-                + "so it is denser and stiffer.", (1 - kept) * 100, after.width() / 10.0, after.height() / 10.0);
+        String shrunk = text(ahead
+                        ? "This will shrink the design by %.1f %%, to %s. The smaller copy will keep every stitch, "
+                                + "so it will be denser and stiffer."
+                        : "Shrunk the design by %.1f %%, to %s. The smaller copy keeps every stitch, "
+                                + "so it is denser and stiffer.",
+                (1 - kept) * 100, lengths.size(after.width() / 10.0, after.height() / 10.0));
         return move.isEmpty() ? shrunk : shrunk + " " + move;
     }
 
     /** A long stitch is either sewn in parts or, when it sews no line, turned into a jump. */
-    private static String split(StitchPlan before, StitchPlan after) {
+    private static String split(StitchPlan before, StitchPlan after, boolean ahead) {
         long jumps = jumps(after) - jumps(before);
         long parted = LongStitches.count(before) - jumps;
         List<String> sentences = new ArrayList<>();
         if (parted > 0) {
-            sentences.add("Split " + counted(parted, "long stitch") + ", which adds "
+            sentences.add((ahead ? "This will split " : "Split ") + counted(parted, "long stitch")
+                    + (ahead ? ", which will add " : ", which adds ")
                     + counted(after.stitchCount() - before.stitchCount(), "stitch") + ".");
         }
         if (jumps > 0) {
-            sentences.add("Turned " + counted(jumps, "long move") + " that sewed no line into "
-                    + (jumps == 1 ? "a jump." : "jumps."));
+            sentences.add((ahead ? "This will turn " : "Turned ") + counted(jumps, "long move")
+                    + " that sewed no line into " + (jumps == 1 ? "a jump." : "jumps."));
         }
         return String.join(" ", sentences);
     }

@@ -11,6 +11,7 @@ import io.github.cbartram.stitchwren.core.StitchPlan;
 import io.github.cbartram.stitchwren.core.ThreadColor;
 import io.github.cbartram.stitchwren.engine.machine.MachineProfile;
 import io.github.cbartram.stitchwren.engine.machine.MachineProfiles;
+import io.github.cbartram.stitchwren.engine.validate.Finding;
 import io.github.cbartram.stitchwren.engine.validate.LengthText;
 import io.github.cbartram.stitchwren.formats.DesignCodec;
 import io.github.cbartram.stitchwren.formats.WriteOptions;
@@ -245,7 +246,7 @@ class SaveTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"pes, 2", "pes, 8", "pes, 10", "dst, +X", "dst, -X", "dst, +Y", "dst, -Y"})
+    @CsvSource({"pes, 2", "pes, 8", "pes, 10", "dst, +X", "dst, -X", "dst, +Y", "dst, -Y", "dst, ST", "dst, CO"})
     void noticesAHeaderThatDisagreesWithThePlan(String type, String field) throws Exception {
         DesignCodec codec = type.equals("pes") ? new PesCodec() : new DstCodec();
         byte[] file = codec.write(square(-2), new WriteOptions("rose"));
@@ -254,7 +255,9 @@ class SaveTest {
         int at = type.equals("pes")
                 ? java.nio.ByteBuffer.wrap(file).order(java.nio.ByteOrder.LITTLE_ENDIAN).getInt(8) + 512
                         + Integer.parseInt(field)
-                : new String(file, java.nio.charset.StandardCharsets.ISO_8859_1).indexOf("\r" + field + ":") + 8;
+                // The last digit, which is as far along as the field is wide.
+                : new String(file, java.nio.charset.StandardCharsets.ISO_8859_1).indexOf("\r" + field + ":")
+                        + field.length() + 1 + Map.of("ST", 7, "CO", 3).getOrDefault(field, 5);
         file[at]++;
 
         assertThat(DesignFiles.sameHeader(codec, square(-2), file)).isFalse();
@@ -416,6 +419,34 @@ class SaveTest {
 
         assertThat(prepare(plan, new DstCodec()).canBeSaved()).isTrue();
         assertThat(prepare(plan, new PesCodec()).canBeSaved()).isTrue();
+    }
+
+    @Test
+    void warnsOfTheCutsThatADstFileAddsAndStillSaves() throws Exception {
+        ThreadColor thread = new ThreadColor(0, "", "", "");
+        // A jump of 30 mm, then three short jumps, then a long move that the plan trims anyway.
+        List<Command> commands = List.of(stitch(-30, 0), new Command.Jump(new Point(0, 0)), stitch(1, 0),
+                new Command.Jump(new Point(2, 0)), new Command.Jump(new Point(3, 0)),
+                new Command.Jump(new Point(4, 0)), stitch(5, 0), new Command.Trim(),
+                new Command.Jump(new Point(40, 0)), stitch(40, 0), new Command.Jump(new Point(20, 0)), stitch(20, 0));
+        StitchPlan plan = new StitchPlan(List.of(new StitchBlock(thread, commands)));
+
+        Prepared dst = prepare(plan, new DstCodec());
+
+        assertThat(dst.canBeSaved()).isTrue();
+        assertThat(dst.findings()).filteredOn(finding -> finding.code().equals("DST_CUTS")).singleElement()
+                .satisfies(finding -> assertThat(finding.message()).contains("2 extra times"));
+        assertThat(prepare(plan, new PesCodec()).findings()).extracting(Finding::code).doesNotContain("DST_CUTS");
+        assertThat(prepare(square(0), new DstCodec()).findings()).extracting(Finding::code)
+                .doesNotContain("DST_CUTS");
+    }
+
+    @Test
+    void saysThatAFolderDoesntExist() throws Exception {
+        Path missing = drive.resolve("nowhere");
+
+        assertThatThrownBy(() -> DesignFiles.write(missing.resolve("rose.pes"), square(0), new PesCodec(), "rose",
+                MACHINE)).hasMessageContaining("doesn't exist").message().doesNotContain("pulled out");
     }
 
     @Test

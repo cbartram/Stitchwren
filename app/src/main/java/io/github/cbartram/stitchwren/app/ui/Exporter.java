@@ -20,6 +20,7 @@ import javafx.scene.control.Button;
 import javafx.scene.control.MenuItem;
 import javafx.scene.input.KeyCombination;
 import javafx.stage.Window;
+import javafx.stage.WindowEvent;
 import javafx.util.Duration;
 
 /**
@@ -29,7 +30,7 @@ final class Exporter implements MenuSource {
     private static final long LONGEST_WAIT_MINUTES = 2;
     private static final Duration LONGEST_LOOK = Duration.seconds(15);
 
-    /** Not a daemon, so the program doesn't end in the middle of a file. */
+    /** Runs saves and ejects. Not a daemon, so the program doesn't end in the middle of one. */
     private final ExecutorService saving =
             Executors.newSingleThreadExecutor(Thread.ofPlatform().name("design-save").daemon(false).factory());
     private final Window owner;
@@ -45,6 +46,12 @@ final class Exporter implements MenuSource {
         this.background = background;
         model = new ExportViewModel(designs, machines, volumes, Disk.system(), background, saving,
                 Platform::runLater);
+        // While a save or an eject runs, the window stays and the dialog says what runs and what it did.
+        owner.addEventFilter(WindowEvent.WINDOW_CLOSE_REQUEST, event -> {
+            if (model.busyProperty().get()) {
+                event.consume();
+            }
+        });
         // Also when the system ends the program, such as at a log out.
         Runtime.getRuntime().addShutdownHook(new Thread(this::awaitSaves));
     }
@@ -71,13 +78,13 @@ final class Exporter implements MenuSource {
         return List.of(save, undo);
     }
 
-    /** Waits for a save that still runs. No new one starts after this. */
+    /** Waits for a save or an eject that still runs. No new one starts after this. */
     void awaitSaves() {
         saving.shutdown();
         try {
             if (!saving.awaitTermination(LONGEST_WAIT_MINUTES, TimeUnit.MINUTES)) {
                 System.getLogger(Exporter.class.getName())
-                        .log(System.Logger.Level.ERROR, "A save didn't end in time");
+                        .log(System.Logger.Level.ERROR, "A save or an eject didn't end in time");
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();

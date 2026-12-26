@@ -9,7 +9,6 @@ import io.github.cbartram.stitchwren.app.model.ExportViewModel.Outcome;
 import io.github.cbartram.stitchwren.app.usb.Volume;
 import io.github.cbartram.stitchwren.engine.validate.Finding;
 import io.github.cbartram.stitchwren.engine.validate.PlanValidator;
-import io.github.cbartram.stitchwren.engine.validate.Severity;
 import java.io.File;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -67,7 +66,7 @@ final class ExportDialog extends Dialog<Void> {
         this.designs = designs;
         this.background = background;
         findings = new FindingList(
-                finding -> FixViews.button(finding, model::checkedPlan, designs, background));
+                finding -> FixViews.button(finding, model::checkedPlan, model::unit, designs, background));
         initOwner(owner);
         setTitle("Save to USB");
         setResizable(true);
@@ -120,7 +119,7 @@ final class ExportDialog extends Dialog<Void> {
         scroll.setPrefViewportHeight(430);
         VBox.setVgrow(scroll, Priority.ALWAYS);
 
-        VBox content = new VBox(10, scroll, blockedPart(), questionPart(), outcomePart());
+        VBox content = new VBox(10, scroll, noticePart(), blockedPart(), questionPart(), outcomePart());
         content.setPrefWidth(500);
         getDialogPane().setContent(content);
         for (String sheet : List.of("main-window.css", "design-facts.css", "export.css")) {
@@ -191,12 +190,8 @@ final class ExportDialog extends Dialog<Void> {
         noDrive.managedProperty().bind(noDrive.textProperty().isNotEmpty());
         noDrive.visibleProperty().bind(noDrive.textProperty().isNotEmpty());
         watch(() -> noDrive.setText(model.driveStatusProperty().get()), model.driveStatusProperty());
-        Label notice = hint("");
-        notice.getStyleClass().add("outcome-kind");
-        watch(() -> notice.setText(model.noticeProperty().get()), model.noticeProperty());
-        showWhen(notice, notice.textProperty().isNotEmpty());
         folderPath.managedProperty().bind(folderPath.textProperty().isNotEmpty());
-        places.getChildren().addAll(heading("Where to save"), notice, noDrive, driveChoices,
+        places.getChildren().addAll(heading("Where to save"), noDrive, driveChoices,
                 folderChoice, folderPath, choose);
         watch(this::showDrives, model.drivesProperty());
         // The first list takes the focus along to its drive, when nobody moved it yet.
@@ -251,6 +246,18 @@ final class ExportDialog extends Dialog<Void> {
         }, model.checkStatusProperty());
         watch(this::showFindings, model.findingsProperty());
         return new VBox(8, heading("Checks"), status, findings, FixViews.undo(designs));
+    }
+
+    /** Says by the buttons that a drive isn't chosen anymore, wherever the list of places is scrolled to. */
+    private Node noticePart() {
+        Label notice = hint("");
+        notice.getStyleClass().add("outcome-kind");
+        watch(() -> {
+            notice.setText(model.noticeProperty().get());
+            announce(notice, notice.getText());
+        }, model.noticeProperty());
+        showWhen(notice, notice.textProperty().isNotEmpty());
+        return notice;
     }
 
     /** Says by the buttons why saving is off, wherever the list of checks is scrolled to. */
@@ -390,10 +397,7 @@ final class ExportDialog extends Dialog<Void> {
     }
 
     private void showFindings() {
-        List<Finding> shown = new ArrayList<>(model.findingsProperty().get());
-        designs.design().ifPresent(design -> design.warnings()
-                .forEach(warning -> shown.add(new Finding(Severity.WARNING, "READ", warning))));
-        findings.show(shown);
+        findings.show(model.findingsProperty().get());
     }
 
     private void chooseFolder() {

@@ -18,6 +18,7 @@ import io.github.cbartram.stitchwren.files.DesignFiles;
 import io.github.cbartram.stitchwren.files.Disk;
 import io.github.cbartram.stitchwren.formats.WriteOptions;
 import io.github.cbartram.stitchwren.formats.pes.PecPalette;
+import io.github.cbartram.stitchwren.formats.dst.DstCodec;
 import io.github.cbartram.stitchwren.formats.pes.PesCodec;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -327,14 +328,15 @@ class ExportViewModelTest {
         export.start();
         export.showDrives(List.of(drive()));
         export.save();
-        holdBackground = true;
+        holdSaves = true;
 
         export.eject();
 
         assertThat(export.runningProperty().get().title()).isEqualTo("Ejecting…");
         assertThat(export.runningProperty().get().message()).contains("Don't pull the drive out yet.");
         assertThat(export.ejectedProperty().get()).isNull();
-        waitingInBackground.remove().run();
+        assertThat(waitingInBackground).isEmpty();
+        waiting.remove().run();
         assertThat(export.runningProperty().get()).isNull();
         assertThat(export.ejectedProperty().get().success()).isTrue();
     }
@@ -375,13 +377,65 @@ class ExportViewModelTest {
         export.save();
         export.replace();
         drives.result = new EjectResult.StillInUse();
-        holdBackground = true;
+        holdSaves = true;
         export.eject();
         export.showDrives(List.of());
-        waitingInBackground.remove().run();
+        waiting.remove().run();
         assertThat(export.destinationProperty().get()).isNull();
         assertThat(export.ejectableProperty().get()).isNull();
         assertThat(export.canSaveProperty().get()).isFalse();
+    }
+
+    @Test
+    void dropsADriveThatLeftAndCameBackWhileASaveRan() throws Exception {
+        open("rose.pes", square(0));
+        export.start();
+        export.showDrives(List.of(drive()));
+        holdSaves = true;
+        export.save();
+
+        export.showDrives(List.of());
+        export.showDrives(List.of(drive()));
+        waiting.remove().run();
+
+        assertThat(export.destinationProperty().get()).isNull();
+        assertThat(export.canSaveProperty().get()).isFalse();
+        assertThat(export.ejectableProperty().get()).isNull();
+        assertThat(export.noticeProperty().get()).contains("KINGSTON went away").contains("Choose it again");
+        assertThat(export.savedProperty().get().message()).doesNotContain("Eject the drive");
+    }
+
+    @Test
+    void dropsADriveThatLeftAndCameBackWhileAnEjectRan() throws Exception {
+        open("rose.pes", square(0));
+        export.start();
+        export.showDrives(List.of(drive()));
+        export.save();
+        export.select(new Destination.Folder(computer));
+        drives.result = new EjectResult.StillInUse();
+        holdSaves = true;
+        export.eject();
+
+        export.showDrives(List.of());
+        export.showDrives(List.of(drive()));
+        waiting.remove().run();
+
+        assertThat(export.ejectableProperty().get()).isNull();
+        assertThat(export.destinationProperty().get()).isEqualTo(new Destination.Folder(computer));
+        assertThat(export.noticeProperty().get()).contains("KINGSTON went away");
+    }
+
+    @Test
+    void checksNeverSayThatAllIsWellBesideAWarning() throws Exception {
+        Path file = Files.write(computer.resolve("rose.dst"), new DstCodec().write(square(0), new WriteOptions("x")));
+        designs.open(file);
+        export.start();
+
+        assertThat(export.findingsProperty().get()).extracting(Finding::code).containsOnly("READ");
+        assertThat(export.checkStatusProperty().get()).isEmpty();
+        export.formatProperty().set(Format.DST);
+        assertThat(export.checkStatusProperty().get()).startsWith("Checked as a DST file.")
+                .contains("main window checks a PES file").doesNotContain("No problems");
     }
 
     @Test

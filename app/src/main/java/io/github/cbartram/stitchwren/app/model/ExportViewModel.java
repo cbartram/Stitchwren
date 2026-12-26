@@ -18,7 +18,9 @@ import io.github.cbartram.stitchwren.formats.pes.PesCodec;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.concurrent.Executor;
 import java.util.function.Supplier;
@@ -128,6 +130,8 @@ public final class ExportViewModel {
     private final ReadOnlyBooleanWrapper canSave = new ReadOnlyBooleanWrapper(this, "canSave");
     private final ReadOnlyObjectWrapper<Volume> ejectable = new ReadOnlyObjectWrapper<>(this, "ejectable");
 
+    /** Chosen or ejectable drives that a list left out while a save or an eject ran. */
+    private final List<Volume> missed = new ArrayList<>();
     private Prepared prepared;
     private Pending pending;
     private boolean shown;
@@ -139,8 +143,8 @@ public final class ExportViewModel {
     private volatile long latestCheck;
 
     /**
-     * @param background    runs the checks and the eject
-     * @param saving        runs the saves, and has to let a running one finish when the app closes
+     * @param background    runs the checks
+     * @param saving        runs the saves and the ejects, and has to let a running one finish when the app closes
      * @param userInterface runs what changes the properties
      */
     public ExportViewModel(DesignViewModel designs, MachineViewModel machines, VolumeService volumes, Disk disk,
@@ -185,7 +189,12 @@ public final class ExportViewModel {
         listed = true;
         drives.set(List.copyOf(found));
         driveStatus.set(found.isEmpty() ? "No USB drive found. Plug one in, or choose a folder." : "");
-        if (!busy.get()) {
+        if (busy.get()) {
+            if (destination.get() instanceof Destination.Drive(Volume selected)) {
+                remember(selected);
+            }
+            remember(ejectable.get());
+        } else {
             reconcile();
         }
         chosen |= found.size() > 1;
@@ -254,7 +263,7 @@ public final class ExportViewModel {
         ejected.set(null);
         running.set(new Step("Ejecting…", "Ejecting " + drive + "." + KEEP_IN));
         update();
-        background.execute(() -> {
+        saving.execute(() -> {
             EjectResult result = attempt(() -> volumes.eject(volume), () -> new EjectResult.Failed(
                     "The drive couldn't be ejected. Eject it in the Finder or Explorer before you pull it out."));
             userInterface.execute(() -> {
@@ -301,6 +310,11 @@ public final class ExportViewModel {
 
     public ReadOnlyObjectProperty<List<Finding>> findingsProperty() {
         return findings.getReadOnlyProperty();
+    }
+
+    /** The unit that lengths are shown in. */
+    public LengthUnit unit() {
+        return machines.unit();
     }
 
     /** The plan that was checked, or null while a check runs. A fix may only be offered for it. */
@@ -410,13 +424,24 @@ public final class ExportViewModel {
                 if (result == null) {
                     checkStatus.set("Stitchwren ran into a fault while checking the design, so it can't be saved.");
                 } else {
-                    findings.set(result.findings());
-                    checkStatus.set(result.findings().isEmpty()
-                            ? "No problems found for the " + machine.name() + "." : "");
+                    List<Finding> all = new ArrayList<>(result.findings());
+                    designs.design().ifPresent(design -> all.addAll(design.warningFindings()));
+                    findings.set(List.copyOf(all));
+                    checkStatus.set(status(type, machine, all.isEmpty()));
                 }
                 update();
             });
         });
+    }
+
+    /** The window checks for the kind of file that the machine likes best, so another kind is named here. */
+    private static String status(Format type, MachineProfile machine, boolean clean) {
+        String preferred = machine.formats().getFirst();
+        String other = type.codec.extensions().contains(preferred) ? "" : "Checked as a "
+                + type.name() + " file. The main window checks a " + preferred.toUpperCase(Locale.ROOT)
+                + " file, so it can list other things.";
+        String none = clean ? "No problems found for the " + machine.name() + "." : "";
+        return String.join(" ", other, none).strip();
     }
 
     private void run(Pending work, boolean replace) {
@@ -522,8 +547,41 @@ public final class ExportViewModel {
         }
     }
 
+    private void remember(Volume volume) {
+        if (volume != null && same(drives.get(), volume).isEmpty()) {
+            missed.add(volume);
+        }
+    }
+
+    /**
+     * A drive that was away while a step ran may not be the same one anymore, or hold what it held, so it is neither
+     * chosen nor offered to eject until the person chooses it again.
+     */
+    private void dropMissed() {
+        for (Volume gone : missed) {
+            boolean offered = ejectable.get() != null && ejectable.get().isSameDrive(gone);
+            boolean selected = destination.get() instanceof Destination.Drive(Volume at) && at.isSameDrive(gone);
+            if (offered) {
+                dropEject();
+            }
+            if (selected) {
+                destination.set(null);
+                forgetQuestion();
+            }
+            if (offered || selected) {
+                String title = new Destination.Drive(gone).title();
+                notice.set(same(drives.get(), gone).isPresent()
+                        ? title + " went away while Stitchwren was working, so it isn't chosen anymore. "
+                                + "Choose it again if you want to use it."
+                        : title + " isn't there anymore.");
+            }
+        }
+        missed.clear();
+    }
+
     /** Brings the chosen drive and the drive to eject in line with the drives that are there. */
     private void reconcile() {
+        dropMissed();
         if (ejectable.get() != null) {
             Optional<Volume> now = same(drives.get(), ejectable.get());
             if (now.isPresent()) {

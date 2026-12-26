@@ -16,6 +16,7 @@ import io.github.cbartram.stitchwren.core.StitchPlan;
 import io.github.cbartram.stitchwren.core.ThreadColor;
 import io.github.cbartram.stitchwren.engine.validate.Finding;
 import io.github.cbartram.stitchwren.engine.validate.Fixes;
+import io.github.cbartram.stitchwren.engine.validate.LengthText;
 import io.github.cbartram.stitchwren.engine.validate.PlanValidator;
 import java.util.ArrayList;
 import java.util.List;
@@ -210,6 +211,34 @@ class FixesTest {
         assertThat(outcomes(new StitchPlan(List.of(plan(stitch(0, 0)).blocks().getFirst(),
                 plan(jump(0, 0)).blocks().getFirst()))))
                 .containsExactly("Removed 1 thread color that sewed nothing.");
+    }
+
+    @Test
+    void previewsInTheFutureAndInTheAskedUnit() {
+        LengthText inches = new LengthText() {
+            @Override
+            public String stitch(double lengthMm) {
+                return "~" + Math.round(lengthMm / 25.4) + " in";
+            }
+
+            @Override
+            public String size(double widthMm, double heightMm) {
+                return stitch(widthMm) + " × " + stitch(heightMm);
+            }
+
+            @Override
+            public String field(double widthMm, double heightMm) {
+                return size(widthMm, heightMm);
+            }
+        };
+        StitchPlan off = plan(jump(-52, 0), stitch(-52, 0), stitch(-42, 0), jump(52, 0), stitch(52, 0));
+        StitchPlan longStitch = plan(stitch(0, 0), stitch(20, 0));
+
+        assertThat(Fixes.preview("OUTSIDE_FIELD", off, fixed(off, "OUTSIDE_FIELD"), inches))
+                .startsWith("This will shrink the design by 3.8 %, to ~4 in × ~0 in.")
+                .contains("will be denser");
+        assertThat(Fixes.preview("LONG_STITCH", longStitch, fixed(longStitch, "LONG_STITCH"), inches))
+                .isEqualTo("This will split 1 long stitch, which will add 1 stitch.");
     }
 
     private static List<String> outcomes(StitchPlan plan) {

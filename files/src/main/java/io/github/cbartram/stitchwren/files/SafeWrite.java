@@ -73,6 +73,9 @@ final class SafeWrite {
      */
     static SaveResult toExactly(Disk disk, Path folder, String name, byte[] content) {
         try {
+            if (!disk.isFolder(folder)) {
+                return new SaveResult.Failed("Nothing was saved. The folder " + folder + " doesn't exist.");
+            }
             Disk.Kind there = disk.kind(folder.resolve(name));
             if (there != Disk.Kind.MISSING && there != Disk.Kind.FILE) {
                 return new SaveResult.Failed("Nothing was saved. Something called " + name
