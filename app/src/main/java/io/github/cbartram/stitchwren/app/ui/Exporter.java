@@ -1,0 +1,118 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package io.github.cbartram.stitchwren.app.ui;
+
+import io.github.cbartram.stitchwren.app.model.DesignViewModel;
+import io.github.cbartram.stitchwren.app.model.ExportViewModel;
+import io.github.cbartram.stitchwren.app.model.MachineViewModel;
+import io.github.cbartram.stitchwren.app.usb.Volume;
+import io.github.cbartram.stitchwren.app.usb.VolumeService;
+import io.github.cbartram.stitchwren.app.usb.VolumeWatcher;
+import io.github.cbartram.stitchwren.files.Disk;
+import java.util.List;
+import java.util.concurrent.Executor;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import javafx.animation.PauseTransition;
+import javafx.application.Platform;
+import javafx.beans.value.ChangeListener;
+import javafx.scene.control.Button;
+import javafx.scene.control.MenuItem;
+import javafx.scene.input.KeyCombination;
+import javafx.stage.Window;
+import javafx.util.Duration;
+
+/**
+ * Saving to a drive or a folder, as a button and as menu items.
+ */
+final class Exporter implements MenuSource {
+    private static final long LONGEST_WAIT_MINUTES = 2;
+    private static final Duration LONGEST_LOOK = Duration.seconds(15);
+
+    /** Not a daemon, so the program doesn't end in the middle of a file. */
+    private final ExecutorService saving =
+            Executors.newSingleThreadExecutor(Thread.ofPlatform().name("design-save").daemon(false).factory());
+    private final Window owner;
+    private final DesignViewModel designs;
+    private final Executor background;
+    private final VolumeService volumes = VolumeService.forThisComputer();
+    private final ExportViewModel model;
+    private boolean open;
+
+    Exporter(Window owner, DesignViewModel designs, MachineViewModel machines, Executor background) {
+        this.owner = owner;
+        this.designs = designs;
+        this.background = background;
+        model = new ExportViewModel(designs, machines, volumes, Disk.system(), background, saving,
+                Platform::runLater);
+        // Also when the system ends the program, such as at a log out.
+        Runtime.getRuntime().addShutdownHook(new Thread(this::awaitSaves));
+    }
+
+    Button button() {
+        Button button = new Button("Save to USB…");
+        button.setOnAction(_ -> show());
+        button.disableProperty().bind(designs.planProperty().isNull());
+        return button;
+    }
+
+    @Override
+    public List<MenuItem> fileItems() {
+        MenuItem save = new MenuItem("Save to USB or a folder…");
+        save.setAccelerator(KeyCombination.valueOf("Shortcut+E"));
+        save.setOnAction(_ -> show());
+        save.disableProperty().bind(designs.planProperty().isNull());
+
+        MenuItem undo = new MenuItem("Undo the last fix");
+        undo.setAccelerator(KeyCombination.valueOf("Shortcut+Z"));
+        undo.setOnAction(_ -> designs.undoFix());
+        undo.setDisable(true);
+        designs.fixedProperty().addListener((_, _, fixed) -> undo.setDisable(fixed.isEmpty()));
+        return List.of(save, undo);
+    }
+
+    /** Waits for a save that still runs. No new one starts after this. */
+    void awaitSaves() {
+        saving.shutdown();
+        try {
+            if (!saving.awaitTermination(LONGEST_WAIT_MINUTES, TimeUnit.MINUTES)) {
+                System.getLogger(Exporter.class.getName())
+                        .log(System.Logger.Level.ERROR, "A save didn't end in time");
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    /** Opens the dialog, and watches the drives for as long as it is open. */
+    private void show() {
+        // The menu of a Mac still works while a dialog is open.
+        if (open || designs.planProperty().get() == null) {
+            return;
+        }
+        open = true;
+        model.start();
+        ExportDialog dialog = new ExportDialog(owner, model, designs, background);
+        VolumeWatcher watcher = VolumeWatcher.start(volumes,
+                drives -> Platform.runLater(() -> model.showDrives(drives)));
+        // A list that fails or hangs never arrives, and then the dialog has to stop saying that it is looking.
+        PauseTransition patience = new PauseTransition(LONGEST_LOOK);
+        patience.setOnFinished(_ -> model.drivesNotListed());
+        patience.play();
+        ChangeListener<Volume> ejected = (_, before, after) -> {
+            if (before != null && after == null) {
+                watcher.refresh();
+            }
+        };
+        model.ejectableProperty().addListener(ejected);
+        dialog.setOnHidden(_ -> {
+            open = false;
+            patience.stop();
+            model.ejectableProperty().removeListener(ejected);
+            watcher.close();
+            dialog.detach();
+            model.stop();
+        });
+        dialog.show();
+    }
+}

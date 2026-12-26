@@ -3,7 +3,9 @@ package io.github.cbartram.stitchwren.app.model;
 
 import io.github.cbartram.stitchwren.app.recolor.ChartMatch;
 import io.github.cbartram.stitchwren.app.recolor.Recolor;
+import io.github.cbartram.stitchwren.core.StitchBlock;
 import io.github.cbartram.stitchwren.core.StitchPlan;
+import io.github.cbartram.stitchwren.engine.validate.Finding;
 import io.github.cbartram.stitchwren.core.ThreadColor;
 import io.github.cbartram.stitchwren.files.DesignFiles;
 import io.github.cbartram.stitchwren.formats.DecodedDesign;
@@ -14,9 +16,11 @@ import java.nio.file.FileSystemException;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.Executor;
+import java.util.stream.IntStream;
 import javafx.beans.property.ReadOnlyBooleanProperty;
 import javafx.beans.property.ReadOnlyBooleanWrapper;
 import javafx.beans.property.ReadOnlyIntegerProperty;
@@ -41,7 +45,12 @@ public final class DesignViewModel {
     private final ReadOnlyObjectWrapper<Problem> problem = new ReadOnlyObjectWrapper<>(this, "problem");
     private final ReadOnlyBooleanWrapper loading = new ReadOnlyBooleanWrapper(this, "loading");
     private final ReadOnlyBooleanWrapper recolored = new ReadOnlyBooleanWrapper(this, "recolored");
+    private final ReadOnlyObjectWrapper<List<String>> fixed = new ReadOnlyObjectWrapper<>(this, "fixed", List.of());
     private Recolor recolor = Recolor.NONE;
+    /** The fixes that were applied, in their order. They are made again on top of the chosen threads. */
+    private final List<Finding> fixes = new ArrayList<>();
+    /** For each block of the shown plan, the blocks of the design as read that it is made of. */
+    private List<List<Integer>> origins = List.of();
     private long latestRequest;
 
     /**
@@ -102,14 +111,17 @@ public final class DesignViewModel {
     /** Sews one block with another thread. A number without a block changes nothing. */
     public void recolorBlock(int block, ThreadColor thread) {
         if (block >= 0 && block < blockCount()) {
-            show(recolor.with(design.get().plan(), List.of(block), thread));
+            show(recolor.with(design.get().plan(), origins.get(block), thread));
         }
     }
 
     /** Sews every block that now has the same thread as this one with another thread. */
     public void recolorThread(int block, ThreadColor thread) {
         if (block >= 0 && block < blockCount()) {
-            show(recolor.with(design.get().plan(), Recolor.sameThread(plan.get(), block), thread));
+            List<Integer> blocks = Recolor.sameThread(plan.get(), block).stream()
+                    .flatMap(same -> origins.get(same).stream())
+                    .toList();
+            show(recolor.with(design.get().plan(), blocks, thread));
         }
     }
 
@@ -120,7 +132,36 @@ public final class DesignViewModel {
         }
     }
 
-    /** Goes back to the threads that the design was read with. */
+    /**
+     * Applies the fix of a finding, unless the plan it was found in isn't shown any more. The fix stays when the colors
+     * change or are reset, so that neither brings back the problem.
+     *
+     * @param checked the plan that was checked
+     * @return whether the fix was applied
+     */
+    public boolean applyFix(Finding finding, StitchPlan checked) {
+        if (checked == null || checked != plan.get() || finding.fix().isEmpty()) {
+            return false;
+        }
+        fixes.add(finding);
+        rebuild();
+        return true;
+    }
+
+    /** Takes back the last fix. The chosen threads stay. */
+    public void undoFix() {
+        if (!fixes.isEmpty()) {
+            fixes.removeLast();
+            rebuild();
+        }
+    }
+
+    /** The names of the applied fixes, the last one at the end. */
+    public ReadOnlyObjectProperty<List<String>> fixedProperty() {
+        return fixed.getReadOnlyProperty();
+    }
+
+    /** Goes back to the threads that the design was read with. Applied fixes stay. */
     public void resetColors() {
         if (design.get() != null) {
             show(Recolor.NONE);
@@ -147,7 +188,7 @@ public final class DesignViewModel {
 
     /**
      * The plan to show and to save, or null before the first design is open. It is the design as read with the chosen
-     * threads, and it changes after {@link #designProperty()}.
+     * threads and the applied fixes, and it changes after {@link #designProperty()}.
      */
     public ReadOnlyObjectProperty<StitchPlan> planProperty() {
         return plan.getReadOnlyProperty();
@@ -173,8 +214,50 @@ public final class DesignViewModel {
         if (!next.equals(recolor)) {
             recolor = next;
             recolored.set(!next.threads().isEmpty());
-            showPlan(next.apply(design.get().plan()));
+            rebuild();
         }
+    }
+
+    /** The design as read, with the chosen threads and then the fixes. */
+    private void rebuild() {
+        StitchPlan next = recolor.apply(design.get().plan());
+        List<List<Integer>> from = unchanged(next);
+        for (Finding finding : fixes) {
+            StitchPlan after = finding.fix().orElseThrow().apply(next);
+            from = follow(from, finding.code(), next, after);
+            next = after;
+        }
+        origins = from;
+        fixed.set(fixes.stream().map(finding -> finding.fix().orElseThrow().label()).toList());
+        showPlan(next);
+    }
+
+    private static List<List<Integer>> unchanged(StitchPlan plan) {
+        return IntStream.range(0, plan.blocks().size()).mapToObj(List::of).toList();
+    }
+
+    /** Where the blocks come from after a fix. Only removing and joining blocks change which blocks there are. */
+    private static List<List<Integer>> follow(List<List<Integer>> from, String code, StitchPlan before,
+                                              StitchPlan after) {
+        if (before.blocks().size() == after.blocks().size()) {
+            return from;
+        }
+        List<List<Integer>> next = new ArrayList<>();
+        ThreadColor last = null;
+        for (int i = 0; i < before.blocks().size(); i++) {
+            StitchBlock block = before.blocks().get(i);
+            if (code.equals("EMPTY_BLOCK")) {
+                if (block.stitchCount() > 0) {
+                    next.add(from.get(i));
+                }
+            } else if (block.thread().equals(last)) {
+                next.getLast().addAll(from.get(i));
+            } else {
+                next.add(new ArrayList<>(from.get(i)));
+                last = block.thread();
+            }
+        }
+        return next;
     }
 
     /**
@@ -198,6 +281,9 @@ public final class DesignViewModel {
                 selectedBlock.set(NO_BLOCK);
                 recolor = Recolor.NONE;
                 recolored.set(false);
+                fixes.clear();
+                fixed.set(List.of());
+                origins = unchanged(read.plan());
                 design.set(read);
                 showPlan(read.plan());
             }

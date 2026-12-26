@@ -100,3 +100,8 @@
 .button:focused {
     -fx-effect: dropshadow(three-pass-box, -color-accent-emphasis, 4, 0.8, 0, 0);
 }
+
+.tool-bar-row {
+    -fx-padding: 6 10 6 10;
+    -fx-border-color: transparent transparent -color-border-default transparent;
+}

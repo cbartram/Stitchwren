@@ -66,6 +66,7 @@ public final class StitchwrenApp extends Application {
                 System.getLogger(StitchwrenApp.class.getName())
                         .log(System.Logger.Level.WARNING, "The window size wasn't saved", e);
             }
+            window.awaitSaves();
         }
         background.shutdownNow();
     }

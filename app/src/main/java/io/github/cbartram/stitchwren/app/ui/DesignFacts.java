@@ -6,7 +6,6 @@ import io.github.cbartram.stitchwren.app.model.DesignFactsViewModel.Fact;
 import io.github.cbartram.stitchwren.app.model.DesignViewModel;
 import io.github.cbartram.stitchwren.app.model.MachineViewModel;
 import java.util.List;
-import java.util.Optional;
 import java.util.concurrent.Executor;
 import javafx.application.Platform;
 import javafx.beans.binding.Bindings;
@@ -37,9 +36,9 @@ final class DesignFacts extends VBox {
         status.textProperty().bind(model.checkStatusProperty());
         status.accessibleTextProperty().bind(model.checkStatusProperty());
         showWhen(status, model.checkStatusProperty().isNotEmpty());
-        // Applying a fix comes with the export, so no finding has a button here.
-        FindingList findings = new FindingList(_ -> Optional.empty());
-        VBox checks = new VBox(heading("Checks"), status, findings);
+        FindingList findings = new FindingList(finding -> FixViews.button(finding,
+                () -> model.checkedPlanProperty().get(), designs, background));
+        VBox checks = new VBox(heading("Checks"), status, findings, FixViews.undo(designs));
         checks.getStyleClass().add("part");
 
         ThreadList threads = new ThreadList(designs);

@@ -23,6 +23,7 @@ import javafx.geometry.Side;
 import javafx.scene.Scene;
 import javafx.scene.input.Dragboard;
 import javafx.scene.input.TransferMode;
+import javafx.scene.layout.HBox;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.VBox;
 import javafx.stage.FileChooser;
@@ -45,6 +46,7 @@ public final class MainWindow {
     private final SidePanel library;
     private final SidePanel properties;
     private final HoopArea hoop;
+    private final Exporter exporter;
     private WindowBounds lastBounds;
     private Path lastFolder;
 
@@ -73,10 +75,14 @@ public final class MainWindow {
         content.setBottom(new ThreadStripArea(designs));
 
         // Everything that brings menu items of its own.
-        List<MenuSource> menuSources = List.of(libraryArea, hoop, propertiesArea);
+        exporter = new Exporter(stage, designs, machines, background);
+        List<MenuSource> menuSources = List.of(exporter, libraryArea, hoop, propertiesArea);
+        HBox toolBar = new HBox(exporter.button());
+        toolBar.getStyleClass().add("tool-bar-row");
         BorderPane root = new BorderPane(content);
         root.setTop(new VBox(MainMenu.create(stage, this::chooseFile, library.shownProperty(),
-                properties.shownProperty(), machines, menuSources), new NoticeBar(designs, root.heightProperty())));
+                properties.shownProperty(), machines, menuSources), toolBar,
+                new NoticeBar(designs, root.heightProperty())));
         Scene scene = new Scene(root, WIDTH, HEIGHT);
         scene.getStylesheets().add(MainWindow.class.getResource("main-window.css").toExternalForm());
         acceptDrops(scene);
@@ -104,6 +110,11 @@ public final class MainWindow {
     /** Moves the hoop canvas by itself for about half a minute, and passes on how long its frames took. */
     public void measureDrawing(Consumer<List<String>> done) {
         new DrawingMeasurement(hoop, done).start();
+    }
+
+    /** Waits until a file that is being saved is complete. */
+    public void awaitSaves() {
+        exporter.awaitSaves();
     }
 
     /** Remembers the window for the next start. */

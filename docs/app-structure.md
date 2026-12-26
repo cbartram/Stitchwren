@@ -25,5 +25,9 @@ Where new features fit:
 * Design facts: fill `DesignFacts`.
 * Recolor: controls in `RecolorSection`, and a layer inside `DesignViewModel` that sets `planProperty`.
   `design().plan()` stays as read.
-* Export: a `MenuSource` of its own with `fileItems`, added to `menuSources` in `MainWindow`. It saves `planProperty`,
-  never `design().plan()`.
+* Export: `Exporter` (a `MenuSource` and the button above the areas) opens `ExportDialog`, which shows
+  `ExportViewModel`. It checks and encodes `planProperty` with `DesignFiles.prepare`, and only those bytes can be
+  saved. `files` writes them through `Disk`, one step at a time, so tests can make each step fail. Saves run on a
+  thread that isn't a daemon, and closing the app waits for it.
+* Fixes: `DesignViewModel` keeps the applied fixes above the recolor layer and makes them again after every change of
+  colors, so resetting colors never brings back a problem that was fixed. Opening a design forgets them.
