@@ -40,33 +40,36 @@ The second command removes the mark that the browser put on the download. Use it
 from.
 
 ## What to try in this version
-This drawing test takes about ten minutes. The app opens its new window, so start the test in the Terminal:
+The middle of the window now shows the design on the hoop, and you can move around in it. This takes about ten minutes.
+
+1. **Open** a `.pes` or `.dst` file with **File, Open…**, or drop it on the window. Is the whole hoop in view, with the
+   design in it and a small cross in the middle?
+2. **Pinch** with two fingers on the trackpad. Does it follow your fingers, and does the spot under them stay put? Does
+   it ever jump or zoom the wrong way? While you pinch, the threads may look a little blurry. They should get sharp
+   when you stop.
+3. **Slide** with two fingers to move around. Does it feel smooth?
+4. Click a thread in the strip at the bottom. The other colors fade, and the one you picked shows completely, also
+   where later ones cover it. Press the arrow keys to step through them. Does the picture ever flash?
+5. In the **View** menu, try **Zoom in**, **Zoom out**, **Whole hoop** and **Real size**.
+6. **Check real size with a ruler.** Choose **View, Real size** and hold a ruler to the screen. The square around the
+   hoop should be 100 mm wide and 100 mm tall. Write down what you measure. If you have a second screen, move the window
+   there, choose **Real size** again and measure again.
+7. Click the picture and press the arrow keys. Does it move?
+8. Switch the Mac between light and dark in System Settings, Appearance. Does the app follow?
+
+### Measure how fast it draws
+Quit the app, then run this in the Terminal. The window moves by itself for about half a minute. Don't touch anything
+until it closes, then send Christian all the lines it printed.
 
 ```bash
-/Applications/Stitchwren.app/Contents/MacOS/Stitchwren --drawlab
+/Applications/Stitchwren.app/Contents/MacOS/Stitchwren --measure
 ```
 
-1. **Look.** Is there a window with colorful flowers inside a square? Is the menu at the top of the screen, like in
-   other Mac apps?
-2. **Pinch** with two fingers on the trackpad to zoom in and out. Does it follow your fingers? Does it ever jump or zoom
-   the wrong way? While you pinch, the flowers may look a little blurry, and they should get sharp when you stop.
-3. **Slide** with two fingers to move around. Does it feel smooth?
-4. Switch between the ways of drawing with **View**, then **A** or **B**, and repeat steps 2 and 3. Which one feels
-   better?
-5. **File, Open...** and choose one of the `.pes` files. Does the normal Mac file window appear?
-6. Switch the Mac between light and dark in System Settings, Appearance. Does the app follow?
-7. **File, Measure all.** The picture moves by itself for about half a minute. Don't touch anything until it stops.
-8. **File, Copy results and log**, then paste it into a message to Christian.
-
-The log is also in your home folder as `stitchwren-drawlab.log`.
-
-## For Christian: comparing the two graphics systems
-JavaFX can draw through OpenGL or Metal on a Mac. To compare them, run each of these in the Terminal and use **Measure
-all**. The log keeps the results of both, so copy it once at the end:
+To compare the two graphics systems of a Mac, run it once with each of these in front, and send both results:
 
 ```bash
-JAVA_TOOL_OPTIONS="-Dprism.verbose=true -Dprism.order=mtl" /Applications/Stitchwren.app/Contents/MacOS/Stitchwren --drawlab
-JAVA_TOOL_OPTIONS="-Dprism.verbose=true -Dprism.order=es2" /Applications/Stitchwren.app/Contents/MacOS/Stitchwren --drawlab
+JAVA_TOOL_OPTIONS="-Dprism.verbose=true -Dprism.order=mtl" /Applications/Stitchwren.app/Contents/MacOS/Stitchwren --measure
+JAVA_TOOL_OPTIONS="-Dprism.verbose=true -Dprism.order=es2" /Applications/Stitchwren.app/Contents/MacOS/Stitchwren --measure
 ```
 
 The line that starts with "Prism pipeline name" shows which one is in use.

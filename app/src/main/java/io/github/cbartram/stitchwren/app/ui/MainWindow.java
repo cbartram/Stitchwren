@@ -14,6 +14,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.Executor;
+import java.util.function.Consumer;
 import javafx.application.Platform;
 import javafx.beans.property.ReadOnlyBooleanProperty;
 import javafx.beans.property.ReadOnlyObjectProperty;
@@ -50,7 +51,7 @@ public final class MainWindow {
     /**
      * @param store      what is kept between starts
      * @param dark       whether the system is in its dark theme
-     * @param background runs the drawing of pictures and the check of the design
+     * @param background runs what would block the window
      */
     public MainWindow(Stage stage, DesignViewModel designs, MachineViewModel machines, SettingsStore store,
                       ReadOnlyBooleanProperty dark, Executor background) {
@@ -65,7 +66,7 @@ public final class MainWindow {
                 settings.library().shown(), content.widthProperty());
         properties = new SidePanel(Side.RIGHT, "properties", propertiesArea,
                 settings.properties().width(), settings.properties().shown(), content.widthProperty());
-        hoop = new HoopArea(designs, machines, dark, background);
+        hoop = new HoopArea(designs, machines, dark);
         content.setLeft(library);
         content.setCenter(hoop);
         content.setRight(properties);
@@ -98,6 +99,11 @@ public final class MainWindow {
     /** The plan in the picture on screen, or null when it shows no design. */
     public ReadOnlyObjectProperty<StitchPlan> drawnPlanProperty() {
         return hoop.drawnPlanProperty();
+    }
+
+    /** Moves the hoop canvas by itself for about half a minute, and passes on how long its frames took. */
+    public void measureDrawing(Consumer<List<String>> done) {
+        new DrawingMeasurement(hoop, done).start();
     }
 
     /** Remembers the window for the next start. */

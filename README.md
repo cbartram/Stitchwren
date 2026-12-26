@@ -17,7 +17,7 @@ Any Java from version 17 on can start the build. It downloads Java 25 by itself.
 ./gradlew build                                        # compile and run all tests
 ./gradlew :cli:run --args="info design.pes"            # command line tool: info, render, convert, validate, sewtest
 ./gradlew :cli:run --args="sewtest --out sewtest"      # test files for docs/sewing-checklist.md
-./gradlew :app:run                                     # the app, --args="--drawlab" for the drawing experiment
+./gradlew :app:run                                     # the app, --args="--measure" to measure its drawing
 ./gradlew :app:packageApp                              # app/build/package: .dmg on a Mac, app folder on Windows
 ./gradlew :formats:oracle                              # compare with pyembroidery, see tools/oracle
 ./gradlew :render:test -PupdateGoldenImages            # draw the pictures in render/src/test/golden again

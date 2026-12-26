@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-package io.github.cbartram.stitchwren.app.drawlab;
+package io.github.cbartram.stitchwren.app.hoop;
 
 import io.github.cbartram.stitchwren.core.Command;
 import io.github.cbartram.stitchwren.core.Point;
@@ -15,12 +15,12 @@ import lombok.NoArgsConstructor;
  * A field of satin flowers, as dense as the largest designs a machine takes.
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
-final class SampleDesign {
+public final class MeasureDesign {
     private static final int FLOWERS_PER_SIDE = 5;
     private static final int PETALS = 8;
     private static final double SPACING = 18;
 
-    static StitchPlan create(int stitches) {
+    public static StitchPlan create(int stitches) {
         int petals = FLOWERS_PER_SIDE * FLOWERS_PER_SIDE * PETALS;
         List<StitchBlock> blocks = new ArrayList<>();
         int done = 0;

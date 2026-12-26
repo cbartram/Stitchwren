@@ -8,6 +8,9 @@ Packages below `io.github.cbartram.stitchwren.app`:
 * `ui`: `MainWindow` puts together `LibraryArea`, `HoopArea`, `PropertiesArea` and `ThreadStripArea`. Each area watches
   the view models itself. `PropertiesArea` stacks `DesignFacts` and `RecolorSection`, which shows once it has content.
   A `MenuSource` brings its own File and View menu items, so `MainMenu` doesn't change for a new one.
+* `hoop`: the hoop canvas without its nodes, so it is tested without a display. `HoopView` is the position and scale
+  math, `HoopModel` what the canvas shows, `TileScheduler` which tiles to draw and keep, `HoopContent` the highlight.
+  `HoopArea` paints them and reads the gestures.
 * `window`: what the window remembers between starts.
 * `library`: the library folders without JavaFX nodes. `LibraryViewModel` scans them, `ThumbnailLoader` gets the
   pictures and `ThumbnailCache` keeps them on disk.
@@ -15,8 +18,8 @@ Packages below `io.github.cbartram.stitchwren.app`:
 
 Where new features fit:
 
-* Hoop canvas: replaces `HoopArea`. It reads `planProperty` and `selectedBlockProperty`, keeps `drawnPlanProperty`,
-  which `--smoke` waits for, and returns its zoom commands from `viewItems`.
+* Hoop canvas: `HoopArea` reads `planProperty` and `selectedBlockProperty`, keeps `drawnPlanProperty`, which `--smoke`
+  waits for, and returns its zoom commands from `viewItems`. Another plan of the same design keeps the view.
 * Library: `LibraryArea` shows the folders and a grid of cards, opens a design with `DesignViewModel.open` and keeps
   its folders in the `SettingsStore` that `MainWindow` has.
 * Design facts: fill `DesignFacts`.

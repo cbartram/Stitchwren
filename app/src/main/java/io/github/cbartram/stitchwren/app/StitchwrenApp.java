@@ -3,7 +3,6 @@ package io.github.cbartram.stitchwren.app;
 
 import atlantafx.base.theme.CupertinoDark;
 import atlantafx.base.theme.CupertinoLight;
-import io.github.cbartram.stitchwren.app.drawlab.DrawLab;
 import io.github.cbartram.stitchwren.app.model.DesignViewModel;
 import io.github.cbartram.stitchwren.app.model.MachineViewModel;
 import io.github.cbartram.stitchwren.app.ui.MainWindow;
@@ -28,7 +27,7 @@ import javafx.stage.Stage;
 
 /**
  * The JavaFX application. Command line arguments: a design file to open, {@code --smoke} to draw a design and exit,
- * and {@code --drawlab} or {@code --measure} for the drawing experiment.
+ * and {@code --measure} to report how fast the hoop canvas draws and exit.
  */
 public final class StitchwrenApp extends Application {
     private final ExecutorService background = Executors.newVirtualThreadPerTaskExecutor();
@@ -38,22 +37,21 @@ public final class StitchwrenApp extends Application {
     @Override
     public void start(Stage stage) {
         List<String> arguments = getParameters().getRaw();
-        if (arguments.contains("--measure") || arguments.contains("--drawlab")) {
-            new DrawLab(stage, arguments.contains("--measure") ? DrawLab.Script.MEASURE : DrawLab.Script.NONE).show();
-            return;
-        }
         boolean smoke = arguments.contains("--smoke");
+        boolean measure = arguments.contains("--measure");
         followSystemTheme();
         DesignViewModel designs = new DesignViewModel(DesignFiles::read, background, Platform::runLater);
         MachineViewModel machines = new MachineViewModel(MachineProfiles.load(MachineProfiles.DEFAULT_ID));
-        // A smoke run neither depends on what an earlier start left behind, nor changes it.
+        // A smoke or measuring run neither depends on what an earlier start left behind, nor changes it.
         SettingsStore settings = new SettingsStore(
-                smoke ? Optional.empty() : Optional.of(SettingsFolder.current()));
+                smoke || measure ? Optional.empty() : Optional.of(SettingsFolder.current()));
         window = new MainWindow(stage, designs, machines, settings, dark, background);
         window.show();
         List<Path> files = files(arguments);
         if (smoke) {
             SmokeRun.start(window, designs, machines, files);
+        } else if (measure) {
+            MeasureRun.start(stage, window, designs, machines, files);
         } else {
             designs.open(files);
         }

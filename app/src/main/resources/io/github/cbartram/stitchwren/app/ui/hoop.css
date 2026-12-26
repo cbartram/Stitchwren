@@ -1,0 +1,4 @@
+.hoop-focus {
+    -fx-border-width: 2;
+    -fx-border-color: -color-accent-emphasis;
+}
