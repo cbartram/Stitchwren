@@ -8,6 +8,7 @@ import io.github.cbartram.stitchwren.engine.rules.SafeNames;
 import io.github.cbartram.stitchwren.engine.rules.ThreadBlocks;
 import io.github.cbartram.stitchwren.engine.validate.Finding;
 import io.github.cbartram.stitchwren.engine.validate.Fix;
+import io.github.cbartram.stitchwren.engine.validate.LengthText;
 import io.github.cbartram.stitchwren.engine.validate.PlanValidator;
 import io.github.cbartram.stitchwren.engine.validate.Severity;
 import io.github.cbartram.stitchwren.formats.DecodedDesign;
@@ -53,7 +54,7 @@ public final class DesignFiles {
      */
     public static List<Finding> write(Path file, StitchPlan plan, DesignCodec codec, String name,
                                       MachineProfile machine) throws IOException {
-        Encoded result = encode(plan, codec, name, machine);
+        Encoded result = encode(plan, codec, name, machine, LengthText.MILLIMETERS);
         if (result.bytes() != null) {
             replace(file, result.bytes());
         }
@@ -63,16 +64,22 @@ public final class DesignFiles {
     /** Finds what {@link #write} would find, without writing anything. */
     public static List<Finding> check(StitchPlan plan, DesignCodec codec, String name, MachineProfile machine)
             throws IOException {
-        return encode(plan, codec, name, machine).findings();
+        return check(plan, codec, name, machine, LengthText.MILLIMETERS);
+    }
+
+    /** The same check, with lengths in the messages written as asked. */
+    public static List<Finding> check(StitchPlan plan, DesignCodec codec, String name, MachineProfile machine,
+                                      LengthText lengths) throws IOException {
+        return encode(plan, codec, name, machine, lengths).findings();
     }
 
     /** @param bytes null when an error keeps the design from being written */
     private record Encoded(List<Finding> findings, byte[] bytes) {
     }
 
-    private static Encoded encode(StitchPlan plan, DesignCodec codec, String name, MachineProfile machine)
-            throws IOException {
-        List<Finding> findings = new ArrayList<>(PlanValidator.validate(plan, machine));
+    private static Encoded encode(StitchPlan plan, DesignCodec codec, String name, MachineProfile machine,
+                                  LengthText lengths) throws IOException {
+        List<Finding> findings = new ArrayList<>(PlanValidator.validate(plan, machine, lengths));
         if (PlanValidator.hasErrors(findings)) {
             return new Encoded(findings, null);
         }
@@ -83,7 +90,7 @@ public final class DesignFiles {
             findings.add(formatLimit(plan, codec, name));
             return new Encoded(findings, null);
         }
-        List<Finding> encodedFindings = PlanValidator.validate(readBack(codec, encoded, plan), machine);
+        List<Finding> encodedFindings = PlanValidator.validate(readBack(codec, encoded, plan), machine, lengths);
         if (PlanValidator.hasErrors(encodedFindings)) {
             // Their fixes belong to the plan that was read back, not to this one.
             return new Encoded(encodedFindings.stream()

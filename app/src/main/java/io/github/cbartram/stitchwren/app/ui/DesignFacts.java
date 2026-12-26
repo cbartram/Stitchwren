@@ -1,72 +1,92 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package io.github.cbartram.stitchwren.app.ui;
 
+import io.github.cbartram.stitchwren.app.model.DesignFactsViewModel;
+import io.github.cbartram.stitchwren.app.model.DesignFactsViewModel.Fact;
 import io.github.cbartram.stitchwren.app.model.DesignViewModel;
 import io.github.cbartram.stitchwren.app.model.MachineViewModel;
-import io.github.cbartram.stitchwren.core.Bounds;
-import io.github.cbartram.stitchwren.core.StitchBlock;
-import io.github.cbartram.stitchwren.core.StitchPlan;
-import java.util.Locale;
+import java.util.List;
+import java.util.Optional;
+import java.util.concurrent.Executor;
+import javafx.application.Platform;
+import javafx.beans.binding.Bindings;
+import javafx.scene.Node;
 import javafx.scene.control.Label;
 import javafx.scene.layout.VBox;
 
 /**
- * The facts about the open design, the selected block and the machine, in the properties area.
+ * The facts about the plan, what the check of it found, its threads and the machine, in the properties area.
  */
 final class DesignFacts extends VBox {
-    private final DesignViewModel designs;
-    private final MachineViewModel machines;
+    /** Held here, because the view models it watches only hold it through its listeners. */
+    private final DesignFactsViewModel model;
 
-    DesignFacts(DesignViewModel designs, MachineViewModel machines) {
-        this.designs = designs;
-        this.machines = machines;
+    DesignFacts(DesignViewModel designs, MachineViewModel machines, Executor background) {
+        model = new DesignFactsViewModel(designs, machines, background, Platform::runLater);
         getStyleClass().add("section");
-        designs.planProperty().addListener(_ -> update());
-        designs.selectedBlockProperty().addListener(_ -> update());
-        machines.machineProperty().addListener(_ -> update());
-        machines.unitProperty().addListener(_ -> update());
-        update();
+        getStylesheets().add(DesignFacts.class.getResource("design-facts.css").toExternalForm());
+
+        Label none = new Label("No design is open.");
+        none.getStyleClass().add("hint");
+        VBox facts = new VBox();
+        facts.getStyleClass().add("section");
+
+        Label status = new Label();
+        status.getStyleClass().add("hint");
+        status.setWrapText(true);
+        status.textProperty().bind(model.checkStatusProperty());
+        status.accessibleTextProperty().bind(model.checkStatusProperty());
+        showWhen(status, model.checkStatusProperty().isNotEmpty());
+        // Applying a fix comes with the export, so no finding has a button here.
+        FindingList findings = new FindingList(_ -> Optional.empty());
+        VBox checks = new VBox(heading("Checks"), status, findings);
+        checks.getStyleClass().add("part");
+
+        ThreadList threads = new ThreadList(designs);
+        VBox threadPart = new VBox(heading("Threads"), threads);
+        threadPart.getStyleClass().add("part");
+
+        VBox machine = new VBox();
+        machine.getStyleClass().add("section");
+
+        var open = Bindings.createBooleanBinding(() -> !model.factsProperty().get().isEmpty(), model.factsProperty());
+        showWhen(facts, open);
+        showWhen(checks, open);
+        showWhen(threadPart, open);
+        showWhen(none, open.not());
+
+        model.factsProperty().addListener((_, _, next) -> show(facts, next));
+        model.machineFactsProperty().addListener((_, _, next) -> show(machine, next));
+        model.findingsProperty().addListener((_, _, next) -> findings.show(next));
+        model.threadsProperty().addListener((_, _, next) -> threads.show(next));
+        show(facts, model.factsProperty().get());
+        show(machine, model.machineFactsProperty().get());
+        findings.show(model.findingsProperty().get());
+        threads.show(model.threadsProperty().get());
+        getChildren().addAll(none, facts, checks, threadPart, machine);
     }
 
-    private void update() {
-        getChildren().clear();
-        StitchPlan plan = designs.planProperty().get();
-        if (plan == null) {
-            Label hint = new Label("No design is open.");
-            hint.getStyleClass().add("hint");
-            getChildren().add(hint);
-        } else {
-            add("Name", designs.design().orElseThrow().name());
-            add("Size", plan.bounds().map(this::size).orElse("No stitches"));
-            add("Stitches", number(plan.stitchCount()));
-            add("Thread changes", number(plan.threadChanges()));
-            int selected = designs.selectedBlockProperty().get();
-            if (selected != DesignViewModel.NO_BLOCK) {
-                StitchBlock block = plan.blocks().get(selected);
-                add("Selected block", (selected + 1) + " of " + plan.blocks().size());
-                add("Thread", ThreadStripArea.threadName(block.thread()));
-                add("Stitches in this block", number(block.stitchCount()));
-            }
-        }
-        add("Machine", machines.machine().name());
-        add("Sewing field", machines.unit().format(machines.machine().fieldWidthMm(),
-                machines.machine().fieldHeightMm()));
+    private static void showWhen(Node node, javafx.beans.value.ObservableBooleanValue shown) {
+        node.visibleProperty().bind(shown);
+        node.managedProperty().bind(shown);
     }
 
-    private String size(Bounds bounds) {
-        return machines.unit().format(bounds.width(), bounds.height());
+    private static Label heading(String text) {
+        Label heading = new Label(text);
+        heading.getStyleClass().add("part-title");
+        return heading;
     }
 
-    private static String number(int value) {
-        return String.format(Locale.ROOT, "%,d", value);
+    private static void show(VBox box, List<Fact> facts) {
+        box.getChildren().setAll(facts.stream().map(DesignFacts::fact).toList());
     }
 
-    private void add(String name, String value) {
-        Label heading = new Label(name);
-        heading.getStyleClass().add("hint");
-        Label text = new Label(value);
-        text.setWrapText(true);
-        text.setAccessibleText(name + ": " + value);
-        getChildren().add(new VBox(heading, text));
+    private static Node fact(Fact fact) {
+        Label name = new Label(fact.name());
+        name.getStyleClass().add("hint");
+        Label value = new Label(fact.value());
+        value.setWrapText(true);
+        value.setAccessibleText(fact.name() + ": " + fact.value());
+        return new VBox(name, value);
     }
 }

@@ -20,7 +20,12 @@ import lombok.NoArgsConstructor;
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class PlanValidator {
+    /** Checks the plan, with lengths in millimeters in the messages. */
     public static List<Finding> validate(StitchPlan plan, MachineProfile machine) {
+        return validate(plan, machine, LengthText.MILLIMETERS);
+    }
+
+    public static List<Finding> validate(StitchPlan plan, MachineProfile machine, LengthText lengths) {
         Optional<HoopFit.Area> sewn = HoopFit.sewn(plan);
         if (sewn.isEmpty()) {
             return List.of(new Finding(Severity.ERROR, "EMPTY",
@@ -28,14 +33,14 @@ public final class PlanValidator {
         }
         List<Finding> findings = new ArrayList<>();
         if (!HoopFit.inside(plan, machine)) {
-            findings.add(outsideField(plan, sewn.get(), machine));
+            findings.add(outsideField(plan, sewn.get(), machine, lengths));
         }
         if (plan.stitchCount() > machine.maxStitches()) {
             findings.add(new Finding(Severity.ERROR, "TOO_MANY_STITCHES", text(
                     "The design has %,d stitches, and the %s takes at most %,d, so it can't sew this design.",
                     plan.stitchCount(), machine.name(), machine.maxStitches())));
         }
-        checkStitches(plan, machine, findings);
+        checkStitches(plan, machine, lengths, findings);
         long emptyBlocks = ThreadBlocks.countEmpty(plan);
         if (emptyBlocks > 0) {
             String message = emptyBlocks == 1
@@ -51,36 +56,38 @@ public final class PlanValidator {
         return findings.stream().anyMatch(finding -> finding.severity() == Severity.ERROR);
     }
 
-    private static void checkStitches(StitchPlan plan, MachineProfile machine, List<Finding> findings) {
+    private static void checkStitches(StitchPlan plan, MachineProfile machine, LengthText lengths,
+                                      List<Finding> findings) {
         int longStitches = LongStitches.count(plan);
         if (longStitches > 0) {
             Optional<Fix> split = LongStitches.countAfterSplit(plan) <= machine.maxStitches()
                     ? Optional.of(new Fix("Split the long stitches", LongStitches::split))
                     : Optional.empty();
             String message = longStitches == 1
-                    ? text("1 stitch is longer than %.1f mm. It can snag or pull the fabric.",
-                            StartingValues.LONG_STITCH_MM)
-                    : text("%,d stitches are longer than %.1f mm. They can snag or pull the fabric.",
-                            longStitches, StartingValues.LONG_STITCH_MM);
+                    ? text("1 stitch is longer than %s. It can snag or pull the fabric.",
+                            lengths.stitch(StartingValues.LONG_STITCH_MM))
+                    : text("%,d stitches are longer than %s. They can snag or pull the fabric.",
+                            longStitches, lengths.stitch(StartingValues.LONG_STITCH_MM));
             findings.add(new Finding(Severity.WARNING, "LONG_STITCH", message, split));
         }
         int shortStitches = ShortStitches.count(plan);
         if (shortStitches > 0) {
             findings.add(new Finding(Severity.WARNING, "SHORT_STITCH", text(
-                    "%,d stitches shorter than %.1f mm are bunched together. The thread can knot or break there.",
-                    shortStitches, StartingValues.SHORT_STITCH_MM),
+                    "%,d stitches shorter than %s are bunched together. The thread can knot or break there.",
+                    shortStitches, lengths.stitch(StartingValues.SHORT_STITCH_MM)),
                     Optional.of(new Fix("Merge the short stitches", ShortStitches::merge))));
         }
     }
 
-    private static Finding outsideField(StitchPlan plan, HoopFit.Area sewn, MachineProfile machine) {
+    private static Finding outsideField(StitchPlan plan, HoopFit.Area sewn, MachineProfile machine,
+                                        LengthText lengths) {
         double width = sewn.width() / 10.0;
         double height = sewn.height() / 10.0;
         boolean tooBig = width > machine.fieldWidthMm() || height > machine.fieldHeightMm();
         String problem;
         if (tooBig) {
-            problem = text("The design is %.1f x %.1f mm, too big for the %.0f x %.0f mm field of the %s.",
-                    width, height, machine.fieldWidthMm(), machine.fieldHeightMm(), machine.name());
+            problem = text("The design is %s, too big for the %s field of the %s.", lengths.size(width, height),
+                    lengths.field(machine.fieldWidthMm(), machine.fieldHeightMm()), machine.name());
         } else if (2 * Math.max(-sewn.minX(), sewn.maxX()) > Math.round(machine.fieldWidthMm() * 10)
                 || 2 * Math.max(-sewn.minY(), sewn.maxY()) > Math.round(machine.fieldHeightMm() * 10)) {
             problem = "The design would fit, but it sits too far from the center of the hoop.";

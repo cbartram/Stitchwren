@@ -50,7 +50,7 @@ public final class MainWindow {
     /**
      * @param store      what is kept between starts
      * @param dark       whether the system is in its dark theme
-     * @param background runs the drawing of pictures
+     * @param background runs the drawing of pictures and the check of the design
      */
     public MainWindow(Stage stage, DesignViewModel designs, MachineViewModel machines, SettingsStore store,
                       ReadOnlyBooleanProperty dark, Executor background) {
@@ -60,7 +60,7 @@ public final class MainWindow {
         WindowSettings settings = WindowSettings.load(store);
         BorderPane content = new BorderPane();
         LibraryArea libraryArea = new LibraryArea(this::chooseFile);
-        PropertiesArea propertiesArea = new PropertiesArea(designs, machines);
+        PropertiesArea propertiesArea = new PropertiesArea(designs, machines, background);
         library = new SidePanel(Side.LEFT, "library", libraryArea, settings.library().width(),
                 settings.library().shown(), content.widthProperty());
         properties = new SidePanel(Side.RIGHT, "properties", propertiesArea,

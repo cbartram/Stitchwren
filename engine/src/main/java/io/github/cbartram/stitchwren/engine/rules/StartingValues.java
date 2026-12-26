@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package io.github.cbartram.stitchwren.engine.rules;
 
+import java.time.Duration;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
@@ -25,4 +26,9 @@ public final class StartingValues {
     public static final double SMALLEST_SHRINK_SCALE = 0.9;
     /** The longest file name, without its extension. */
     public static final int LONGEST_NAME = 64;
+    /**
+     * How long one thread change takes, from the stop of the machine to its next start. This is a guess that nobody
+     * has measured yet. Only the estimate of the sewing time uses it.
+     */
+    public static final Duration THREAD_CHANGE = Duration.ofSeconds(60);
 }

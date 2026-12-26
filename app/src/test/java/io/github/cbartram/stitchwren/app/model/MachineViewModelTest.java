@@ -22,6 +22,6 @@ class MachineViewModelTest {
     @Test
     void showsLengthsInBothUnits() {
         assertThat(LengthUnit.MILLIMETERS.format(25.4, 100)).isEqualTo("25.4 × 100.0 mm");
-        assertThat(LengthUnit.INCHES.format(25.4, 100)).isEqualTo("1.00 × 3.94 in");
+        assertThat(LengthUnit.INCHES.format(25.4, 100)).isEqualTo("1.000 × 3.937 in");
     }
 }

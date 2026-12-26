@@ -1,0 +1,41 @@
+.findings {
+    -fx-spacing: 8;
+}
+
+.finding {
+    -fx-padding: 8;
+    -fx-background-radius: 6;
+    -fx-border-radius: 6;
+    -fx-border-width: 1;
+}
+
+.finding.error {
+    -fx-background-color: -color-danger-subtle;
+    -fx-border-color: -color-danger-emphasis;
+}
+
+.finding.warning {
+    -fx-background-color: -color-warning-subtle;
+    -fx-border-color: -color-warning-emphasis;
+}
+
+.finding.hint {
+    -fx-background-color: -color-accent-subtle;
+    -fx-border-color: -color-accent-emphasis;
+}
+
+.finding.error .finding-symbol {
+    -fx-fill: -color-danger-emphasis;
+}
+
+.finding.warning .finding-symbol {
+    -fx-fill: -color-warning-emphasis;
+}
+
+.finding.hint .finding-symbol {
+    -fx-fill: -color-accent-emphasis;
+}
+
+.finding-kind {
+    -fx-font-weight: bold;
+}
