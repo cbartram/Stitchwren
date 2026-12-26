@@ -8,6 +8,7 @@ import io.github.cbartram.stitchwren.core.Point;
 import io.github.cbartram.stitchwren.core.StitchBlock;
 import io.github.cbartram.stitchwren.core.StitchPlan;
 import io.github.cbartram.stitchwren.core.ThreadColor;
+import io.github.cbartram.stitchwren.files.DesignFiles;
 import io.github.cbartram.stitchwren.formats.WriteOptions;
 import io.github.cbartram.stitchwren.formats.pes.PesCodec;
 import java.io.PrintWriter;

@@ -5,6 +5,7 @@ plugins {
 dependencies {
     implementation(project(":core"))
     implementation(project(":engine"))
+    implementation(project(":files"))
     implementation(project(":formats"))
     implementation(project(":render"))
     implementation(libs.picocli)

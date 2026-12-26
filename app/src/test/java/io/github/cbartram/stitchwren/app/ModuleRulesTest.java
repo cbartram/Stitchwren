@@ -26,6 +26,7 @@ class ModuleRulesTest {
     private static final String FORMATS = ROOT + ".formats..";
     private static final String ENGINE = ROOT + ".engine..";
     private static final String RENDER = ROOT + ".render..";
+    private static final String FILES = ROOT + ".files..";
     private static final String[] PURE = {CORE, FORMATS, ENGINE, RENDER};
 
     @ArchTest
@@ -48,6 +49,11 @@ class ModuleRulesTest {
     @ArchTest
     static final ArchRule RENDER_USES_CORE_ONLY = classes().that().resideInAPackage(RENDER)
             .should().onlyDependOnClassesThat().resideInAnyPackage(RENDER, CORE, "java..", "lombok");
+
+    @ArchTest
+    static final ArchRule FILES_JOINS_THE_FORMATS_WITH_THE_ENGINE = classes().that().resideInAPackage(FILES)
+            .should().onlyDependOnClassesThat()
+            .resideInAnyPackage(FILES, CORE, FORMATS, ENGINE, "java..", "lombok");
 
     @ArchTest
     static final ArchRule PURE_MODULES_NEVER_USE_THE_NETWORK = noClasses().that().resideInAnyPackage(PURE)

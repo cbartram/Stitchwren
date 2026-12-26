@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-package io.github.cbartram.stitchwren.cli;
+package io.github.cbartram.stitchwren.files;
 
 import io.github.cbartram.stitchwren.core.StitchPlan;
 import io.github.cbartram.stitchwren.engine.machine.MachineProfile;

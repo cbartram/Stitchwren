@@ -26,6 +26,7 @@ Any Java from version 17 on can start the build. It downloads Java 25 by itself.
 | `formats` | PES and DST |
 | `engine` | Machine profiles and validation |
 | `render` | Draws any part of a stitch plan to an image, at any size and without JavaFX |
+| `files` | Reads designs from disk, and writes them only after validation |
 | `cli` | Command line tool |
 | `app` | JavaFX |
 

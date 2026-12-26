@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package io.github.cbartram.stitchwren.cli.sewtest;
 
-import io.github.cbartram.stitchwren.cli.DesignFiles;
 import io.github.cbartram.stitchwren.cli.MachineOption;
 import io.github.cbartram.stitchwren.cli.Pictures;
 import io.github.cbartram.stitchwren.engine.machine.MachineProfile;
 import io.github.cbartram.stitchwren.engine.validate.Finding;
+import io.github.cbartram.stitchwren.files.DesignFiles;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;

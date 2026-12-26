@@ -4,6 +4,7 @@ package io.github.cbartram.stitchwren.cli;
 import io.github.cbartram.stitchwren.core.Command;
 import io.github.cbartram.stitchwren.core.StitchBlock;
 import io.github.cbartram.stitchwren.core.StitchPlan;
+import io.github.cbartram.stitchwren.files.DesignFiles;
 import io.github.cbartram.stitchwren.formats.DecodedDesign;
 import java.io.PrintWriter;
 import java.nio.file.Path;

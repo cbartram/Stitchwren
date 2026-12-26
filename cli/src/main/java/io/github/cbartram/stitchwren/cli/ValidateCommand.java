@@ -4,6 +4,7 @@ package io.github.cbartram.stitchwren.cli;
 import io.github.cbartram.stitchwren.engine.machine.MachineProfile;
 import io.github.cbartram.stitchwren.engine.validate.Finding;
 import io.github.cbartram.stitchwren.engine.validate.PlanValidator;
+import io.github.cbartram.stitchwren.files.DesignFiles;
 import io.github.cbartram.stitchwren.formats.DecodedDesign;
 import io.github.cbartram.stitchwren.formats.DesignFormatException;
 import java.io.IOException;
