@@ -1,0 +1,11 @@
+{
+  "id": "brother-se700",
+  "name": "Brother SE700",
+  "fieldWidthMm": 100,
+  "fieldHeightMm": 100,
+  "maxStitches": 100000,
+  "stitchesPerMinute": 400,
+  "needles": 1,
+  "safeFileName": "[A-Za-z0-9_-]+",
+  "formats": ["pes", "dst"]
+}

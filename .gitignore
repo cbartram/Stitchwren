@@ -1,0 +1,12 @@
+.gradle/
+.kotlin/
+build/
+out/
+.idea/
+*.iml
+.vscode/
+.DS_Store
+.jqwik-database
+tools/oracle/.venv/
+__pycache__/
+/sewtest/
