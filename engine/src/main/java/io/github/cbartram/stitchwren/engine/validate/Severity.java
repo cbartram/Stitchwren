@@ -5,5 +5,7 @@ public enum Severity {
     /** The file must not be written. */
     ERROR,
     /** The design can be sewn, but the result may disappoint. */
-    WARNING
+    WARNING,
+    /** Stitchwren has a replacement ready, and shows it. */
+    FIXED
 }

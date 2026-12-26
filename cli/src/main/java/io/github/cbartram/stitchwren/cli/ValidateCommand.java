@@ -2,6 +2,7 @@
 package io.github.cbartram.stitchwren.cli;
 
 import io.github.cbartram.stitchwren.engine.machine.MachineProfile;
+import io.github.cbartram.stitchwren.engine.rules.SafeNames;
 import io.github.cbartram.stitchwren.engine.validate.Finding;
 import io.github.cbartram.stitchwren.engine.validate.PlanValidator;
 import io.github.cbartram.stitchwren.files.DesignFiles;
@@ -44,6 +45,7 @@ final class ValidateCommand implements Callable<Integer> {
             boolean good = !PlanValidator.hasErrors(findings);
             out.println((good ? "OK     " : "ERROR  ") + file.getFileName());
             print(out, findings);
+            SafeNames.check(DesignFiles.baseName(file), profile).ifPresent(finding -> printName(out, finding));
             design.warnings().forEach(warning -> out.println("         note: " + warning));
             return good;
         } catch (IOException | DesignFormatException e) {
@@ -54,6 +56,19 @@ final class ValidateCommand implements Callable<Integer> {
     }
 
     static void print(PrintWriter out, List<Finding> findings) {
-        findings.forEach(finding -> out.println("         " + finding.code() + ": " + finding.message()));
+        findings.forEach(finding -> {
+            out.println("         " + finding.code() + ": " + finding.message());
+            finding.fix().ifPresent(fix -> printOffer(out, fix.label()));
+        });
+    }
+
+    /** A name is not part of the plan, so its finding holds no fix, and {@code convert --fix} renames the file. */
+    static void printName(PrintWriter out, Finding finding) {
+        print(out, List.of(finding));
+        printOffer(out, "Use a safe name");
+    }
+
+    private static void printOffer(PrintWriter out, String label) {
+        out.println("           offered fix, applied by convert --fix: " + label);
     }
 }

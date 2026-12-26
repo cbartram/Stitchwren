@@ -1,0 +1,28 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package io.github.cbartram.stitchwren.engine.rules;
+
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
+
+/**
+ * The values of the rules that are not limits of one machine. They are starting values, to be tuned with sew outs.
+ * Limits of a machine come from its profile.
+ */
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
+public final class StartingValues {
+    /** A longer stitch can snag. */
+    public static final double LONG_STITCH_MM = 12.1;
+    /** A stitch under this length is short. */
+    public static final double SHORT_STITCH_MM = 0.3;
+    /** This many short stitches in a row are a problem. */
+    public static final int SHORT_STITCHES_IN_A_ROW = 3;
+    /**
+     * Short stitches that start or end within this much thread of the end of an unbroken line of stitches tie the
+     * thread off. They are never counted or merged.
+     */
+    public static final double TIE_OFF_REACH_MM = 1.5;
+    /** Shrink to fit keeps at least this share of the size, because the stitches get denser. */
+    public static final double SMALLEST_SHRINK_SCALE = 0.9;
+    /** The longest file name, without its extension. */
+    public static final int LONGEST_NAME = 64;
+}

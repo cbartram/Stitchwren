@@ -1,15 +1,20 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package io.github.cbartram.stitchwren.cli;
 
+import io.github.cbartram.stitchwren.engine.machine.MachineProfile;
+import io.github.cbartram.stitchwren.engine.rules.SafeNames;
 import io.github.cbartram.stitchwren.engine.validate.Finding;
+import io.github.cbartram.stitchwren.engine.validate.Fixes;
 import io.github.cbartram.stitchwren.engine.validate.PlanValidator;
 import io.github.cbartram.stitchwren.files.DesignFiles;
 import io.github.cbartram.stitchwren.formats.DecodedDesign;
 import io.github.cbartram.stitchwren.formats.DesignCodec;
 import io.github.cbartram.stitchwren.formats.pes.PesCodec;
 import io.github.cbartram.stitchwren.formats.pes.PesForm;
+import java.io.PrintWriter;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.Callable;
 import picocli.CommandLine;
 
@@ -30,6 +35,10 @@ final class ConvertCommand implements Callable<Integer> {
             description = "${COMPLETION-CANDIDATES} (default: ${DEFAULT-VALUE})")
     private PesForm pesForm;
 
+    @CommandLine.Option(names = "--fix",
+            description = "Apply the offered fixes, and give an unsafe file name a safe one")
+    private boolean fix;
+
     @CommandLine.Mixin
     private MachineOption machine;
 
@@ -39,15 +48,33 @@ final class ConvertCommand implements Callable<Integer> {
     @Override
     public Integer call() throws Exception {
         DecodedDesign design = DesignFiles.read(from);
-        DesignCodec codec = DesignFiles.codecFor(to);
-        if (codec instanceof PesCodec) {
-            codec = new PesCodec(pesForm);
-        }
-        List<Finding> findings = DesignFiles.write(to, design.plan(), codec,
-                name != null ? name : DesignFiles.baseName(to), machine.profile());
+        DesignCodec codec = DesignFiles.codecFor(to) instanceof PesCodec
+                ? new PesCodec(pesForm)
+                : DesignFiles.codecFor(to);
+        MachineProfile profile = machine.profile();
+        Optional<Finding> unsafeName = SafeNames.check(DesignFiles.baseName(to), profile);
+        Path target = fix ? DesignFiles.safeTarget(to, profile) : to;
+        String inside = name != null ? name : DesignFiles.baseName(target);
+
+        Fixes.Result fixed = fix
+                ? Fixes.applyAll(design.plan(), plan -> DesignFiles.check(plan, codec, inside, profile))
+                : new Fixes.Result(design.plan(), List.of());
+        List<Finding> findings = DesignFiles.write(target, fixed.plan(), codec, inside, profile);
         boolean failed = PlanValidator.hasErrors(findings);
-        var out = spec.commandLine().getOut();
-        out.println(failed ? "Nothing was written." : "Wrote " + to);
+
+        PrintWriter out = spec.commandLine().getOut();
+        out.println(failed ? "Nothing was written." : "Wrote " + target);
+        if (!failed) {
+            fixed.applied().forEach(applied -> out.println(
+                    "         fixed " + applied.finding().code() + ": " + applied.outcome()));
+        }
+        unsafeName.ifPresent(finding -> {
+            if (!failed && !target.equals(to)) {
+                out.println("         fixed " + finding.code() + ": Saved as " + target.getFileName());
+            } else {
+                ValidateCommand.printName(out, finding);
+            }
+        });
         ValidateCommand.print(out, findings);
         design.warnings().forEach(warning -> out.println("         note: " + warning));
         return failed ? CommandLine.ExitCode.SOFTWARE : CommandLine.ExitCode.OK;
