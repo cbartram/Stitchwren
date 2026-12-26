@@ -1,0 +1,71 @@
+# File format notes
+
+What the code in `formats` writes and accepts, and where it differs from pyembroidery on purpose. Nothing here has been
+confirmed on a machine until the results of the [sewing checklist](sewing-checklist.md) are in.
+
+## PES
+
+All integers are little endian unless noted, and lengths are in units of 0.1 mm.
+
+| Offset | Size | Value |
+|---|---|---|
+| 0 | 8 | `#PES0001` |
+| 8 | 4 | Absolute offset of the PEC section |
+| 12 | varies | Smallest form: 10 zero bytes, so the PEC section starts at 22. Full form: the design objects |
+
+The **PEC section** holds everything the machine sews. Offsets are from its start:
+
+| Offset | Size | Value |
+|---|---|---|
+| 0 | 20 | `LA:`, the name padded to 16 characters, `0D` |
+| 20 | 12 | Spaces |
+| 32 | 4 | `FF 00 06 26`: thumbnails are 6 bytes wide and 38 rows high |
+| 36 | 12 | Spaces |
+| 48 | 1 | Number of blocks minus 1. `FF` means none |
+| 49 | n | One palette number per block, 1 to 64 |
+| 49 + n | to 511 | Spaces |
+| 512 | 2 | Zero |
+| 514 | 3 | Length L, from offset 512 to the end of the stitches, with the end marker |
+| 517 | 3 | `31 FF F0` |
+| 520 | 4 | Width and height |
+| 524 | 4 | `E0 01 B0 01` |
+| 528 | varies | Stitches |
+| 512 + L | 228 x (n + 1) | Thumbnails: the whole design, then one per block, lowest bit on the left |
+
+**Stitches** are pairs of dx and dy from the previous needle position:
+
+- One byte, `value & 7F`, for a stitch when the value is from -63 to 62. The form can hold -64 to 63 and the reader
+  accepts that, but pyembroidery never writes the extremes, so neither do we.
+- Two bytes, big endian, `8000 | flags << 8 | value & 0FFF`. Jump is `10` and trim is `20`, set on both axes.
+- A trim entry means "cut, then move". A trim and the jump after it share one entry.
+- `FE B0` and then `02`, `01`, `02` in turn is a color change. `FF` is the end.
+
+**The end marker needs a zero after it.** pyembroidery stops only at `FF 00`. The zero is the first byte of the first
+thumbnail, so the top row of a thumbnail has to stay empty.
+
+**Differences from pyembroidery**
+
+| Topic | pyembroidery | Stitchwren | Why |
+|---|---|---|---|
+| Jumps | Writes the first as a jump and all later ones as trims | Writes what the plan says | The plan decides where to cut. Test 6 shows whether the machine cares |
+| Landing after a jump | Adds a stitch in place when the next move is diagonal | Adds nothing | A codec shouldn't invent stitches. The step that finishes a design will do this |
+| Start without a jump | Can add a stitch at the center of the hoop | Adds nothing | Same |
+| Name | First 8 characters | First 16, without accents | The field holds 16 |
+| Thread matching | Order depends on a Python set | Closest pairs first | A thread that is in the palette always keeps its own entry, and the result never changes |
+| Thumbnails | Dots inside a drawn frame | Lines without a frame | Easier to recognize |
+
+For designs without any of these cases both write identical bytes up to the thumbnails, in both forms. The oracle checks
+this, see `tools/oracle`.
+
+**Limits:** 255 blocks, 64 different threads, 204.7 mm per entry (longer moves are split), and 1.6 m from the center.
+
+## DST
+
+A 512 byte text header, then records of three bytes. Y points up in the file. A record moves at most 12.1 mm per axis.
+
+- Longer stitches and jumps are split into equal parts.
+- There is no trim command. We write three small jumps that return to the same place, as pyembroidery does. Three or
+  more jumps in a row are read as a trim, so a plain jump of more than 24.2 mm comes back with a trim.
+- There are no thread colors. The reader uses placeholders and says so.
+- `+Y` in our header is the extent upwards, to match `AY` and the stitch records. pyembroidery puts the downward extent
+  there.

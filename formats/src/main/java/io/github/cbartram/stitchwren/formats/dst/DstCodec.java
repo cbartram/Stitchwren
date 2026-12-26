@@ -1,0 +1,218 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// The header layout and the way to write a trim are ported from pyembroidery (MIT). See NOTICE.md.
+package io.github.cbartram.stitchwren.formats.dst;
+
+import io.github.cbartram.stitchwren.core.Bounds;
+import io.github.cbartram.stitchwren.core.Command;
+import io.github.cbartram.stitchwren.core.Point;
+import io.github.cbartram.stitchwren.core.StitchBlock;
+import io.github.cbartram.stitchwren.core.StitchPlan;
+import io.github.cbartram.stitchwren.formats.ByteReader;
+import io.github.cbartram.stitchwren.formats.ByteWriter;
+import io.github.cbartram.stitchwren.formats.CommandCollector;
+import io.github.cbartram.stitchwren.formats.DecodedDesign;
+import io.github.cbartram.stitchwren.formats.DesignCodec;
+import io.github.cbartram.stitchwren.formats.DesignEncodingException;
+import io.github.cbartram.stitchwren.formats.DesignFormatException;
+import io.github.cbartram.stitchwren.formats.Labels;
+import io.github.cbartram.stitchwren.formats.Units;
+import io.github.cbartram.stitchwren.formats.WriteOptions;
+import io.github.cbartram.stitchwren.formats.pes.PecPalette;
+import java.nio.ByteBuffer;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+
+/**
+ * Reads and writes Tajima DST files.
+ *
+ * <p>DST has no thread colors and no trim command. Three or more jumps in a row stand for a trim, so a plain jump of
+ * more than 24.2 mm also comes back with a trim in front of it.
+ */
+public final class DstCodec implements DesignCodec {
+    private static final int HEADER_SIZE = 512;
+    private static final int JUMPS_PER_TRIM = 3;
+    private static final int MAX_BLOCKS = 1000;
+
+    @Override
+    public Set<String> extensions() {
+        return Set.of("dst");
+    }
+
+    @Override
+    public DecodedDesign read(ByteBuffer data) throws DesignFormatException {
+        ByteReader in = new ByteReader(data);
+        if (!in.hasRemaining(3) || !in.latin1(3).equals("LA:")) {
+            throw new DesignFormatException("This isn't a DST file", 0);
+        }
+        String name = in.hasRemaining(Labels.LENGTH) ? Labels.decode(in.latin1(Labels.LENGTH)) : "";
+        in.seek(HEADER_SIZE);
+        return new Decoder().decode(in, name);
+    }
+
+    @Override
+    public byte[] write(StitchPlan plan, WriteOptions options) throws DesignEncodingException {
+        Bounds bounds = plan.bounds()
+                .orElseThrow(() -> new DesignEncodingException("The design has no stitches"));
+        if (plan.blocks().size() > MAX_BLOCKS) {
+            throw new DesignEncodingException("The design has " + plan.blocks().size()
+                    + " color blocks, and a DST file holds at most " + MAX_BLOCKS);
+        }
+        Encoder encoder = new Encoder();
+        encoder.encode(plan.blocks());
+        ByteWriter out = new ByteWriter();
+        out.ascii("LA:" + Labels.encode(options.name()) + "\r");
+        out.ascii(field("ST:%7d", encoder.records.size() / 3));
+        out.ascii(field("CO:%3d", plan.threadChanges()));
+        // Extents from the start position at the hoop center, with Y pointing up.
+        out.ascii(field("+X:%5d", Math.max(0, Units.fromMm(bounds.maxX()))));
+        out.ascii(field("-X:%5d", Math.max(0, -Units.fromMm(bounds.minX()))));
+        out.ascii(field("+Y:%5d", Math.max(0, -Units.fromMm(bounds.minY()))));
+        out.ascii(field("-Y:%5d", Math.max(0, Units.fromMm(bounds.maxY()))));
+        out.ascii(signedField("AX", encoder.x)).ascii(signedField("AY", -encoder.y));
+        out.ascii(signedField("MX", 0)).ascii(signedField("MY", 0)).ascii("PD:******\r").bytes(0x1A);
+        out.fill(' ', HEADER_SIZE - out.size());
+        return out.bytes(encoder.records.toByteArray()).toByteArray();
+    }
+
+    private static String field(String format, int value) {
+        return String.format(Locale.ROOT, format, value) + "\r";
+    }
+
+    private static String signedField(String key, int value) {
+        return field(key + ":" + (value < 0 ? "-" : "+") + "%5d", Math.abs(value));
+    }
+
+    private static final class Encoder {
+        private final ByteWriter records = new ByteWriter();
+        private int x;
+        private int y;
+
+        private void encode(List<StitchBlock> blocks) throws DesignEncodingException {
+            for (int i = 0; i < blocks.size(); i++) {
+                if (i > 0) {
+                    record(0, 0, DstRecord.COLOR_CHANGE);
+                }
+                for (Command command : blocks.get(i).commands()) {
+                    switch (command) {
+                        case Command.Stitch(Point to) -> moveTo(to, DstRecord.STITCH);
+                        case Command.Jump(Point to) -> moveTo(to, DstRecord.JUMP);
+                        case Command.Trim _ -> {
+                            record(2, 2, DstRecord.JUMP);
+                            record(-4, -4, DstRecord.JUMP);
+                            record(2, 2, DstRecord.JUMP);
+                        }
+                    }
+                }
+            }
+            record(0, 0, DstRecord.END);
+        }
+
+        /** Splits a move that is too long for one record into equal parts. */
+        private void moveTo(Point to, int kind) throws DesignEncodingException {
+            int startX = x;
+            int startY = y;
+            int dx = Units.fromMm(to.x()) - startX;
+            int dy = Units.fromMm(to.y()) - startY;
+            int parts = Math.max(1, Math.ceilDiv(Math.max(Math.abs(dx), Math.abs(dy)), DstRecord.MAX_MOVE));
+            for (int part = 1; part <= parts; part++) {
+                int nextX = startX + dx * part / parts;
+                int nextY = startY + dy * part / parts;
+                record(nextX - x, nextY - y, kind);
+                x = nextX;
+                y = nextY;
+            }
+        }
+
+        private void record(int dx, int dy, int kind) {
+            int record = DstRecord.encode(dx, dy, kind);
+            records.bytes(record >> 16, record >> 8, record);
+        }
+    }
+
+    private static final class Decoder {
+        private final CommandCollector commands = new CommandCollector();
+        private int offset;
+        private long x;
+        private long y;
+        private int jumps;
+        private long jumpStartX;
+        private long jumpStartY;
+        private boolean sewing;
+        private boolean sequins;
+
+        private DecodedDesign decode(ByteReader in, String name) throws DesignFormatException {
+            while (true) {
+                offset = in.position();
+                int record = in.u8() << 16 | in.u8() << 8 | in.u8();
+                int kind = DstRecord.kind(record);
+                if (kind != DstRecord.JUMP) {
+                    finishJumps();
+                }
+                if (kind == DstRecord.END) {
+                    return design(name);
+                }
+                if (kind == DstRecord.COLOR_CHANGE) {
+                    commands.startBlock(offset);
+                    sewing = false;
+                }
+                sequins |= kind == DstRecord.SEQUIN_MODE;
+                int dx = DstRecord.dx(record);
+                int dy = DstRecord.dy(record);
+                if (kind == DstRecord.STITCH) {
+                    x += dx;
+                    y += dy;
+                    add(new Command.Stitch(position()));
+                    sewing = true;
+                } else if (kind == DstRecord.JUMP || dx != 0 || dy != 0) {
+                    jump(dx, dy);
+                }
+            }
+        }
+
+        private void jump(int dx, int dy) {
+            if (jumps == 0) {
+                jumpStartX = x;
+                jumpStartY = y;
+            }
+            jumps++;
+            x += dx;
+            y += dy;
+        }
+
+        /** Turns a run of jumps into one, with a trim in front when the run is long enough to mean that. */
+        private void finishJumps() throws DesignFormatException {
+            if (jumps >= JUMPS_PER_TRIM && sewing) {
+                add(new Command.Trim());
+                sewing = false;
+            }
+            if (jumps > 0 && (x != jumpStartX || y != jumpStartY)) {
+                add(new Command.Jump(position()));
+            }
+            jumps = 0;
+        }
+
+        private void add(Command command) throws DesignFormatException {
+            commands.add(command, offset);
+        }
+
+        private Point position() {
+            return new Point(Units.toMm(x), Units.toMm(y));
+        }
+
+        private DecodedDesign design(String name) {
+            List<List<Command>> blocks = commands.blocks();
+            List<StitchBlock> result = new ArrayList<>(blocks.size());
+            for (int i = 0; i < blocks.size(); i++) {
+                result.add(new StitchBlock(PecPalette.placeholder(i), blocks.get(i)));
+            }
+            List<String> warnings = new ArrayList<>();
+            warnings.add("DST files don't hold thread colors, so these are placeholders.");
+            if (sequins) {
+                warnings.add("The design has sequins, which were left out.");
+            }
+            return new DecodedDesign(new StitchPlan(result), name, warnings);
+        }
+    }
+}
