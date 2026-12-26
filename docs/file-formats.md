@@ -69,3 +69,20 @@ A 512 byte text header, then records of three bytes. Y points up in the file. A 
 - There are no thread colors. The reader uses placeholders and says so.
 - `+Y` in our header is the extent upwards, to match `AY` and the stitch records. pyembroidery puts the downward extent
   there.
+
+**Files without an end record.** The end record is how a reader knows that nothing is missing. pyembroidery reads a file
+without one and says nothing. We read it only when the bytes after the header are whole records and their number is the
+`ST` value in the header, or one less. The design then carries the warning that it may be incomplete. Any other file
+without an end record is refused as cut off.
+
+A matching count doesn't prove that the file is whole, which is why the warning stays. Programs count `ST`
+differently:
+
+- We count every record, the end record among them.
+- pyembroidery counts the commands of its design, the end among them, and a trim once although it writes three records.
+  So its `ST` is smaller than the number of records by two for each trim.
+
+So a complete file from pyembroidery that has trims and lost its end record is refused. A file of theirs that was cut
+off can happen to match its own count, and is then read with the warning.
+
+A DST file that we wrote can only be read after a cut when just the end record is gone, and then no stitch is missing.

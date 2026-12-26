@@ -22,18 +22,27 @@ import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.OptionalInt;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Reads and writes Tajima DST files.
  *
  * <p>DST has no thread colors and no trim command. Three or more jumps in a row stand for a trim, so a plain jump of
  * more than 24.2 mm also comes back with a trim in front of it.
+ *
+ * <p>A file normally closes with an end record. Without one it can't be told apart from a file that was cut off, so it
+ * is only read when the stitch count in its header matches the records, and then with a warning.
  */
 public final class DstCodec implements DesignCodec {
     private static final int HEADER_SIZE = 512;
     private static final int JUMPS_PER_TRIM = 3;
     private static final int MAX_BLOCKS = 1000;
+    private static final String INCOMPLETE =
+            "The design may be incomplete, because the file has no end mark. Check it before you sew.";
+    private static final Pattern STITCH_COUNT = Pattern.compile("[\\r\\n]ST: *(\\d{1,9}) *[\\r\\n]");
 
     @Override
     public Set<String> extensions() {
@@ -46,9 +55,16 @@ public final class DstCodec implements DesignCodec {
         if (!in.hasRemaining(3) || !in.latin1(3).equals("LA:")) {
             throw new DesignFormatException("This isn't a DST file", 0);
         }
-        String name = in.hasRemaining(Labels.LENGTH) ? Labels.decode(in.latin1(Labels.LENGTH)) : "";
-        in.seek(HEADER_SIZE);
-        return new Decoder().decode(in, name);
+        in.seek(0);
+        String header = in.latin1(HEADER_SIZE);
+        String name = Labels.decode(header.substring(3, 3 + Labels.LENGTH));
+        return new Decoder().decode(in, name, statedCount(header));
+    }
+
+    /** The number behind {@code ST:} in the header. */
+    private static OptionalInt statedCount(String header) {
+        Matcher matcher = STITCH_COUNT.matcher(header);
+        return matcher.find() ? OptionalInt.of(Integer.parseInt(matcher.group(1))) : OptionalInt.empty();
     }
 
     @Override
@@ -142,8 +158,9 @@ public final class DstCodec implements DesignCodec {
         private boolean sewing;
         private boolean sequins;
 
-        private DecodedDesign decode(ByteReader in, String name) throws DesignFormatException {
-            while (true) {
+        private DecodedDesign decode(ByteReader in, String name, OptionalInt statedCount)
+                throws DesignFormatException {
+            while (in.hasRemaining(3)) {
                 offset = in.position();
                 int record = in.u8() << 16 | in.u8() << 8 | in.u8();
                 int kind = DstRecord.kind(record);
@@ -151,7 +168,7 @@ public final class DstCodec implements DesignCodec {
                     finishJumps();
                 }
                 if (kind == DstRecord.END) {
-                    return design(name);
+                    return design(name, new ArrayList<>());
                 }
                 if (kind == DstRecord.COLOR_CHANGE) {
                     commands.startBlock(offset);
@@ -169,6 +186,24 @@ public final class DstCodec implements DesignCodec {
                     jump(dx, dy);
                 }
             }
+            return decodeWithoutEnd(in, name, statedCount);
+        }
+
+        /**
+         * Accepts records that just stop, if they are whole and there are as many as the header says. Some programs
+         * count the missing end record and some don't, so one less than the stated count matches too.
+         */
+        private DecodedDesign decodeWithoutEnd(ByteReader in, String name, OptionalInt statedCount)
+                throws DesignFormatException {
+            int length = in.size() - HEADER_SIZE;
+            int records = length / 3;
+            boolean matches = statedCount.isPresent()
+                    && (records == statedCount.getAsInt() || records == statedCount.getAsInt() - 1);
+            if (length % 3 != 0 || records == 0 || !matches) {
+                throw new DesignFormatException("The file ends too early, so the design is incomplete", in.size());
+            }
+            finishJumps();
+            return design(name, new ArrayList<>(List.of(INCOMPLETE)));
         }
 
         private void jump(int dx, int dy) {
@@ -201,13 +236,12 @@ public final class DstCodec implements DesignCodec {
             return new Point(Units.toMm(x), Units.toMm(y));
         }
 
-        private DecodedDesign design(String name) {
+        private DecodedDesign design(String name, List<String> warnings) {
             List<List<Command>> blocks = commands.blocks();
             List<StitchBlock> result = new ArrayList<>(blocks.size());
             for (int i = 0; i < blocks.size(); i++) {
                 result.add(new StitchBlock(PecPalette.placeholder(i), blocks.get(i)));
             }
-            List<String> warnings = new ArrayList<>();
             warnings.add("DST files don't hold thread colors, so these are placeholders.");
             if (sequins) {
                 warnings.add("The design has sequins, which were left out.");
