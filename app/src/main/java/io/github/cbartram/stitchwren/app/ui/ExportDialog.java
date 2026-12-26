@@ -119,7 +119,7 @@ final class ExportDialog extends Dialog<Void> {
         scroll.setPrefViewportHeight(430);
         VBox.setVgrow(scroll, Priority.ALWAYS);
 
-        VBox content = new VBox(10, scroll, noticePart(), blockedPart(), questionPart(), outcomePart());
+        VBox content = new VBox(10, scroll, noticePart(), blockedPart(), questionPart(), outcomePart(), stuckPart());
         content.setPrefWidth(500);
         getDialogPane().setContent(content);
         for (String sheet : List.of("main-window.css", "design-facts.css", "export.css")) {
@@ -318,6 +318,35 @@ final class ExportDialog extends Dialog<Void> {
                 resultBox(model.ejectedProperty(), "Ejected", "Not ejected"));
         part.setMinHeight(Region.USE_PREF_SIZE);
         return part;
+    }
+
+    /** The way out when a drive doesn't answer. */
+    private Node stuckPart() {
+        Label kind = new Label("The drive doesn't answer");
+        kind.getStyleClass().add("outcome-kind");
+        Label message = new Label("The file on the drive may be incomplete and must not be sewn. You can wait longer, "
+                + "or close Stitchwren. Changes that aren't saved are then lost.");
+        message.setWrapText(true);
+        message.setMinHeight(Region.USE_PREF_SIZE);
+        Button leave = new Button("Close Stitchwren anyway");
+        leave.setAccessibleText(leave.getText() + ". " + message.getText());
+        leave.setOnAction(_ -> {
+            if (model.abandon()) {
+                Platform.exit();
+            }
+        });
+        VBox box = new VBox(8, kind, message, leave);
+        box.getStyleClass().addAll("export-box", "failure");
+        box.setMinHeight(Region.USE_PREF_SIZE);
+        showWhen(box, model.stuckProperty());
+        watch(() -> {
+            if (model.stuckProperty().get()) {
+                announce(message, kind.getText() + ". " + message.getText());
+                // The dialog was as high as it needed to be without this.
+                Platform.runLater(() -> getDialogPane().getScene().getWindow().sizeToScene());
+            }
+        }, model.stuckProperty());
+        return box;
     }
 
     /** What a save or an eject did. It steps aside while something runs, so that nothing there reads as done. */

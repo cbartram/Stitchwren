@@ -42,7 +42,9 @@ One word for each thing, in everything a person reads:
 ## Changes that aren't saved
 Changed threads and applied fixes live only in the open design. `DesignViewModel` asks before another design replaces
 it, and `MainWindow` before the window closes or the app quits, when the plan differs both from the design as read and
-from the plan that was last saved. `ExportViewModel` tells it about each save that succeeded.
+from the plan that was last saved. Once a save replaced the opened file,
+only the last save counts. `ExportViewModel` tells it about each save that succeeded. A DST file holds no
+colors, so a DST save counts for applied fixes and not for changed threads.
 
 Where new features fit:
 
@@ -55,7 +57,9 @@ Where new features fit:
   `design().plan()` stays as read.
 * Export: `Exporter` (a `MenuSource` and the button above the areas) opens `ExportDialog`, which shows
   `ExportViewModel`. It checks and encodes `planProperty` with `DesignFiles.prepare`, and only those bytes can be
-  saved. `files` writes them through `Disk`, one step at a time, so tests can make each step fail. Saves run on a
-  thread that isn't a daemon, and closing the app waits for it.
+  saved. `files` writes them through `Disk`, one step at a time, so tests can make each step fail. Saves and
+  ejects run on one thread that isn't a daemon, and closing the app waits for both. Every way out asks
+  `ExportViewModel.mayLeave`, which says no while one of them runs. One that takes longer than two minutes can be
+  given up on in the dialog, and the program then halts without waiting.
 * Fixes: `DesignViewModel` keeps the applied fixes above the recolor layer and makes them again after every change of
   threads, so resetting threads never brings back a problem that was fixed. Opening a design forgets them.

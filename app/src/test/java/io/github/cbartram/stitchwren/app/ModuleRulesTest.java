@@ -44,7 +44,8 @@ class ModuleRulesTest {
     @ArchTest
     static final ArchRule ENGINE_USES_CORE_ONLY = classes().that().resideInAPackage(ENGINE)
             .should().onlyDependOnClassesThat()
-            .resideInAnyPackage(ENGINE, CORE, "java..", "lombok", "tools.jackson..", "com.fasterxml.jackson.annotation..");
+            .resideInAnyPackage(ENGINE, CORE, "java..", "lombok", "tools.jackson..",
+                    "com.fasterxml.jackson.annotation..");
 
     @ArchTest
     static final ArchRule RENDER_USES_CORE_ONLY = classes().that().resideInAPackage(RENDER)

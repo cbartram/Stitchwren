@@ -3,6 +3,11 @@
     -fx-spacing: 8;
 }
 
+.area.library:short {
+    -fx-padding: 4 8 4 8;
+    -fx-spacing: 4;
+}
+
 .library-buttons {
     -fx-spacing: 6;
 }

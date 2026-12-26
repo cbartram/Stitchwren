@@ -88,6 +88,12 @@ public final class MainWindow {
         Scene scene = new Scene(root, WIDTH, HEIGHT);
         scene.getStylesheets().add(MainWindow.class.getResource("main-window.css").toExternalForm());
         acceptDrops(scene);
+        // Closing the window, and Quit in the app menu of a Mac.
+        stage.setOnCloseRequest(event -> {
+            if (!exporter.mayLeave()) {
+                event.consume();
+            }
+        });
         stage.setScene(scene);
         stage.setMinWidth(MIN_WIDTH);
         stage.setMinHeight(MIN_HEIGHT);
@@ -102,22 +108,16 @@ public final class MainWindow {
      */
     public void askBeforeDiscarding() {
         designs.askBeforeDiscarding(unsaved -> DiscardQuestion.ask(stage, unsaved));
-        // Closing the window, and Quit in the app menu of a Mac.
-        stage.setOnCloseRequest(event -> {
-            if (!designs.mayDiscard()) {
-                event.consume();
-            }
-        });
     }
 
     private void close() {
-        if (designs.mayDiscard()) {
+        if (exporter.mayLeave()) {
             stage.close();
         }
     }
 
     private void quit() {
-        if (designs.mayDiscard()) {
+        if (exporter.mayLeave()) {
             Platform.exit();
         }
     }
@@ -138,6 +138,11 @@ public final class MainWindow {
     /** Moves the hoop canvas by itself for about half a minute, and passes on how long its frames took. */
     public void measureDrawing(Consumer<List<String>> done) {
         new DrawingMeasurement(hoop, done).start();
+    }
+
+    /** Whether the person closed the app although a save didn't end. */
+    public boolean abandoned() {
+        return exporter.abandoned();
     }
 
     /** Waits until a file that is being saved is complete. */

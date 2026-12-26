@@ -53,8 +53,12 @@ public final class DesignViewModel {
     /** For each block of the shown plan, the blocks of the design as read that it is made of. */
     private List<List<Integer>> origins = List.of();
     private long latestRequest;
-    /** The plan that was last saved, or null when this design wasn't saved. */
+    /** The plan that was last saved with its threads, or null when this design wasn't saved like that. */
     private StitchPlan savedPlan;
+    /** The plan that was last saved to a file without threads, or null. */
+    private StitchPlan savedWithoutThreads;
+    /** The opened file once a save replaced it, or null. It then doesn't hold the design as read anymore. */
+    private Path replacedFile;
     private Predicate<Unsaved> discard = _ -> true;
     private boolean asking;
 
@@ -107,25 +111,51 @@ public final class DesignViewModel {
         discard = question;
     }
 
-    /** Takes note that a plan of the open design was saved. */
-    public void saved(StitchPlan written) {
-        savedPlan = written;
+    /**
+     * Takes note that a plan of the open design was saved.
+     *
+     * @param withThreads whether the file holds the threads. A DST file doesn't
+     * @param replaced    the opened file when the save replaced it, or null
+     */
+    public void saved(StitchPlan written, boolean withThreads, Path replaced) {
+        if (replaced != null) {
+            replacedFile = replaced;
+        }
+        if (withThreads) {
+            savedPlan = written;
+        } else {
+            savedWithoutThreads = written;
+        }
     }
 
     /**
-     * The changes that would be lost now. There are none when the plan is as the design was read, or as it was last
-     * saved.
+     * The changes that would be lost now. There are none when the plan is as it was last saved, or as the design was
+     * read while the opened file still holds that. A save without threads counts for everything but changed threads.
      */
     public Optional<Unsaved> unsavedChanges() {
         OpenDesign open = design.get();
-        if (open == null || plan.get().equals(open.plan()) || plan.get().equals(savedPlan)) {
+        if (open == null || plan.get().equals(savedPlan)) {
+            return Optional.empty();
+        }
+        boolean replaced = open.file().equals(replacedFile);
+        if (!replaced && plan.get().equals(open.plan())) {
+            return Optional.empty();
+        }
+        boolean threads = !recolor.apply(open.plan()).equals(open.plan());
+        boolean stitchesSaved = plan.get().equals(savedWithoutThreads);
+        if (stitchesSaved && !threads) {
             return Optional.empty();
         }
         List<String> changes = new ArrayList<>();
-        if (!recolor.apply(open.plan()).equals(open.plan())) {
-            changes.add("The threads that you changed");
+        if (replaced && !stitchesSaved) {
+            changes.add("What is on screen now. You saved over the file you opened, and it holds something else");
+        } else if (threads) {
+            changes.add("The threads that you changed"
+                    + (stitchesSaved ? ". A DST file holds no colors, so save as PES to keep them" : ""));
         }
-        fixed.get().forEach(fix -> changes.add("The fix \"" + fix + "\""));
+        if (!stitchesSaved && !replaced) {
+            fixed.get().forEach(fix -> changes.add("The fix \"" + fix + "\""));
+        }
         return Optional.of(new Unsaved(open.name(), List.copyOf(changes)));
     }
 
@@ -345,6 +375,8 @@ public final class DesignViewModel {
                     return;
                 }
                 savedPlan = null;
+                savedWithoutThreads = null;
+                replacedFile = null;
                 selectedBlock.set(NO_BLOCK);
                 recolor = Recolor.NONE;
                 recolored.set(false);

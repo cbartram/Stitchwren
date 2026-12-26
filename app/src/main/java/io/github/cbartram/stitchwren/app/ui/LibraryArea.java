@@ -19,6 +19,8 @@ import java.util.concurrent.Executor;
 import javafx.animation.Animation;
 import javafx.animation.PauseTransition;
 import javafx.application.Platform;
+import javafx.css.PseudoClass;
+import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.ChoiceBox;
 import javafx.scene.control.Label;
@@ -43,6 +45,9 @@ import javafx.util.StringConverter;
 final class LibraryArea extends VBox implements MenuSource {
     private static final double FOLDERS_HEIGHT = 140;
     private static final double STATUS_HEIGHT = 32;
+    /** Below this height of the window the area leaves out its title and moves closer together. */
+    private static final double SHORT_WINDOW = 600;
+    private static final PseudoClass SHORT = PseudoClass.getPseudoClass("short");
 
     private final LibraryViewModel library;
     private final Runnable reveal;
@@ -74,6 +79,13 @@ final class LibraryArea extends VBox implements MenuSource {
         getStyleClass().addAll("area", "library");
         Label title = new Label("Library");
         title.getStyleClass().add("area-title");
+        // A row of designs stays in view in a small window.
+        sceneProperty().flatMap(Scene::heightProperty).addListener((_, _, height) -> {
+            boolean small = height.doubleValue() < SHORT_WINDOW;
+            title.setVisible(!small);
+            title.setManaged(!small);
+            pseudoClassStateChanged(SHORT, small);
+        });
         // Side by side, so that a small window still has room for the designs.
         Button openButton = new Button("Open…");
         openButton.setAccessibleText("Open a design");

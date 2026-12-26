@@ -18,6 +18,7 @@ import io.github.cbartram.stitchwren.formats.pes.PesCodec;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -96,6 +97,12 @@ public final class ExportViewModel {
     public record Step(String title, String message) {
     }
 
+    /**
+     * How long a save or an eject may take before the drive counts as not answering. Designs are small, so even a slow
+     * drive that works is done in seconds, and an eject gives up by itself well before this.
+     */
+    public static final Duration LONGEST_STEP = Duration.ofMinutes(2);
+
     private static final String LOOKING = "Looking for USB drives…";
     private static final String KEEP_IN = " Don't pull the drive out yet.";
     private static final String ADVICE = " Eject the drive before you pull it out.";
@@ -127,6 +134,7 @@ public final class ExportViewModel {
     private final ReadOnlyStringWrapper driveStatus = new ReadOnlyStringWrapper(this, "driveStatus", "");
     private final ReadOnlyStringWrapper summary = new ReadOnlyStringWrapper(this, "summary", "");
     private final ReadOnlyBooleanWrapper busy = new ReadOnlyBooleanWrapper(this, "busy");
+    private final ReadOnlyBooleanWrapper stuck = new ReadOnlyBooleanWrapper(this, "stuck");
     private final ReadOnlyBooleanWrapper canSave = new ReadOnlyBooleanWrapper(this, "canSave");
     private final ReadOnlyObjectWrapper<Volume> ejectable = new ReadOnlyObjectWrapper<>(this, "ejectable");
 
@@ -134,6 +142,7 @@ public final class ExportViewModel {
     private final List<Volume> missed = new ArrayList<>();
     private Prepared prepared;
     private Pending pending;
+    private boolean abandoned;
     private boolean shown;
     /** Whether the drives were listed at all since the person asked to save. */
     private boolean listed;
@@ -219,6 +228,46 @@ public final class ExportViewModel {
         update();
     }
 
+    /**
+     * Whether the app may close now. Every way out asks here. While a save or an eject runs, the answer is no and the
+     * step is shown, and nobody is asked about changes that are being saved.
+     *
+     * @param showStep brings what runs in front of the person
+     */
+    public boolean mayLeave(Runnable showStep) {
+        if (busy.get()) {
+            showStep.run();
+            return false;
+        }
+        return designs.mayDiscard();
+    }
+
+    /** Says that the save or the eject that runs has taken {@link #LONGEST_STEP}. */
+    public void noAnswer() {
+        stuck.set(busy.get());
+    }
+
+    /**
+     * Gives up on a save or an eject that doesn't end, so that the app can close. Does nothing while there is still
+     * reason to wait.
+     *
+     * @return whether the app has to end now
+     */
+    public boolean abandon() {
+        abandoned |= stuck.get();
+        return abandoned;
+    }
+
+    /** Whether the app closes without waiting for what runs. */
+    public boolean abandoned() {
+        return abandoned;
+    }
+
+    /** Whether the drive hasn't answered for too long. */
+    public ReadOnlyBooleanProperty stuckProperty() {
+        return stuck.getReadOnlyProperty();
+    }
+
     /** Saves what was checked. Does nothing while the design has an error or isn't checked. */
     public void save() {
         if (!canSave.get()) {
@@ -269,6 +318,7 @@ public final class ExportViewModel {
             userInterface.execute(() -> {
                 running.set(null);
                 busy.set(false);
+                stuck.set(false);
                 boolean done = result instanceof EjectResult.Done;
                 if (done) {
                     dropEject();
@@ -464,6 +514,7 @@ public final class ExportViewModel {
             userInterface.execute(() -> {
                 running.set(null);
                 busy.set(false);
+                stuck.set(false);
                 finish.run();
                 reconcile();
                 update();
@@ -513,8 +564,9 @@ public final class ExportViewModel {
                     message.append(" It kept the capital letters of the file it replaced.");
                 }
                 Volume drive = place instanceof Destination.Drive(Volume volume) ? volume : null;
+                Path replaced = isOpened(written, opened) ? opened : null;
                 yield () -> {
-                    designs.saved(work.prepared().plan());
+                    designs.saved(work.prepared().plan(), !file.toLowerCase(Locale.ROOT).endsWith(".dst"), replaced);
                     ejectable.set(drive);
                     saved.set(new Outcome(true, message + (drive == null ? "" : ADVICE)));
                 };
@@ -628,7 +680,7 @@ public final class ExportViewModel {
         return String.join("\n", name,
                 "Size: " + size,
                 "Thread changes: " + plan.threadChanges(),
-                designs.recoloredProperty().get() ? "Colors: changed by you" : "Colors: as in the file",
+                designs.recoloredProperty().get() ? "Threads: changed by you" : "Threads: as in the file",
                 fixes.isEmpty() ? "Fixes: none" : "Fixes: " + String.join(", ", fixes));
     }
 

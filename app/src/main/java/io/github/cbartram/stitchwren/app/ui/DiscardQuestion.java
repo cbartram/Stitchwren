@@ -30,8 +30,7 @@ final class DiscardQuestion {
         alert.setHeaderText("Changes to " + unsaved.design() + " aren't saved");
         Label text = ThreadViews.wrapped("These are lost if you go on:\n\u2022 "
                 + String.join("\n\u2022 ", unsaved.changes())
-                + "\n\nThe file you opened stays as it is. To keep the changes, keep this design and use "
-                + "Save to USB\u2026");
+                + "\n\nTo keep this, choose to keep the design and use Save to USB\u2026");
         text.setPrefWidth(420);
         alert.getDialogPane().setContent(text);
         ((Button) alert.getDialogPane().lookupButton(discard)).setDefaultButton(false);

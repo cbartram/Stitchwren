@@ -45,10 +45,10 @@ public final class PlanValidator {
         long emptyBlocks = ThreadBlocks.countEmpty(plan);
         if (emptyBlocks > 0) {
             String message = emptyBlocks == 1
-                    ? "1 thread color sews nothing, but the machine will still stop for it."
-                    : text("%,d thread colors sew nothing, but the machine will still stop for them.", emptyBlocks);
+                    ? "1 part sews nothing, but the machine will still stop for it."
+                    : text("%,d parts sew nothing, but the machine will still stop for them.", emptyBlocks);
             findings.add(new Finding(Severity.WARNING, "EMPTY_BLOCK", message,
-                    Optional.of(new Fix("Remove the unused thread colors", ThreadBlocks::removeEmpty))));
+                    Optional.of(new Fix("Remove the empty parts", ThreadBlocks::removeEmpty))));
         }
         return List.copyOf(findings);
     }

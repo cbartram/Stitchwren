@@ -17,8 +17,8 @@ import javafx.scene.paint.Color;
 import javafx.scene.shape.Rectangle;
 
 /**
- * The parts of the plan in the properties area, one row for each with its thread. It grows with the plan up to a few rows and
- * scrolls from there.
+ * The parts of the plan in the properties area, one row for each with its thread. It grows with the plan up to a few
+ * rows and scrolls from there.
  */
 final class ThreadList extends ListView<ThreadRow> {
     private static final double ROW_HEIGHT = 48;

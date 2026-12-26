@@ -192,7 +192,7 @@ class FixesTest {
 
         assertThat(PlanValidator.validate(plan, MACHINE)).extracting(Finding::message)
                 .anyMatch(message -> message.startsWith("1 stitch is longer"))
-                .anyMatch(message -> message.startsWith("1 thread color sews nothing"));
+                .anyMatch(message -> message.startsWith("1 part sews nothing"));
     }
 
     @Test
@@ -210,7 +210,7 @@ class FixesTest {
                 stitch(5, 0)))).containsExactly("Merged 3 short stitches, which takes 2 stitches out.");
         assertThat(outcomes(new StitchPlan(List.of(plan(stitch(0, 0)).blocks().getFirst(),
                 plan(jump(0, 0)).blocks().getFirst()))))
-                .containsExactly("Removed 1 thread color that sewed nothing.");
+                .containsExactly("Removed 1 part that sewed nothing.");
     }
 
     @Test

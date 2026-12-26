@@ -13,7 +13,7 @@ import java.util.concurrent.Callable;
 import picocli.CommandLine;
 
 @CommandLine.Command(name = "info", mixinStandardHelpOptions = true,
-        description = "Shows size, stitches and thread colors.")
+        description = "Shows size, stitches and threads.")
 final class InfoCommand implements Callable<Integer> {
     private static final double MM_PER_INCH = 25.4;
 

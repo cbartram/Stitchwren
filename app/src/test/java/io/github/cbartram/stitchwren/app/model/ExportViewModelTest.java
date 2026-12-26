@@ -475,7 +475,7 @@ class ExportViewModelTest {
         designs.applyFix(export.findingsProperty().get().getFirst(), export.checkedPlan());
 
         assertThat(export.summaryProperty().get()).contains("wide.pes", "Size: 5.0 × 9.5 mm", "Thread changes: 0",
-                "Colors: changed by you", "Fixes: Center it");
+                "Threads: changed by you", "Fixes: Center it");
     }
 
     @Test

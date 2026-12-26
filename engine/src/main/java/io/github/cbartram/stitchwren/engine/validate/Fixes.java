@@ -81,7 +81,7 @@ public final class Fixes {
                                    boolean ahead) {
         int blocks = before.blocks().size() - after.blocks().size();
         return switch (code) {
-            case "EMPTY_BLOCK" -> (ahead ? "This will remove " : "Removed ") + counted(blocks, "thread color")
+            case "EMPTY_BLOCK" -> (ahead ? "This will remove " : "Removed ") + counted(blocks, "part")
                     + " that sewed nothing.";
             case "OUTSIDE_FIELD" -> moved(HoopFit.sewn(before).orElseThrow(), HoopFit.sewn(after).orElseThrow(),
                     lengths, ahead);

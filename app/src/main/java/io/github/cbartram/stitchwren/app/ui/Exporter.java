@@ -19,8 +19,8 @@ import javafx.beans.value.ChangeListener;
 import javafx.scene.control.Button;
 import javafx.scene.control.MenuItem;
 import javafx.scene.input.KeyCombination;
+import javafx.stage.Stage;
 import javafx.stage.Window;
-import javafx.stage.WindowEvent;
 import javafx.util.Duration;
 
 /**
@@ -38,7 +38,8 @@ final class Exporter implements MenuSource {
     private final Executor background;
     private final VolumeService volumes = VolumeService.forThisComputer();
     private final ExportViewModel model;
-    private boolean open;
+    /** The open dialog, or null. */
+    private ExportDialog dialog;
 
     Exporter(Window owner, DesignViewModel designs, MachineViewModel machines, Executor background) {
         this.owner = owner;
@@ -46,10 +47,13 @@ final class Exporter implements MenuSource {
         this.background = background;
         model = new ExportViewModel(designs, machines, volumes, Disk.system(), background, saving,
                 Platform::runLater);
-        // While a save or an eject runs, the window stays and the dialog says what runs and what it did.
-        owner.addEventFilter(WindowEvent.WINDOW_CLOSE_REQUEST, event -> {
-            if (model.busyProperty().get()) {
-                event.consume();
+        PauseTransition limit = new PauseTransition(Duration.millis(ExportViewModel.LONGEST_STEP.toMillis()));
+        limit.setOnFinished(_ -> model.noAnswer());
+        model.busyProperty().addListener((_, _, busy) -> {
+            if (busy) {
+                limit.playFromStart();
+            } else {
+                limit.stop();
             }
         });
         // Also when the system ends the program, such as at a log out.
@@ -78,9 +82,27 @@ final class Exporter implements MenuSource {
         return List.of(save, undo);
     }
 
-    /** Waits for a save or an eject that still runs. No new one starts after this. */
+    /** Whether the app may close now. While a save or an eject runs, its dialog comes to the front instead. */
+    boolean mayLeave() {
+        return model.mayLeave(() -> {
+            if (dialog != null && dialog.getDialogPane().getScene().getWindow() instanceof Stage stage) {
+                stage.toFront();
+                stage.requestFocus();
+            }
+        });
+    }
+
+    /** Whether the person closed the app although a save or an eject didn't end. */
+    boolean abandoned() {
+        return model.abandoned();
+    }
+
+    /** Waits for a save or an eject that still runs, unless it was given up on. No new one starts after this. */
     void awaitSaves() {
         saving.shutdown();
+        if (model.abandoned()) {
+            return;
+        }
         try {
             if (!saving.awaitTermination(LONGEST_WAIT_MINUTES, TimeUnit.MINUTES)) {
                 System.getLogger(Exporter.class.getName())
@@ -94,12 +116,11 @@ final class Exporter implements MenuSource {
     /** Opens the dialog, and watches the drives for as long as it is open. */
     private void show() {
         // The menu of a Mac still works while a dialog is open.
-        if (open || designs.planProperty().get() == null) {
+        if (dialog != null || designs.planProperty().get() == null) {
             return;
         }
-        open = true;
         model.start();
-        ExportDialog dialog = new ExportDialog(owner, model, designs, background);
+        dialog = new ExportDialog(owner, model, designs, background);
         VolumeWatcher watcher = VolumeWatcher.start(volumes,
                 drives -> Platform.runLater(() -> model.showDrives(drives)));
         // A list that fails or hangs never arrives, and then the dialog has to stop saying that it is looking.
@@ -112,12 +133,13 @@ final class Exporter implements MenuSource {
             }
         };
         model.ejectableProperty().addListener(ejected);
-        dialog.setOnHidden(_ -> {
-            open = false;
+        ExportDialog shown = dialog;
+        shown.setOnHidden(_ -> {
+            dialog = null;
             patience.stop();
             model.ejectableProperty().removeListener(ejected);
             watcher.close();
-            dialog.detach();
+            shown.detach();
             model.stop();
         });
         dialog.show();

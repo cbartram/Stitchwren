@@ -69,6 +69,10 @@ public final class StitchwrenApp extends Application {
                 System.getLogger(StitchwrenApp.class.getName())
                         .log(System.Logger.Level.WARNING, "The window size wasn't saved", e);
             }
+            if (window.abandoned()) {
+                // A thread that waits for a drive would keep the program running for good.
+                Runtime.getRuntime().halt(0);
+            }
             window.awaitSaves();
         }
         background.shutdownNow();
