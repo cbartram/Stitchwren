@@ -1,0 +1,78 @@
+.area.library {
+    -fx-padding: 12 8 8 8;
+    -fx-spacing: 8;
+}
+
+.library-buttons {
+    -fx-spacing: 6;
+}
+
+.library .text-field,
+.library .choice-box {
+    -fx-font-size: 0.9em;
+}
+
+.folders,
+.folders > .viewport {
+    -fx-background-color: transparent;
+    -fx-background-insets: 0;
+    -fx-padding: 0;
+}
+
+.folder-row {
+    -fx-alignment: center-left;
+    -fx-spacing: 4;
+}
+
+.folder-problem {
+    -fx-text-fill: -color-danger-fg;
+    -fx-font-size: 0.85em;
+}
+
+.status-row {
+    -fx-alignment: center-left;
+    -fx-spacing: 6;
+}
+
+.design-grid .list-cell {
+    -fx-padding: 2 0 2 0;
+    -fx-background-color: transparent;
+    -fx-border-width: 0;
+}
+
+.design-tile {
+    -fx-padding: 3 0 3 0;
+    -fx-spacing: 3;
+    -fx-background-radius: 6;
+    -fx-border-radius: 6;
+    -fx-border-width: 2;
+    -fx-border-color: transparent;
+}
+
+.design-tile:selected {
+    -fx-border-color: -color-border-default;
+    -fx-background-color: -color-accent-subtle;
+}
+
+.design-grid:focused .design-tile:selected {
+    -fx-border-color: -color-accent-emphasis;
+}
+
+.design-picture {
+    -fx-background-color: -color-bg-subtle;
+}
+
+.design-tile:broken .design-picture {
+    -fx-background-color: -color-warning-subtle;
+    -fx-border-color: -color-warning-emphasis;
+}
+
+.broken-reason {
+    -fx-font-size: 0.75em;
+    -fx-padding: 3;
+}
+
+.design-name {
+    -fx-font-size: 0.85em;
+    -fx-padding: 0 3 0 3;
+}

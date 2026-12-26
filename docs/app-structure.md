@@ -9,14 +9,16 @@ Packages below `io.github.cbartram.stitchwren.app`:
   the view models itself. `PropertiesArea` stacks `DesignFacts` and `RecolorSection`, which shows once it has content.
   A `MenuSource` brings its own File and View menu items, so `MainMenu` doesn't change for a new one.
 * `window`: what the window remembers between starts.
+* `library`: the library folders without JavaFX nodes. `LibraryViewModel` scans them, `ThumbnailLoader` gets the
+  pictures and `ThumbnailCache` keeps them on disk.
 * `settings`: `SettingsStore` keeps named groups of values in the settings folder. It does nothing for `--smoke`.
 
 Where new features fit:
 
 * Hoop canvas: replaces `HoopArea`. It reads `planProperty` and `selectedBlockProperty`, keeps `drawnPlanProperty`,
   which `--smoke` waits for, and returns its zoom commands from `viewItems`.
-* Library: fills `LibraryArea`, opens a design with `DesignViewModel.open` and keeps its folders in the `SettingsStore`
-  that `MainWindow` has.
+* Library: `LibraryArea` shows the folders and a grid of cards, opens a design with `DesignViewModel.open` and keeps
+  its folders in the `SettingsStore` that `MainWindow` has.
 * Design facts: fill `DesignFacts`.
 * Recolor: controls in `RecolorSection`, and a layer inside `DesignViewModel` that sets `planProperty`.
   `design().plan()` stays as read.

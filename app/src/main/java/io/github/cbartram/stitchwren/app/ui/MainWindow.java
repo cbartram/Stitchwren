@@ -59,7 +59,7 @@ public final class MainWindow {
         this.store = store;
         WindowSettings settings = WindowSettings.load(store);
         BorderPane content = new BorderPane();
-        LibraryArea libraryArea = new LibraryArea(this::chooseFile);
+        LibraryArea libraryArea = new LibraryArea(store, background, designs, this::chooseFile, this::revealLibrary);
         PropertiesArea propertiesArea = new PropertiesArea(designs, machines, store, background);
         library = new SidePanel(Side.LEFT, "library", libraryArea, settings.library().width(),
                 settings.library().shown(), content.widthProperty());
@@ -85,6 +85,10 @@ public final class MainWindow {
         stage.setTitle("Stitchwren");
         designs.designProperty().addListener((_, _, design) -> stage.setTitle(design.name() + " (Stitchwren)"));
         place(settings);
+    }
+
+    private void revealLibrary() {
+        library.shownProperty().set(true);
     }
 
     public void show() {

@@ -29,6 +29,14 @@ dependencies {
     testImplementation(libs.jqwik)
 }
 
+tasks.processResources {
+    val projectVersion = version.toString()
+    inputs.property("version", projectVersion)
+    filesMatching("**/version.properties") {
+        expand("version" to projectVersion)
+    }
+}
+
 tasks.named<JavaExec>("run") {
     notCompatibleWithConfigurationCache("the JavaFX plugin 0.1.0 changes this task while it runs")
     jvmArgs("--enable-native-access=javafx.graphics")
