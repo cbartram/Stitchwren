@@ -2,94 +2,121 @@
 package io.github.cbartram.stitchwren.render;
 
 import io.github.cbartram.stitchwren.core.Bounds;
-import io.github.cbartram.stitchwren.core.Command;
-import io.github.cbartram.stitchwren.core.Point;
-import io.github.cbartram.stitchwren.core.StitchBlock;
-import io.github.cbartram.stitchwren.core.StitchPlan;
-import java.awt.BasicStroke;
-import java.awt.Color;
-import java.awt.Graphics2D;
-import java.awt.RenderingHints;
-import java.awt.geom.Line2D;
-import java.awt.geom.Path2D;
-import java.awt.geom.Rectangle2D;
 import java.awt.image.BufferedImage;
+import java.awt.image.DataBufferInt;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
 /**
- * Draws a stitch plan with Java2D. It needs no display.
+ * Draws any part of a design at any size. It needs no display, and several threads can draw at the same time.
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class PlanRenderer {
-    private static final float THREAD_WIDTH_MM = 0.4f;
-    private static final Color FIELD_COLOR = new Color(0x9A9A9A);
-    private static final Color JUMP_COLOR = new Color(0x808080);
+    public static final double THREAD_WIDTH_MM = 0.4;
+    /**
+     * How wide a thread has to be in the picture to get light and shade. Below this, the lit middle and the dark edges
+     * of a thread share the same pixels, so threads are flat lines.
+     */
+    public static final double SHADED_FROM_PX = 2.5;
 
-    public static BufferedImage render(StitchPlan plan, RenderOptions options) {
-        BufferedImage image = new BufferedImage(options.widthPx(), options.heightPx(), BufferedImage.TYPE_INT_RGB);
-        Graphics2D g = image.createGraphics();
-        try {
-            g.setColor(new Color(options.background()));
-            g.fillRect(0, 0, image.getWidth(), image.getHeight());
-            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-            g.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
-            g.scale(options.pixelsPerMm(), options.pixelsPerMm());
-            g.translate(-options.area().minX(), -options.area().minY());
-            options.field().ifPresent(field -> drawField(g, field, options.pixelsPerMm()));
-            drawStitches(g, plan, options);
-        } finally {
-            g.dispose();
+    private static final int FIELD_COLOR = 0x9A9A9A;
+    private static final int JUMP_COLOR = 0x808080;
+    private static final double LOOSE_WIDTH_MM = THREAD_WIDTH_MM / 3;
+    private static final double DASH_MM = 1;
+    private static final double CENTER_MARK_MM = 2;
+    private static final int BLOCK = 512;
+    private static final int MAX_SAMPLES = 16;
+
+    /**
+     * Returns a picture without transparency. All its pixels have the alpha value 255, so their int values also work
+     * as ARGB without a conversion.
+     */
+    public static BufferedImage render(PreparedPlan plan, PixelArea area, RenderOptions options) {
+        return render(plan, area, options, THREAD_WIDTH_MM * area.pixelsPerMm() >= SHADED_FROM_PX);
+    }
+
+    static BufferedImage render(PreparedPlan plan, PixelArea area, RenderOptions options, boolean shaded) {
+        BufferedImage image = new BufferedImage(area.width(), area.height(), BufferedImage.TYPE_INT_RGB);
+        int[] picture = ((DataBufferInt) image.getRaster().getDataBuffer()).getData();
+        int samples = samples(area.pixelsPerMm());
+        int step = BLOCK / samples;
+        for (int y = 0; y < area.height(); y += step) {
+            for (int x = 0; x < area.width(); x += step) {
+                int width = Math.min(step, area.width() - x) * samples;
+                int height = Math.min(step, area.height() - y) * samples;
+                double left = ((double) area.left() + x) * samples;
+                double top = ((double) area.top() + y) * samples;
+                StrokeRaster raster = new StrokeRaster(left, top, width, height);
+                drawThread(raster, plan, new Bounds(left, top, left + width, top + height),
+                        area.pixelsPerMm() * samples, options.showJumps(), shaded);
+                options.field().ifPresent(field -> drawField(raster, field, area.pixelsPerMm(), samples));
+                raster.copyTo(picture, y * area.width() + x, area.width(), samples, options.background());
+            }
         }
         return image;
     }
 
-    private static void drawField(Graphics2D g, Bounds field, double pixelsPerMm) {
-        g.setColor(FIELD_COLOR);
-        g.setStroke(new BasicStroke((float) (1 / pixelsPerMm)));
-        g.draw(new Rectangle2D.Double(field.minX(), field.minY(), field.width(), field.height()));
-        g.draw(new Line2D.Double(-2, 0, 2, 0));
-        g.draw(new Line2D.Double(0, -2, 0, 2));
+    /** Thin threads are drawn larger and then made smaller, so that their width stays true. */
+    private static int samples(double pixelsPerMm) {
+        int samples = 1;
+        while (samples < MAX_SAMPLES && THREAD_WIDTH_MM * pixelsPerMm * samples < 2) {
+            samples *= 2;
+        }
+        return samples;
     }
 
-    private static void drawStitches(Graphics2D g, StitchPlan plan, RenderOptions options) {
-        BasicStroke thread = new BasicStroke(THREAD_WIDTH_MM, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND);
-        BasicStroke loose = new BasicStroke(THREAD_WIDTH_MM / 3, BasicStroke.CAP_BUTT, BasicStroke.JOIN_ROUND, 1,
-                new float[] {1, 1}, 0);
-        for (StitchBlock block : plan.blocks()) {
-            Path2D.Double sewn = new Path2D.Double();
-            Path2D.Double jumped = new Path2D.Double();
-            Point needle = null;
-            boolean carried = false;
-            for (Command command : block.commands()) {
-                switch (command) {
-                    case Command.Stitch(Point to) -> {
-                        if (needle != null) {
-                            append(carried ? jumped : sewn, needle, to);
-                        }
-                        needle = to;
-                        carried = false;
+    /** Draws the outline of the field and a small cross at the hoop center, one pixel wide. */
+    private static void drawField(StrokeRaster raster, Bounds field, double pixelsPerMm, int samples) {
+        double left = middleOfPixel(field.minX() * pixelsPerMm) * samples;
+        double top = middleOfPixel(field.minY() * pixelsPerMm) * samples;
+        double right = middleOfPixel(field.maxX() * pixelsPerMm) * samples;
+        double bottom = middleOfPixel(field.maxY() * pixelsPerMm) * samples;
+        double center = middleOfPixel(0) * samples;
+        double mark = CENTER_MARK_MM * pixelsPerMm * samples;
+        double radius = samples / 2.0;
+        raster.flat(left, top, right, top, radius, FIELD_COLOR);
+        raster.flat(right, top, right, bottom, radius, FIELD_COLOR);
+        raster.flat(right, bottom, left, bottom, radius, FIELD_COLOR);
+        raster.flat(left, bottom, left, top, radius, FIELD_COLOR);
+        raster.flat(center - mark, center, center + mark, center, radius, FIELD_COLOR);
+        raster.flat(center, center - mark, center, center + mark, radius, FIELD_COLOR);
+    }
+
+    private static double middleOfPixel(double position) {
+        return Math.floor(position) + 0.5;
+    }
+
+    /** Draws from the last stitch to the first, because the raster wants the top one first. */
+    private static void drawThread(StrokeRaster raster, PreparedPlan plan, Bounds block, double scale,
+                                   boolean showJumps, boolean shaded) {
+        double radius = THREAD_WIDTH_MM / 2 * scale;
+        double reach = radius + 1;
+        double minX = (block.minX() - reach) / scale;
+        double minY = (block.minY() - reach) / scale;
+        double maxX = (block.maxX() + reach) / scale;
+        double maxY = (block.maxY() + reach) / scale;
+        for (int chunk = plan.chunks() - 1; chunk >= 0; chunk--) {
+            if (!plan.chunkTouches(chunk, minX, minY, maxX, maxY)) {
+                continue;
+            }
+            for (int i = plan.chunkEnd(chunk) - 1; i >= chunk * PreparedPlan.CHUNK; i--) {
+                double fromX = plan.fromX(i) * scale;
+                double fromY = plan.fromY(i) * scale;
+                double toX = plan.toX(i) * scale;
+                double toY = plan.toY(i) * scale;
+                if (plan.loose(i)) {
+                    if (showJumps) {
+                        raster.dashed(fromX, fromY, toX, toY, LOOSE_WIDTH_MM / 2 * scale, JUMP_COLOR,
+                                DASH_MM * scale);
                     }
-                    case Command.Jump _ -> carried = true;
-                    case Command.Trim _ -> needle = null;
+                } else if (shaded) {
+                    raster.thread(fromX, fromY, toX, toY, radius, plan.rgb(i));
+                } else {
+                    boolean goesOn = i + 1 < plan.count() && plan.continues(i + 1);
+                    raster.flatPiece(fromX, fromY, toX, toY, radius, plan.rgb(i), plan.continues(i),
+                            goesOn ? plan.toX(i + 1) * scale : toX, goesOn ? plan.toY(i + 1) * scale : toY);
                 }
             }
-            if (options.showJumps()) {
-                g.setColor(JUMP_COLOR);
-                g.setStroke(loose);
-                g.draw(jumped);
-            }
-            g.setColor(new Color(block.thread().rgb()));
-            g.setStroke(thread);
-            g.draw(sewn);
         }
-    }
-
-    private static void append(Path2D.Double path, Point from, Point to) {
-        var current = path.getCurrentPoint();
-        if (current == null || current.getX() != from.x() || current.getY() != from.y()) {
-            path.moveTo(from.x(), from.y());
-        }
-        path.lineTo(to.x(), to.y());
     }
 }

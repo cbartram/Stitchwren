@@ -302,9 +302,8 @@ public final class DrawLab {
     }
 
     private void show(StitchPlan plan) {
-        Segments segments = Segments.of(plan);
         stitches = plan.stitchCount();
-        painters.values().forEach(painter -> painter.show(segments));
+        painters.values().forEach(painter -> painter.show(plan));
         dirty = true;
     }
 

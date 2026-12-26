@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package io.github.cbartram.stitchwren.app.drawlab;
 
+import io.github.cbartram.stitchwren.core.StitchPlan;
 import javafx.scene.canvas.GraphicsContext;
 import javafx.scene.paint.Color;
 import javafx.scene.shape.StrokeLineCap;
@@ -13,8 +14,8 @@ final class CanvasPainter implements Painter {
     private Segments segments;
 
     @Override
-    public void show(Segments next) {
-        segments = next;
+    public void show(StitchPlan plan) {
+        segments = Segments.of(plan);
     }
 
     @Override

@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package io.github.cbartram.stitchwren.app.drawlab;
 
-import java.awt.BasicStroke;
+import io.github.cbartram.stitchwren.core.Bounds;
+import io.github.cbartram.stitchwren.core.StitchPlan;
+import io.github.cbartram.stitchwren.render.PixelArea;
+import io.github.cbartram.stitchwren.render.PlanRenderer;
+import io.github.cbartram.stitchwren.render.PreparedPlan;
+import io.github.cbartram.stitchwren.render.RenderOptions;
 import java.awt.Color;
-import java.awt.Graphics2D;
-import java.awt.RenderingHints;
-import java.awt.geom.Path2D;
-import java.awt.geom.Rectangle2D;
 import java.awt.image.BufferedImage;
 import java.awt.image.DataBufferInt;
 import java.nio.IntBuffer;
@@ -15,6 +16,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import javafx.application.Platform;
@@ -33,6 +35,7 @@ final class TilePainter implements Painter {
     /** How many tiles around the visible ones to draw ahead of time and to keep. */
     private static final int AHEAD = 1;
     private static final int KEEP = 2;
+    private static final Bounds FIELD = new Bounds(-FIELD_MM / 2, -FIELD_MM / 2, FIELD_MM / 2, FIELD_MM / 2);
 
     private record Key(int x, int y) {
     }
@@ -56,7 +59,7 @@ final class TilePainter implements Painter {
                 return thread;
             });
     private final Runnable onTileReady;
-    private Segments segments;
+    private PreparedPlan plan;
     private Level level;
     private Level previous;
     private boolean dark;
@@ -67,8 +70,8 @@ final class TilePainter implements Painter {
     }
 
     @Override
-    public void show(Segments next) {
-        segments = next;
+    public void show(StitchPlan next) {
+        plan = PreparedPlan.of(next);
         forget();
     }
 
@@ -149,14 +152,14 @@ final class TilePainter implements Painter {
         for (Key key : missing) {
             level.requested.put(key, true);
             Level target = level;
-            Segments source = segments;
-            int background = surface.background();
-            int fieldLine = surface.fieldLine();
+            PreparedPlan source = plan;
+            PixelArea area = new PixelArea(key.x * TILE, key.y * TILE, TILE, TILE, target.scale);
+            RenderOptions options = new RenderOptions(surface.background(), Optional.of(FIELD), true);
             workers.execute(() -> {
                 if (target.stale) {
                     return;
                 }
-                BufferedImage picture = drawTile(source, target.scale, key, background, fieldLine);
+                BufferedImage picture = PlanRenderer.render(source, area, options);
                 Platform.runLater(() -> {
                     if (target.requested.containsKey(key)) {
                         target.tiles.put(key, toImage(picture));
@@ -190,50 +193,5 @@ final class TilePainter implements Painter {
         int[] pixels = ((DataBufferInt) picture.getRaster().getDataBuffer()).getData();
         return new WritableImage(new PixelBuffer<>(TILE, TILE, IntBuffer.wrap(pixels),
                 PixelFormat.getIntArgbPreInstance()));
-    }
-
-    private static BufferedImage drawTile(Segments segments, double scale, Key key, int background, int fieldLine) {
-        BufferedImage picture = new BufferedImage(TILE, TILE, BufferedImage.TYPE_INT_ARGB_PRE);
-        Graphics2D g = picture.createGraphics();
-        g.setColor(new Color(background));
-        g.fillRect(0, 0, TILE, TILE);
-        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-        g.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
-        g.translate(-key.x * (double) TILE, -key.y * (double) TILE);
-        g.scale(scale, scale);
-        g.setColor(new Color(fieldLine));
-        g.setStroke(new BasicStroke((float) (1 / scale)));
-        g.draw(new Rectangle2D.Double(-FIELD_MM / 2, -FIELD_MM / 2, FIELD_MM, FIELD_MM));
-
-        g.setStroke(new BasicStroke((float) THREAD_WIDTH_MM, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-        double minX = key.x * TILE / scale - THREAD_WIDTH_MM;
-        double minY = key.y * TILE / scale - THREAD_WIDTH_MM;
-        double maxX = (key.x + 1) * TILE / scale + THREAD_WIDTH_MM;
-        double maxY = (key.y + 1) * TILE / scale + THREAD_WIDTH_MM;
-        float[] at = segments.coordinates;
-        for (int chunk = 0; chunk < segments.chunks(); chunk++) {
-            if (!segments.chunkTouches(chunk, minX, minY, maxX, maxY)) {
-                continue;
-            }
-            int start = chunk * Segments.CHUNK;
-            int end = segments.chunkEnd(chunk);
-            Path2D.Float path = new Path2D.Float(Path2D.WIND_NON_ZERO, 2 * Segments.CHUNK);
-            for (int i = start; i < end; i++) {
-                if (i > start && segments.rgb[i] != segments.rgb[i - 1]) {
-                    g.setColor(new Color(segments.rgb[i - 1]));
-                    g.draw(path);
-                    path.reset();
-                }
-                var last = path.getCurrentPoint();
-                if (last == null || last.getX() != at[4 * i] || last.getY() != at[4 * i + 1]) {
-                    path.moveTo(at[4 * i], at[4 * i + 1]);
-                }
-                path.lineTo(at[4 * i + 2], at[4 * i + 3]);
-            }
-            g.setColor(new Color(segments.rgb[end - 1]));
-            g.draw(path);
-        }
-        g.dispose();
-        return picture;
     }
 }

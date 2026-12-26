@@ -3,7 +3,9 @@ package io.github.cbartram.stitchwren.cli;
 
 import io.github.cbartram.stitchwren.core.Bounds;
 import io.github.cbartram.stitchwren.core.StitchPlan;
+import io.github.cbartram.stitchwren.render.PixelArea;
 import io.github.cbartram.stitchwren.render.PlanRenderer;
+import io.github.cbartram.stitchwren.render.PreparedPlan;
 import io.github.cbartram.stitchwren.render.RenderOptions;
 import java.io.IOException;
 import java.nio.file.Path;
@@ -18,6 +20,7 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class Pictures {
     private static final double MARGIN_MM = 5;
+    private static final double MAX_PIXELS = 100_000_000;
     private static final int FABRIC = 0xF7F5F0;
 
     /** Draws the whole sewing field, or more when the design sticks out of it. */
@@ -28,10 +31,11 @@ public final class Pictures {
                 Math.min(field.minY(), sewn.minY()) - MARGIN_MM,
                 Math.max(field.maxX(), sewn.maxX()) + MARGIN_MM,
                 Math.max(field.maxY(), sewn.maxY()) + MARGIN_MM);
-        RenderOptions options = new RenderOptions(area, pixelsPerMm, FABRIC, Optional.of(field), showJumps);
-        if ((long) options.widthPx() * options.heightPx() > 100_000_000) {
+        if (area.width() * pixelsPerMm * area.height() * pixelsPerMm > MAX_PIXELS) {
             throw new IOException("The picture would be too large. Use a smaller scale.");
         }
-        ImageIO.write(PlanRenderer.render(plan, options), "png", file.toFile());
+        RenderOptions options = new RenderOptions(FABRIC, Optional.of(field), showJumps);
+        ImageIO.write(PlanRenderer.render(PreparedPlan.of(plan), PixelArea.covering(area, pixelsPerMm), options),
+                "png", file.toFile());
     }
 }

@@ -47,6 +47,26 @@ Use B. It meets the target with a lot of room, and A misses it in the most commo
 the app, the thumbnails and the tests one shared renderer. Its price is a short blur while zooming and up to 1 MB of
 memory per tile.
 
+## Measured again with shaded threads
+On 2026-12-26 the tiles got the renderer of the `render` module, which gives every stitch light and shade. The same PC
+was less busy than during the first measurement, so the old version ran again too, in turns with the new one, both with
+normal frame pacing on a 240 Hz screen. The design is the same, with 100,000 stitches.
+
+| | Flat threads (commit `8542c61`), 2 runs | Shaded threads, 3 runs |
+|---|---|---|
+| Whole picture sharp after a zoom | 50 and 51 ms | 52, 57 and 63 ms |
+| Median frame, all movements | 4.2 ms | 4.2 ms |
+| 95% of frames under | 7.3 to 7.5 ms | 7.2 to 7.6 ms |
+| Late frames | 0% | 0% |
+
+Shading costs little extra, because the renderer goes from the last stitch to the first and skips every pixel
+that is already covered. The 16 tiles of the whole design need about 200 ms of work on one thread, and 44 ms spread
+over 30 threads.
+
+**When threads are flat:** below 2.5 pixels per thread, which is 6.25 pixels per millimeter
+(`PlanRenderer.SHADED_FROM_PX`). This was picked by looking at a satin, a fill and a running stitch in six colors. At
+3 pixels every row of a fill is clear, at 2.5 it can still be read, and at 2 the rows turn into uneven dark lines.
+
 ## Measure again
 ```bash
 ./gradlew :app:packageApp

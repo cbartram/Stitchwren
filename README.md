@@ -16,6 +16,7 @@ Any Java from version 17 on can start the build. It downloads Java 25 by itself.
 ./gradlew :app:run                                     # the drawing experiment
 ./gradlew :app:packageApp                              # app/build/package: .dmg on a Mac, app folder on Windows
 ./gradlew :formats:oracle                              # compare with pyembroidery, see tools/oracle
+./gradlew :render:test -PupdateGoldenImages            # draw the pictures in render/src/test/golden again
 ```
 
 ## Modules
@@ -24,7 +25,7 @@ Any Java from version 17 on can start the build. It downloads Java 25 by itself.
 | `core` | Geometry, threads and the stitch plan. Depends on nothing |
 | `formats` | PES and DST |
 | `engine` | Machine profiles and validation |
-| `render` | Draws a stitch plan to an image, without JavaFX |
+| `render` | Draws any part of a stitch plan to an image, at any size and without JavaFX |
 | `cli` | Command line tool |
 | `app` | JavaFX |
 

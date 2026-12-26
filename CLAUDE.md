@@ -17,5 +17,29 @@ Machine embroidery app, Java 25 and JavaFX 25. See README.md for commands and mo
 ## Working here
 - Run `./gradlew :formats:oracle` after any change to a codec. It needs the setup in tools/oracle/README.md.
 - `docs/file-formats.md` records where we differ from pyembroidery on purpose. Keep it true.
+- Everything that shows a design draws it with `PlanRenderer`. When a golden image test fails, look at the pictures in
+  `render/build/reports/tests/golden`. Only write new ones with `-PupdateGoldenImages` when the change is intended.
 - JUnit stays on 5.x until jqwik supports 6.
 - `app/.../drawlab` is an experiment and will be replaced.
+
+## Project board
+Open work is on https://github.com/users/cbartram/projects/4. Issue #1 is the epic for phase 1, with the order of its
+stories and the rules they share.
+
+- Move a card to In progress when you start, and to In review when it is done and tested. Only the owner moves cards to
+  Done.
+- A new issue goes on the board when it is filed, with Priority and Size. Ready means that nothing blocks it.
+- When a story is finished, move the stories that it blocked from Backlog to Ready.
+
+```bash
+gh project item-list 4 --owner cbartram --limit 100 --format json \
+  --jq '.items[] | "\(.id) #\(.content.number) \(.status) \(.priority) \(.size) \(.title)"'
+gh project item-add 4 --owner cbartram --url <issue url>
+gh project item-edit --project-id PVT_kwHOAB5NJc4BxNvA --id <item id> --field-id <field> --single-select-option-id <option>
+```
+
+| Field | Id | Options |
+|---|---|---|
+| Status | `PVTSSF_lAHOAB5NJc4BxNvAzhvGxJ4` | Backlog `f75ad846`, Ready `61e4505c`, In progress `47fc9ee4`, In review `df73e18b`, Done `98236657` |
+| Priority | `PVTSSF_lAHOAB5NJc4BxNvAzhvGxKo` | P0 `79628723`, P1 `0a877460`, P2 `da944a9c` |
+| Size | `PVTSSF_lAHOAB5NJc4BxNvAzhvGxKs` | XS `6c6483d2`, S `f784b110`, M `7515a9f1`, L `817d0097`, XL `db339eb2` |

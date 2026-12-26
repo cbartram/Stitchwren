@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package io.github.cbartram.stitchwren.app.drawlab;
 
+import io.github.cbartram.stitchwren.core.StitchPlan;
 import javafx.scene.canvas.GraphicsContext;
 
 /**
@@ -29,5 +30,5 @@ interface Painter {
     /** Whether the last picture was complete and sharp. */
     boolean sharp();
 
-    void show(Segments segments);
+    void show(StitchPlan plan);
 }
