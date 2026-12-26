@@ -1,0 +1,36 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package io.github.cbartram.stitchwren.cli;
+
+import io.github.cbartram.stitchwren.cli.sewtest.SewTestCommand;
+import io.github.cbartram.stitchwren.formats.DesignFormatException;
+import java.nio.file.NoSuchFileException;
+import picocli.CommandLine;
+
+/**
+ * The command line tool.
+ */
+@CommandLine.Command(name = "stitchwren", mixinStandardHelpOptions = true, version = "stitchwren 0.1.0",
+        description = "Inspects, converts and checks embroidery files.",
+        subcommands = {InfoCommand.class, RenderCommand.class, ConvertCommand.class, ValidateCommand.class,
+            SewTestCommand.class})
+public final class StitchwrenCli {
+    public static void main(String[] args) {
+        System.exit(commandLine().execute(args));
+    }
+
+    static CommandLine commandLine() {
+        return new CommandLine(new StitchwrenCli())
+                .setExecutionExceptionHandler((e, commandLine, _) -> {
+                    commandLine.getErr().println(describe(e));
+                    return CommandLine.ExitCode.SOFTWARE;
+                });
+    }
+
+    private static String describe(Exception e) {
+        return switch (e) {
+            case DesignFormatException format -> format.getMessage() + " (at byte " + format.offset() + ")";
+            case NoSuchFileException missing -> "There is no file " + missing.getFile();
+            default -> e.getMessage() == null ? e.toString() : e.getMessage();
+        };
+    }
+}
