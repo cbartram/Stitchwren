@@ -39,6 +39,14 @@ xattr -dr com.apple.quarantine /Applications/Stitchwren.app
 The second command removes the mark that the browser put on the download. Use it only if you know where the file came
 from.
 
+## Finding your sewing machine
+Versions after 0.2.0 can find your machine: choose **File**, then **Find my machine…**, and click **Search**.
+Stitchwren only looks when you click, and only in your own network.
+
+From macOS 15 on, the Mac asks the first time whether Stitchwren may find devices on your local network. Click
+**Allow**, then search again if nothing was found. If you said no, open the Apple menu, then **System Settings**, **Privacy & Security**, **Local Network**, and switch
+Stitchwren on. The Mac may ask again after you install a new version.
+
 ## What to try
 This list is for version 0.2.0 and later. The older test build on the releases page can't do all of this. It takes
 about twenty minutes. Use a USB drive with nothing on it that you would miss.

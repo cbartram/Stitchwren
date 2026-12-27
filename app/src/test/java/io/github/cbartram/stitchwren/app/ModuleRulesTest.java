@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package io.github.cbartram.stitchwren.app;
 
+import static com.tngtech.archunit.base.DescribedPredicate.describe;
 import static com.tngtech.archunit.base.DescribedPredicate.not;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.belongToAnyOf;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAnyPackage;
@@ -41,6 +42,7 @@ class ModuleRulesTest {
     private static final String RENDER = ROOT + ".render..";
     private static final String FILES = ROOT + ".files..";
     private static final String WIFI = ROOT + ".wifi..";
+    private static final String WIFI_CLIENT = ROOT + ".wifi.MachineClient";
     private static final String[] PURE = {CORE, FORMATS, ENGINE, RENDER};
 
     @ArchTest
@@ -84,6 +86,13 @@ class ModuleRulesTest {
             .should().onlyDependOnClassesThat()
             .resideInAnyPackage(WIFI, FILES, ENGINE, CORE, "java..", "javax.net..", "javax.security..", "lombok",
                     "tools.jackson..");
+
+    /** The app sends through MachineSender, which makes sure that the remembered machine gets the design. */
+    @ArchTest
+    static final ArchRule APP_SENDS_ONLY_TO_THE_REMEMBERED_MACHINE = noClasses().that()
+            .resideInAPackage(ROOT + ".app..")
+            .should().callMethodWhere(describe("sends to an address",
+                    call -> call.getTargetOwner().getName().equals(WIFI_CLIENT) && call.getName().equals("send")));
 
     @ArchTest
     static final ArchRule VIEW_MODELS_HOLD_NO_NODES = noClasses().that().resideInAPackage(ROOT + ".app.model..")

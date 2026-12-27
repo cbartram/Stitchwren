@@ -63,3 +63,24 @@ Where new features fit:
   given up on in the dialog, and the program then halts without waiting.
 * Fixes: `DesignViewModel` keeps the applied fixes above the recolor layer and makes them again after every change of
   threads, so resetting threads never brings back a problem that was fixed. Opening a design forgets them.
+
+## Find my machine
+`FindMachineViewModel` and `FindMachineDialog` search when the person clicks, and never by themselves. The network
+itself is in the package `wifi.search`:
+
+* `SearchPlan` picks the addresses: the /24 around each private IPv4 address of the computer, or less when the network
+  is smaller. It leaves out loopback, point to point and VPN interfaces, and searches at most four networks, the one of the default route first.
+* `MachineSearch` connects to port 443 of each address, 64 at a time with 0.6 s each. What answers is asked for
+  `/info` once. The whole search ends after 30 s. Interrupting its thread closes every connection.
+* `RememberedMachine` is the picked machine: serial number, certificate, address, name, model and sewing field. It is
+  kept in `machine.properties` in the settings folder, which `RememberedMachines` reads and writes.
+* `MachineSender` is the only way the app sends a design. The device at the remembered address has to show the
+  remembered certificate and give the remembered serial number. `ModuleRulesTest` keeps the app from using
+  `MachineClient.send`.
+
+A machine that moved is updated as soon as its serial number and certificate both match, and only while no second
+device gives that serial number. With another certificate the
+person picks it again. A machine without a serial number is known by certificate and model at its one address.
+
+The Mac package takes `app/src/mac/resources/Info.plist`, the template of `jpackage` in JDK 25 with
+`NSLocalNetworkUsageDescription` added. Compare it with the template after a change of the JDK.

@@ -19,6 +19,7 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import javax.net.ssl.SSLException;
 
@@ -121,6 +122,15 @@ public final class MachineClient {
      *                            by {@link Failure.CertificateChanged}, or null
      */
     public SendResult send(String address, Prepared design, String acceptedFingerprint) {
+        return send(address, design, acceptedFingerprint, info -> Optional.empty());
+    }
+
+    /**
+     * The same, but the send only goes on when {@code objection} has nothing against what the machine says about itself.
+     * That answer came on a connection with the certificate of all others of this send.
+     */
+    public SendResult send(String address, Prepared design, String acceptedFingerprint,
+                           Function<MachineInfo, Optional<Failure>> objection) {
         if (!design.canBeSaved()) {
             return new SendResult.NotSent(new Failure.DesignHasErrors(design.findings()));
         }
@@ -132,6 +142,10 @@ public final class MachineClient {
         try {
             session = session(address, true, acceptedFingerprint);
             MachineInfo info = askInfo(session);
+            Optional<Failure> against = objection.apply(info);
+            if (against.isPresent()) {
+                throw new Stop(against.get());
+            }
             checkField(info, design);
             if (info.largestFile().isPresent() && bytes.length > info.largestFile().getAsLong()) {
                 throw new Stop(new Failure.TooLarge(bytes.length, info.largestFile().getAsLong()));

@@ -20,6 +20,7 @@ dependencies {
     implementation(project(":files"))
     implementation(project(":formats"))
     implementation(project(":render"))
+    implementation(project(":wifi"))
     implementation(libs.atlantafx) {
         because("the theme must not decide which JavaFX version the app uses")
         exclude(group = "org.openjfx")
@@ -27,7 +28,6 @@ dependencies {
 
     // ModuleRulesTest looks at these too.
     testImplementation(project(":cli"))
-    testImplementation(project(":wifi"))
     testImplementation(libs.archunit)
     testImplementation(libs.jqwik)
 }
@@ -67,7 +67,9 @@ runtime {
         jvmArgs = listOf("--enable-native-access=ALL-UNNAMED")
         installerType = "dmg"
         if (mac) {
-            imageOptions = listOf("--mac-package-identifier", "io.github.cbartram.stitchwren")
+            // The folder has our own Info.plist, which adds why the app looks for devices in the local network.
+            imageOptions = listOf("--mac-package-identifier", "io.github.cbartram.stitchwren",
+                    "--resource-dir", file("src/mac/resources").absolutePath)
         }
     }
 }

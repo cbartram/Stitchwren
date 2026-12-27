@@ -1,0 +1,14 @@
+.machine-facts {
+    -fx-padding: 0 0 0 28;
+}
+
+/* The text keeps the usual color, which is easy to read on this background in both themes. */
+.machine-warning {
+    -fx-padding: 6 8 6 8;
+    -fx-background-color: -color-warning-subtle;
+    -fx-border-color: -color-warning-emphasis;
+    -fx-background-radius: 6;
+    -fx-border-radius: 6;
+    -fx-border-width: 1;
+    -fx-text-fill: -color-fg-default;
+}

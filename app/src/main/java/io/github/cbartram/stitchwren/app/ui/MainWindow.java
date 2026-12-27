@@ -3,6 +3,7 @@ package io.github.cbartram.stitchwren.app.ui;
 
 import io.github.cbartram.stitchwren.app.model.DesignViewModel;
 import io.github.cbartram.stitchwren.app.model.MachineViewModel;
+import io.github.cbartram.stitchwren.app.model.RememberedMachines;
 import io.github.cbartram.stitchwren.app.window.WindowBounds;
 import io.github.cbartram.stitchwren.app.settings.SettingsStore;
 import io.github.cbartram.stitchwren.app.window.WindowSettings;
@@ -78,7 +79,8 @@ public final class MainWindow {
 
         // Everything that brings menu items of its own.
         exporter = new Exporter(stage, designs, machines, background);
-        List<MenuSource> menuSources = List.of(exporter, libraryArea, hoop);
+        MachineFinding finding = new MachineFinding(stage, machines, new RememberedMachines(store), background);
+        List<MenuSource> menuSources = List.of(exporter, finding, libraryArea, hoop);
         HBox toolBar = new HBox(exporter.button());
         toolBar.getStyleClass().add("tool-bar-row");
         BorderPane root = new BorderPane(content);

@@ -89,6 +89,20 @@ jobs:
           app="/tmp/stitchwren/Stitchwren.app"
           lipo -archs "$app/Contents/MacOS/Stitchwren" | grep arm64
           codesign --verify --deep --strict --verbose=2 "$app"
+      - name: Check the Info.plist of the app
+        run: |
+          plist="/tmp/stitchwren/Stitchwren.app/Contents/Info.plist"
+          plutil -lint "$plist"
+          for key in NSLocalNetworkUsageDescription CFBundleExecutable CFBundleIdentifier CFBundleName \
+            CFBundleShortVersionString CFBundleVersion CFBundleIconFile CFBundlePackageType NSHighResolutionCapable; do
+            value=$(plutil -extract "$key" raw -o - "$plist") || { echo "::error::$key is missing"; exit 1; }
+            # A placeholder of jpackage that stayed means that it didn't fill the file in.
+            if [[ -z "$value" || "$value" == *DEPLOY_* ]]; then
+              echo "::error::$key has no value"
+              exit 1
+            fi
+            echo "$key = $value"
+          done
       - name: Start the app
         timeout-minutes: 3
         run: /tmp/stitchwren/Stitchwren.app/Contents/MacOS/Stitchwren --smoke
