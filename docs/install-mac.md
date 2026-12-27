@@ -40,9 +40,8 @@ The second command removes the mark that the browser put on the download. Use it
 from.
 
 ## What to try
-The newest version on the releases page is still an early test build that can't do all of this. A newer one comes with
-the next version tag, and this list is for that one. It takes about twenty minutes. Use a USB drive with nothing on it
-that you would miss.
+This list is for version 0.2.0 and later. The older test build on the releases page can't do all of this. It takes
+about twenty minutes. Use a USB drive with nothing on it that you would miss.
 
 **The library**
 1. Click **Add folder…** and choose a folder with designs, such as your downloads. Do the pictures show up, and can you
