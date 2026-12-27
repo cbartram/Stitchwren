@@ -1,35 +1,105 @@
-# Stitchwren
+<!-- PROJECT LOGO -->
+<br />
+<div align="center">
+  <a href="https://github.com/cbartram/Stitchwren/releases">
+    <img src="docs/images/logo.png" alt="The Stitchwren logo: a stitched wren standing on a needle" width="180" height="180">
+  </a>
 
-An open source Mac app for machine embroidery, made for the Brother SE700 first. It shows your folders of designs as
-pictures, lets you change threads, checks that a design fits the machine, and saves it to a USB drive.
+<h3 align="center">Stitchwren</h3>
 
-1. **Pick** a design: add a folder to the library and double click a picture, or open a `.pes` or `.dst` file.
-2. **Check** it: the right side says what would go wrong on the machine, and offers a fix where there is one.
-3. **Save** it: choose **Save to USB…**, then eject the drive and plug it into the machine.
+  <p align="center">
+    Embroidery software for the Mac, made for the Brother SE700.
+    <br />
+    <a href="https://github.com/cbartram/Stitchwren/releases">Download</a>
+    ·
+    <a href="docs/install-mac.md">Install on a Mac</a>
+    ·
+    <a href="https://github.com/cbartram/Stitchwren/issues">Report a problem</a>
+  </p>
+</div>
+
+[![Build][build-shield]][build-url]
+[![Release][release-shield]][release-url]
+[![Contributors][contributors-shield]][contributors-url]
+[![Forks][forks-shield]][forks-url]
+[![Stargazers][stars-shield]][stars-url]
+[![Issues][issues-shield]][issues-url]
+[![License][license-shield]][license-url]
+
+---
+
+# Getting Started
+
+Stitchwren is a free and open source app for machine embroidery. It shows your folders of designs as pictures, lets you
+change threads, checks that a design fits the machine, and saves it to a USB drive that the machine can read.
+
+It is in early development. The first tests on an SE700 and on a Mac look good, and their details aren't written down
+yet. **Try every design on scrap fabric first.**
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/app-dark.png">
+  <img src="docs/images/app-light.png" alt="The Stitchwren window with a library of designs, a wren in the hoop, and its threads">
+</picture>
+
+## Quick Start
+
+**1. Install the app.** Download the `.dmg` from the
+[releases page](https://github.com/cbartram/Stitchwren/releases). It needs a Mac with Apple silicon (M1 or later).
+[Installing on a Mac](docs/install-mac.md) has every step, also for the first start.
+
+**2. Pick a design.** Add a folder to the library and double click a picture, or open a `.pes` or `.dst` file. Zoom in
+until you see every single stitch.
+
+**3. Check it.** The right side says what would go wrong on the machine, and offers a fix where there is one. A design
+with an error can't be saved.
+
+![A design that is 4 mm too wide, with the offer to shrink it to fit](docs/images/checks.png)
+
+**4. Change the threads.** Pick a part in the strip at the bottom and choose another thread for it, or match the whole
+design to the threads that you own. Your own list can come from a spreadsheet, as a CSV file.
+
+![Three stitched tulips with one of them picked, so that the others fade](docs/images/threads.png)
+
+**5. Save it to a USB drive.** Choose **Save to USB…**. Stitchwren reads the file back from the drive and compares it
+with your design before it says that it is saved. Then eject the drive and plug it into the machine.
+
+<div align="center">
+  <img src="docs/images/save.png" alt="The save dialog after a design was saved to a USB drive" width="460">
+</div>
+
+> The pictures were taken on Windows. On a Mac the menu is at the top of the screen. The designs in them were made for
+> this project.
 
 Combining designs and adding names are planned and not built yet.
 
-**Status:** early development. The first tests on an SE700 and on a Mac look good, and their details aren't written
-down yet. Try every design on scrap fabric first.
+---
 
-## Download
-The app for Macs with Apple silicon is on the [releases page](https://github.com/cbartram/Stitchwren/releases).
-[Installing on a Mac](docs/install-mac.md) has the steps.
+## Building from Source
 
-## Build
-Any Java from version 17 on can start the build. It downloads Java 25 by itself.
+Any [Java](https://adoptium.net/) from version 17 on can start the build. It downloads Java 25 by itself.
 
 ```bash
 ./gradlew build                                        # compile and run all tests
-./gradlew :cli:run --args="info design.pes"            # command line tool: info, render, convert, validate, sewtest
-./gradlew :cli:run --args="sewtest --out sewtest"      # test files for docs/sewing-checklist.md
 ./gradlew :app:run                                     # the app, --args="--measure" to measure its drawing
 ./gradlew :app:packageApp                              # app/build/package: .dmg on a Mac, app folder on Windows
+```
+
+### Command Line Tool
+
+```bash
+./gradlew :cli:run --args="info design.pes"            # also: render, convert, validate, sewtest
+./gradlew :cli:run --args="sewtest --out sewtest"      # test files for docs/sewing-checklist.md
+```
+
+### Checks for Developers
+
+```bash
 ./gradlew :formats:oracle                              # compare with pyembroidery, see tools/oracle
 ./gradlew :render:test -PupdateGoldenImages            # draw the pictures in render/src/test/golden again
 ```
 
-## Modules
+### Modules
+
 | Module | Contents |
 |---|---|
 | `core` | Geometry, threads and the stitch plan. Depends on nothing |
@@ -42,7 +112,33 @@ Any Java from version 17 on can start the build. It downloads Java 25 by itself.
 
 `core`, `formats`, `engine` and `render` never use JavaFX. A test in `app` enforces this.
 
-## Releases
+## Guides
+
+- [Installing on a Mac](docs/install-mac.md)
+- [Sewing checklist](docs/sewing-checklist.md): nine test files to run on the real machine
+- [How the app is put together](docs/app-structure.md)
+- [File format notes](docs/file-formats.md)
+- [Drawing experiment](docs/drawing-experiment.md)
+
+## Built With
+
+* [Java 25](https://adoptium.net/) and [JavaFX](https://openjfx.io/): core language and interface
+* [AtlantaFX](https://github.com/mkpaz/atlantafx): the light and dark theme
+* [Gradle](https://gradle.org/): build tool
+
+---
+
+## Contributing
+
+Fork the repository, branch from `main`, and open a pull request. `./gradlew build` has to pass. Please don't add
+designs that you bought or downloaded: the tests generate their own.
+
+Planned work is in the [issues](https://github.com/cbartram/Stitchwren/issues).
+
+---
+
+## Versioning
+
 The version is in `gradle.properties`, as three numbers. To release it, push a tag with the same version and a `v` in
 front, such as `v0.2.0`. The workflow publishes a pre-release with the `.dmg` that passed the tests, the signature check
 and the start of the app. If the tag and the version differ, nothing is published.
@@ -50,12 +146,33 @@ and the start of the app. If the tag and the version differ, nothing is publishe
 A Mac refuses app versions that start with 0, so the app on the Mac has the version with 1 added to the first number:
 0.2.0 is 1.2.0 and 1.0.0 is 2.0.0.
 
-## Documents
-- [Sewing checklist](docs/sewing-checklist.md): nine test files to run on the real machine
-- [Installing on a Mac](docs/install-mac.md)
-- [File format notes](docs/file-formats.md)
-- [Drawing experiment](docs/drawing-experiment.md)
-- [How the app is put together](docs/app-structure.md)
+---
 
 ## License
-GPL 3.0 only, see [LICENSE](LICENSE). Ported code and libraries are listed in [NOTICE.md](NOTICE.md).
+
+This project is licensed under the [GNU General Public License 3.0](LICENSE), version 3 only. Ported code and libraries
+are listed in [NOTICE.md](NOTICE.md).
+
+---
+
+## Acknowledgments
+
+* **[pyembroidery](https://github.com/EmbroidePy/pyembroidery)**: for its knowledge of the PES and DST formats, for the
+  Brother thread colors, and as the independent program that our files are compared with
+
+Stitchwren isn't connected to Brother. The names of machines only say what the app works with.
+
+[build-shield]: https://img.shields.io/github/actions/workflow/status/cbartram/Stitchwren/build.yml?branch=main&style=for-the-badge&label=build
+[build-url]: https://github.com/cbartram/Stitchwren/actions/workflows/build.yml
+[release-shield]: https://img.shields.io/github/v/release/cbartram/Stitchwren?include_prereleases&style=for-the-badge
+[release-url]: https://github.com/cbartram/Stitchwren/releases
+[contributors-shield]: https://img.shields.io/github/contributors/cbartram/Stitchwren.svg?style=for-the-badge
+[contributors-url]: https://github.com/cbartram/Stitchwren/graphs/contributors
+[forks-shield]: https://img.shields.io/github/forks/cbartram/Stitchwren.svg?style=for-the-badge
+[forks-url]: https://github.com/cbartram/Stitchwren/network/members
+[stars-shield]: https://img.shields.io/github/stars/cbartram/Stitchwren.svg?style=for-the-badge
+[stars-url]: https://github.com/cbartram/Stitchwren/stargazers
+[issues-shield]: https://img.shields.io/github/issues/cbartram/Stitchwren.svg?style=for-the-badge
+[issues-url]: https://github.com/cbartram/Stitchwren/issues
+[license-shield]: https://img.shields.io/github/license/cbartram/Stitchwren.svg?style=for-the-badge
+[license-url]: LICENSE
