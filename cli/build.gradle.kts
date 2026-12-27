@@ -8,7 +8,10 @@ dependencies {
     implementation(project(":files"))
     implementation(project(":formats"))
     implementation(project(":render"))
+    implementation(project(":wifi"))
     implementation(libs.picocli)
+
+    testImplementation(testFixtures(project(":wifi")))
 }
 
 application {

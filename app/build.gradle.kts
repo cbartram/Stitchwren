@@ -25,6 +25,9 @@ dependencies {
         exclude(group = "org.openjfx")
     }
 
+    // ModuleRulesTest looks at these too.
+    testImplementation(project(":cli"))
+    testImplementation(project(":wifi"))
     testImplementation(libs.archunit)
     testImplementation(libs.jqwik)
 }

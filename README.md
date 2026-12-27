@@ -89,6 +89,7 @@ Any [Java](https://adoptium.net/) from version 17 on can start the build. It dow
 ```bash
 ./gradlew :cli:run --args="info design.pes"            # also: render, convert, validate, sewtest
 ./gradlew :cli:run --args="sewtest --out sewtest"      # test files for docs/sewing-checklist.md
+./gradlew :cli:run --args="machine info 192.168.1.50"  # also: status, send. See docs/machine-wifi.md
 ```
 
 ### Checks for Developers
@@ -107,6 +108,7 @@ Any [Java](https://adoptium.net/) from version 17 on can start the build. It dow
 | `engine` | Machine profiles and validation |
 | `render` | Draws any part of a stitch plan to an image, at any size and without JavaFX |
 | `files` | Reads designs from disk, and writes them only after validation |
+| `wifi` | Sends designs to a Brother machine in the home network. The only module that uses the network |
 | `cli` | Command line tool |
 | `app` | JavaFX |
 
@@ -118,6 +120,7 @@ Any [Java](https://adoptium.net/) from version 17 on can start the build. It dow
 - [Sewing checklist](docs/sewing-checklist.md): nine test files to run on the real machine
 - [How the app is put together](docs/app-structure.md)
 - [File format notes](docs/file-formats.md)
+- [Sending over WiFi](docs/machine-wifi.md): the protocol and what is not proven yet
 - [Drawing experiment](docs/drawing-experiment.md)
 
 ## Built With

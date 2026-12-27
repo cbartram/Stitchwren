@@ -1,0 +1,102 @@
+# Sending over WiFi
+
+`wifi` asks a Brother machine who it is and how much room it has, and sends it a design. The protocol was worked out
+by other open source projects. It is the one of Brother's *Design Database Transfer*, which nobody here has downloaded,
+run or taken apart.
+
+**Nothing on this page has been tried by us on a machine.** Every test runs against `FakeMachine` on this computer.
+
+## Trying it
+
+In PowerShell, in the folder of the repository:
+
+```powershell
+.\gradlew.bat -q :cli:run --args="sewtest --out sewtest"
+.\gradlew.bat -q :cli:run --args="machine info 192.168.1.50 --verbose"
+.\gradlew.bat -q :cli:run --args="machine status 192.168.1.50 --verbose"
+.\gradlew.bat -q :cli:run --args="machine send 192.168.1.50 sewtest/T1_FLIP.pes --verbose"
+```
+
+In the Terminal of a Mac:
+
+```bash
+./gradlew -q :cli:run --args="sewtest --out sewtest"
+./gradlew -q :cli:run --args="machine info 192.168.1.50 --verbose"
+./gradlew -q :cli:run --args="machine status 192.168.1.50 --verbose"
+./gradlew -q :cli:run --args="machine send 192.168.1.50 sewtest/T1_FLIP.pes --verbose"
+```
+
+Use the address that the machine shows in its wireless LAN settings. The whole output can be shared: serial numbers,
+names and every value that isn't known to be harmless only show how long they are. The one exception is an answer that
+can't be read. It is shown as it came, after a line that says so, and may hold a serial number or a name.
+
+Gradle reports every exit code other than 0 as a failed task. The message above that report is the one that counts.
+
+## The protocol as we use it
+
+| Fact | From |
+|---|---|
+| HTTPS on port 443, a certificate signed by itself, no pairing, no password | all four |
+| TLS 1.2 with `TLS_RSA_WITH_AES_256_GCM_SHA384` | Ember Bridge |
+| `User-Agent: Design Database Transfer`, or no answer | all four |
+| `Accept-Language: 1046`, `Cache-Control: no-cache` | mac-stitch-drop, Ember Bridge |
+| `GET /info` gives JSON. A machine that takes designs has `pedxml` in `apis` | mac-stitch-drop |
+| `features.embwidth` and `embheight` in 0.1 mm | mac-stitch-drop |
+| `features.postsize` is the largest file it takes, in bytes | Ember Bridge, ZigZag |
+| Status: `POST /sewing/sewing.cgi` with `req_sessionid=0&req_appid=23&req_appver=1.2.0&req_appstate=2` | mac-stitch-drop |
+| The status answer is XML with the root `respose_info`, misspelled by the firmware | mac-stitch-drop |
+| `upload_size` and `upload_freesize` are the whole and the free memory in bytes | Ember Bridge, mac-stitch-drop |
+| `error_code` 0 means fine. No source says what another number means | Ember Bridge |
+| Send: the same path, a multipart form with `req_parameter` (`req_appver=100`, `req_appstate=3`) and `myfile` | mac-stitch-drop |
+| No space after `:` and `;` in the headers of the parts, a boundary of 27 dashes and 12 hex digits | mac-stitch-drop, Ember Bridge |
+| The answer to a design is HTTP 204. Ember Bridge, mac-stitch-drop and ZigZag take any 200 as well | mac-stitch-drop |
+| The machine gives the design a name of its own, such as `32770.PES` | Ember Bridge |
+| Waiting times: 6 s to connect, 25 s for an answer, 120 s for a design | Ember Bridge |
+| The designs are in a pocket for WiFi, which is emptied when the machine is switched off | ZigZag, no model named |
+
+mac-stitch-drop is the one that says it was tested on an SE700.
+
+**File types.** mac-stitch-drop and ZigZag send `.pes`, `.dst`, `.phc`, `.phx` and `.pen`, Ember Bridge all but `.pen`.
+Stitchwren sends what it can check and write itself: `.pes` and `.dst`.
+
+**Telling machines apart.** `/info` has `serial` and `machine-id`. Ember Bridge remembers `serial`. The one example of a
+certificate name in the sources, `56;2;1;1.73.local`, holds the model number and the firmware version and no serial
+number. No source says whether two machines have different keys. So the certificate shows that something changed, and
+not which machine it is.
+
+**Where the sources differ.** ZigZag reports that some firmware answers HTTP 500 to the form that we use, and we haven't
+tried it.
+
+## What Stitchwren adds
+
+- It only connects to 10/8, 172.16/12, 192.168/16, 169.254/16, fc00::/7 and fe80::/10, without a proxy, and follows no
+  redirect. A name is looked up once. When the address that gets contacted is written otherwise than you typed it, it
+  is shown first.
+- It remembers the certificate of each address in `~/.stitchwren/machine-certificates.properties` on first contact. A
+  send stops when it differs, before any request. `--accept-certificate` with the shown fingerprint allows it. It is
+  remembered for the spelling that you type, so a name or another address of the same machine starts fresh, and a
+  change isn't noticed there. When that file is damaged, nothing is sent until you delete it.
+- It asks `/info` and the status before a design leaves, and sends only a design that passed the check for saving.
+  A design larger than the sewing field that the machine reports is not sent either.
+- What it sends is not always byte for byte your file. The design is written again, as for saving, and read back to
+  compare. A PES file with design objects arrives in the short form, and holds its name. `machine send` says when the
+  bytes differ.
+- Once a design has gone over whole, only HTTP 204, or 200 with `error_code` 0, counts as accepted. Everything else is
+  reported as unknown, also 200 with an empty body, which other projects take as success. Change that when a real
+  machine shows it (#16).
+- Java 25 switches off `TLS_RSA_*` for the whole program. Stitchwren takes that one entry out of
+  `jdk.tls.disabledAlgorithms`, and first names Java's usual suites in `jdk.tls.client.cipherSuites`, so that other
+  connections don't offer the old encryption. This has to happen before the program first uses TLS
+  (`MachineClient.prepareEncryption()`).
+- Two certificates that Java can't handle: one with an empty subject or issuer can't be read, and Stitchwren says so.
+  One signed with MD5 ends with `handshake_failure`, which shows as a device that isn't a Brother machine.
+
+## Not tried on a machine
+
+- Whether the SE700 offers this encryption, and whether it takes these requests.
+- Whether it answers 204, and which name and place the design gets.
+- Whether `upload_freesize` is in bytes on the SE700.
+- What it does when it is full, sewing, asleep, or gets a second design.
+- Whether it accepts a connection per request, one right after the other.
+- Whether the certificate stays the same after it was switched off, updated or reset.
+- Whether a Mac asks about devices in the local network when the command runs from a terminal.

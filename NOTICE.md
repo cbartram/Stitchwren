@@ -36,6 +36,18 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+### Brother WiFi protocol
+No code is copied. The form of the requests and the reading of the answers in `wifi` follow these projects, all read on
+2026-12-27:
+
+- [mac-stitch-drop](https://github.com/george-vice/mac-stitch-drop), MIT, Copyright (c) 2026 george-vice: the three
+  requests and their headers, from `core/README.md` and `core/brother_send.py`
+- [Ember Bridge](https://github.com/EmberSoftwareInc/ember-bridge), MIT, Copyright (c) 2026 EmberSoftwareInc and
+  contributors: the multipart form, the tags of the status answer, the waiting times and the fields of `/info`, from
+  `src-tauri/src/brother`
+- [ZigZag](https://github.com/simpsoka/zigzag), Apache 2.0: notes on other firmware and on the machine's screen
+- [Lilo](https://github.com/Kadwood/lilo), GPL 3.0: compared, the same protocol
+
 ## Libraries
 
 These are used unchanged and keep their own licenses.

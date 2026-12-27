@@ -54,6 +54,19 @@ public final class Prepared {
     }
 
     /**
+     * The checked bytes, for a way out of the program other than {@link #save}, such as a machine in the network.
+     *
+     * @return a copy
+     * @throws IllegalStateException if the check found an error
+     */
+    public byte[] checkedBytes() {
+        if (!canBeSaved()) {
+            throw new IllegalStateException("A design with an error is never sent");
+        }
+        return bytes.clone();
+    }
+
+    /**
      * Saves the file into a folder.
      *
      * @param replace whether a file with this name, in upper or lower case, may be replaced

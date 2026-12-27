@@ -6,6 +6,8 @@ Machine embroidery app, Java 25 and JavaFX 25. See README.md for commands and mo
 - A wrong file can ruin a garment or break a needle. Correct PES output beats everything else.
 - `core`, `formats`, `engine` and `render` never touch JavaFX, the clock, the network or global state.
   `ModuleRulesTest` in `app` enforces it.
+- Only `wifi` uses the network, only to private and link local addresses. Tests talk to its `FakeMachine` on this
+  computer, never to a device. See `docs/machine-wifi.md`.
 - Positions are millimeters as `double`, X right, Y down, origin at the hoop center. 0.1 mm integers only inside
   `formats`.
 - Machine limits come from `engine/src/main/resources/machines`, never from constants in code.

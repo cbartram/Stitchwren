@@ -11,4 +11,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "stitchwren"
 
-include("core", "formats", "engine", "render", "files", "cli", "app")
+include("core", "formats", "engine", "render", "files", "wifi", "cli", "app")

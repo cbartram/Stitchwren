@@ -3,7 +3,9 @@ package io.github.cbartram.stitchwren.cli;
 
 import io.github.cbartram.stitchwren.cli.sewtest.SewTestCommand;
 import io.github.cbartram.stitchwren.formats.DesignFormatException;
+import io.github.cbartram.stitchwren.wifi.MachineClient;
 import java.nio.file.NoSuchFileException;
+import java.util.function.Supplier;
 import picocli.CommandLine;
 
 /**
@@ -19,7 +21,12 @@ public final class StitchwrenCli {
     }
 
     static CommandLine commandLine() {
+        return commandLine(MachineCommand::homeClient);
+    }
+
+    static CommandLine commandLine(Supplier<MachineClient> machines) {
         return new CommandLine(new StitchwrenCli())
+                .addSubcommand(new MachineCommand(machines))
                 .setExecutionExceptionHandler((e, commandLine, _) -> {
                     commandLine.getErr().println(describe(e));
                     return CommandLine.ExitCode.SOFTWARE;

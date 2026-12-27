@@ -1,19 +1,32 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package io.github.cbartram.stitchwren.app;
 
+import static com.tngtech.archunit.base.DescribedPredicate.not;
+import static com.tngtech.archunit.core.domain.JavaClass.Predicates.belongToAnyOf;
+import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAnyPackage;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.fields;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 
+import com.tngtech.archunit.base.DescribedPredicate;
+import com.tngtech.archunit.core.domain.AccessTarget;
+import com.tngtech.archunit.core.domain.JavaAccess;
 import com.tngtech.archunit.core.importer.ImportOption;
 import com.tngtech.archunit.junit.AnalyzeClasses;
 import com.tngtech.archunit.junit.ArchTest;
 import com.tngtech.archunit.lang.ArchRule;
+import java.net.URI;
+import java.net.URL;
+import java.nio.channels.DatagramChannel;
+import java.nio.channels.ServerSocketChannel;
+import java.nio.channels.SocketChannel;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZonedDateTime;
+import java.util.Set;
+import javax.imageio.ImageIO;
 
 /**
  * The module rules from the implementation plan.
@@ -27,6 +40,7 @@ class ModuleRulesTest {
     private static final String ENGINE = ROOT + ".engine..";
     private static final String RENDER = ROOT + ".render..";
     private static final String FILES = ROOT + ".files..";
+    private static final String WIFI = ROOT + ".wifi..";
     private static final String[] PURE = {CORE, FORMATS, ENGINE, RENDER};
 
     @ArchTest
@@ -56,6 +70,21 @@ class ModuleRulesTest {
             .should().onlyDependOnClassesThat()
             .resideInAnyPackage(FILES, CORE, FORMATS, ENGINE, "java..", "lombok");
 
+    /** A URL and a URI only name something, such as a file of the program, until what they name is opened. */
+    @ArchTest
+    static final ArchRule ONLY_WIFI_USES_THE_NETWORK = noClasses().that().resideOutsideOfPackage(WIFI)
+            .should().dependOnClassesThat(resideInAnyPackage("java.net..", "javax.net..", "javax.naming..")
+                    .and(not(belongToAnyOf(URI.class, URL.class))))
+            .orShould().dependOnClassesThat().belongToAnyOf(SocketChannel.class, ServerSocketChannel.class,
+                    DatagramChannel.class)
+            .orShould().accessTargetWhere(opensAnAddress());
+
+    @ArchTest
+    static final ArchRule WIFI_JOINS_THE_FILES_WITH_A_MACHINE = classes().that().resideInAPackage(WIFI)
+            .should().onlyDependOnClassesThat()
+            .resideInAnyPackage(WIFI, FILES, ENGINE, CORE, "java..", "javax.net..", "javax.security..", "lombok",
+                    "tools.jackson..");
+
     @ArchTest
     static final ArchRule VIEW_MODELS_HOLD_NO_NODES = noClasses().that().resideInAPackage(ROOT + ".app.model..")
             .should().dependOnClassesThat()
@@ -79,4 +108,15 @@ class ModuleRulesTest {
     static final ArchRule PURE_MODULES_HAVE_NO_GLOBAL_STATE = fields().that()
             .areDeclaredInClassesThat().resideInAnyPackage(PURE).and().areStatic()
             .should().beFinal();
+
+    /** Calls and method references that fetch what a URL names. */
+    private static DescribedPredicate<JavaAccess<?>> opensAnAddress() {
+        return DescribedPredicate.describe("opens what a URL names", access -> {
+            AccessTarget target = access.getTarget();
+            return target.getOwner().isEquivalentTo(URL.class)
+                    && Set.of("openStream", "openConnection", "getContent").contains(target.getName())
+                    || target.getOwner().isEquivalentTo(ImageIO.class) && target.getName().equals("read")
+                    && target.getFullName().endsWith("(java.net.URL)");
+        });
+    }
 }
