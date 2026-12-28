@@ -40,14 +40,18 @@ tasks.processResources {
     }
 }
 
+val mac = System.getProperty("os.name").startsWith("Mac")
+val macIcon = file("src/mac/Stitchwren.icns").absolutePath
+
 tasks.named<JavaExec>("run") {
     notCompatibleWithConfigurationCache("the JavaFX plugin 0.1.0 changes this task while it runs")
     jvmArgs("--enable-native-access=javafx.graphics")
+    if (mac) {
+        jvmArgs("-Xdock:name=Stitchwren", "-Xdock:icon=$macIcon")
+    }
     // For example -PfxArgs="-Dprism.verbose=true -Djavafx.animation.fullspeed=true"
     providers.gradleProperty("fxArgs").orNull?.let { jvmArgs(it.split(" ")) }
 }
-
-val mac = System.getProperty("os.name").startsWith("Mac")
 
 // A Mac refuses app versions that start with 0, so the app gets the project version with 1 added to the first number:
 // 0.2.0 is 1.2.0 and 1.0.0 is 2.0.0. A higher project version is always a higher app version.
@@ -69,7 +73,9 @@ runtime {
         if (mac) {
             // The folder has our own Info.plist, which adds why the app looks for devices in the local network.
             imageOptions = listOf("--mac-package-identifier", "io.github.cbartram.stitchwren",
-                    "--resource-dir", file("src/mac/resources").absolutePath)
+                    "--resource-dir", file("src/mac/resources").absolutePath, "--icon", macIcon)
+            // For the disk image itself.
+            installerOptions = listOf("--icon", macIcon)
         }
     }
 }
@@ -88,6 +94,11 @@ tasks.register<Sync>("packageApp") {
         }
     }
     into(layout.buildDirectory.dir("package"))
+}
+
+if (mac) {
+    // The plugin only sees the path of the icon, not that its content changed.
+    tasks.matching { it.name in setOf("jpackageImage", "jpackage") }.configureEach { inputs.file(macIcon) }
 }
 
 tasks.matching { it.name in setOf("jre", "jpackageImage", "jpackage") }.configureEach {

@@ -103,6 +103,13 @@ jobs:
             fi
             echo "$key = $value"
           done
+      - name: Check the icon of the app
+        run: |
+          contents="/tmp/stitchwren/Stitchwren.app/Contents"
+          icon=$(plutil -extract CFBundleIconFile raw -o - "$contents/Info.plist")
+          for file in "$contents/Resources/$icon" /tmp/stitchwren/.VolumeIcon.icns; do
+            cmp "$file" app/src/mac/Stitchwren.icns || { echo "::error::$file is another icon"; exit 1; }
+          done
       - name: Start the app
         timeout-minutes: 3
         run: /tmp/stitchwren/Stitchwren.app/Contents/MacOS/Stitchwren --smoke
