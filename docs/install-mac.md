@@ -7,10 +7,10 @@ Only do this with a file that comes from Christian or from this project's own Gi
 
 ## Download
 Go to the [releases page](https://github.com/cbartram/Stitchwren/releases). Under the newest version, open **Assets**
-and click the file that ends in `.dmg`, such as `Stitchwren-0.2.0.dmg`. You don't need a GitHub account.
+and click the file that ends in `.dmg`, such as `Stitchwren-0.3.0.dmg`. You don't need a GitHub account.
 
-The Mac shows a different version number for the installed app, with a first number that is one higher: 0.2.0 appears
-as 1.2.0.
+The Mac shows a different version number for the installed app, with a first number that is one higher: 0.3.0 appears
+as 1.3.0.
 
 ## Install
 1. Open the downloaded `.dmg` file. A window opens with the Stitchwren app.
@@ -40,8 +40,8 @@ The second command removes the mark that the browser put on the download. Use it
 from.
 
 ## Finding your sewing machine
-Versions after 0.2.0 can find your machine: choose **File**, then **Find my machine…**, and click **Search**. Then pick
-your machine in the list and click **Use this machine**.
+From version 0.3.0 on, the app can find your machine: choose **File**, then **Find my machine…**, and click
+**Search**. Then pick your machine in the list and click **Use this machine**.
 Stitchwren only looks when you click, and only in your own network.
 
 From macOS 15 on, the Mac asks the first time whether Stitchwren may find devices on your local network. Click
@@ -49,8 +49,8 @@ From macOS 15 on, the Mac asks the first time whether Stitchwren may find device
 Stitchwren on. The Mac may ask again after you install a new version.
 
 ## Sending a design to the machine
-**Nobody has tried this on a real machine yet.** A USB drive stays the way that is known to work. You need a version
-newer than 0.2.0.
+**Nobody has tried this on a real machine yet.** A USB drive stays the way that is known to work. You need version
+0.3.0 or newer.
 
 1. Switch the machine on and connect it to your home network, in its settings for the wireless LAN.
 2. Open a design and choose **Save or send…**.
@@ -69,7 +69,7 @@ When the window says that **nobody knows whether it arrived**, look on the machi
 off until you click **Let me send it again**.
 
 ## What to try
-This list is for versions newer than 0.2.0. The older test build on the releases page can't do all of this. It takes
+This list is for version 0.3.0 and newer. The older test build on the releases page can't do all of this. It takes
 about twenty minutes. Use a USB drive with nothing on it that you would miss.
 
 **The library**

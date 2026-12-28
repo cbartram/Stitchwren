@@ -69,7 +69,7 @@ when there is none yet, and click **Send**. A sent design can't be read back, so
 accepted it, and keeps nothing on your computer. When no clear answer comes back, it says so, and you look on the
 machine before you send it again. Other projects report that the design shows among those that came over the wireless
 network, under a name that the machine gives it, and that it may be gone after the machine was switched off. **Sending
-has not been tried on a real machine yet.** The released 0.2.0 only saves to a drive or a folder.
+has not been tried on a real machine yet.** Version 0.2.0 only saves to a drive or a folder.
 
 <div align="center">
   <img src="docs/images/save.png" alt="The save dialog after a design was saved to a USB drive" width="460">
