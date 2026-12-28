@@ -78,8 +78,9 @@ public final class MainWindow {
         content.setBottom(new ThreadStripArea(designs));
 
         // Everything that brings menu items of its own.
-        exporter = new Exporter(stage, designs, machines, background);
-        MachineFinding finding = new MachineFinding(stage, machines, new RememberedMachines(store), background);
+        RememberedMachines remembered = new RememberedMachines(store);
+        MachineFinding finding = new MachineFinding(stage, machines, remembered, background);
+        exporter = new Exporter(stage, designs, machines, remembered, finding, background);
         List<MenuSource> menuSources = List.of(exporter, finding, libraryArea, hoop);
         HBox toolBar = new HBox(exporter.button());
         toolBar.getStyleClass().add("tool-bar-row");

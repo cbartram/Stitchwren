@@ -6,15 +6,19 @@ import io.github.cbartram.stitchwren.app.model.ExportViewModel;
 import io.github.cbartram.stitchwren.app.model.ExportViewModel.Destination;
 import io.github.cbartram.stitchwren.app.model.ExportViewModel.Format;
 import io.github.cbartram.stitchwren.app.model.ExportViewModel.Outcome;
+import io.github.cbartram.stitchwren.app.model.ExportViewModel.Sent;
+import io.github.cbartram.stitchwren.app.model.MachineText;
 import io.github.cbartram.stitchwren.app.usb.Volume;
 import io.github.cbartram.stitchwren.engine.validate.Finding;
 import io.github.cbartram.stitchwren.engine.validate.PlanValidator;
+import io.github.cbartram.stitchwren.wifi.search.RememberedMachine;
 import java.io.File;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.Executor;
+import java.util.function.Predicate;
 import javafx.application.Platform;
 import javafx.beans.InvalidationListener;
 import javafx.beans.Observable;
@@ -22,6 +26,7 @@ import javafx.beans.binding.Bindings;
 import javafx.beans.value.ObservableBooleanValue;
 import javafx.beans.value.ObservableValue;
 import javafx.event.ActionEvent;
+import javafx.geometry.Orientation;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonBar;
@@ -33,21 +38,28 @@ import javafx.scene.control.RadioButton;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TextField;
 import javafx.scene.control.ToggleGroup;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
 import javafx.scene.control.Tooltip;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import javafx.stage.DirectoryChooser;
 import javafx.stage.Window;
+import javafx.stage.WindowEvent;
 
 /**
- * Where to save, as what and under which name, with what the check found. It only shows what {@link ExportViewModel}
- * says.
+ * Where to save or send, as what and under which name, with what the check found. It only shows what
+ * {@link ExportViewModel} says.
  */
 final class ExportDialog extends Dialog<Void> {
+    private static final double WIDTH = 500;
+
     private final ExportViewModel model;
     private final DesignViewModel designs;
     private final Executor background;
+    private final Predicate<Window> findMachine;
+    private final VBox machineChoice = new VBox(6);
     private final VBox places = new VBox(6);
     private final ToggleGroup placeChoice = new ToggleGroup();
     private final RadioButton folderChoice = new RadioButton("A folder");
@@ -60,15 +72,23 @@ final class ExportDialog extends Dialog<Void> {
     private final FindingList findings;
     private final List<Runnable> detach = new ArrayList<>();
     private Path folder;
+    private Button stop;
+    private final HeldEnter enter = new HeldEnter();
 
-    ExportDialog(Window owner, ExportViewModel model, DesignViewModel designs, Executor background) {
+    /**
+     * @param findMachine opens "Find my machine" over a window, returns when it is closed, and says whether Enter was
+     *                    still down then
+     */
+    ExportDialog(Window owner, ExportViewModel model, DesignViewModel designs, Executor background,
+                 Predicate<Window> findMachine) {
+        this.findMachine = findMachine;
         this.model = model;
         this.designs = designs;
         this.background = background;
         findings = new FindingList(
                 finding -> FixViews.button(finding, model::checkedPlan, model::unit, designs, background));
         initOwner(owner);
-        setTitle("Save to USB");
+        setTitle("Save or send");
         setResizable(true);
 
         ButtonType saveType = new ButtonType("Save", ButtonBar.ButtonData.OK_DONE);
@@ -100,12 +120,22 @@ final class ExportDialog extends Dialog<Void> {
             wholeName.setText(text);
         }, model.ejectableProperty());
         eject.disableProperty().bind(model.busyProperty());
-        // Escape and the close button of the window wait for a save too.
+        watch(() -> save.setText(toMachine() ? "Send" : "Save"), model.destinationProperty());
+        // Escape and the close button of the window wait for a save too. They stop a send that can still be stopped.
         setOnCloseRequest(event -> {
             if (model.busyProperty().get()) {
                 event.consume();
+                model.cancel();
             }
         });
+        // The window of a dialog hides although the dialog refused to close, unless its own request is consumed.
+        getDialogPane().getScene().getWindow().addEventFilter(WindowEvent.WINDOW_CLOSE_REQUEST, event -> {
+            if (model.busyProperty().get()) {
+                event.consume();
+                model.cancel();
+            }
+        });
+        guardKeys();
         setResultConverter(_ -> null);
 
         VBox form = new VBox(16, summaryPart(), checkPart(), placePart(), formatPart(), namePart());
@@ -116,16 +146,25 @@ final class ExportDialog extends Dialog<Void> {
         scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
         ScrollAreas.keyboard(scroll, "What to save and where");
         scroll.setMinHeight(120);
-        scroll.setPrefViewportHeight(430);
+        // It takes what is left, so that what a save or a send says below it comes first.
+        scroll.setPrefViewportHeight(120);
         VBox.setVgrow(scroll, Priority.ALWAYS);
 
-        VBox content = new VBox(10, scroll, noticePart(), blockedPart(), questionPart(), outcomePart(), stuckPart());
-        content.setPrefWidth(500);
+        VBox content = new VBox(10, scroll, belowPart(noticePart(), blockedPart(), questionPart(), outcomePart(),
+                sentPart(), heldPart(), stuckPart()));
+        content.setPrefWidth(WIDTH);
+        // The window doesn't grow with what a save or a send says. The parts above and below share this height.
+        content.setPrefHeight(460);
+        content.setMinHeight(0);
         getDialogPane().setContent(content);
         for (String sheet : List.of("main-window.css", "design-facts.css", "export.css")) {
             getDialogPane().getStylesheets().add(ExportDialog.class.getResource(sheet).toExternalForm());
         }
         setOnShown(_ -> Platform.runLater(this::focusPlace));
+        watch(this::describeOutcome, model.savedProperty());
+        watch(this::describeOutcome, model.sentProperty());
+        watch(this::describeOutcome, model.ejectedProperty());
+        watch(this::describeOutcome, model.heldProperty());
         watch(() -> {
             if (!model.busyProperty().get()) {
                 // Later, when the form and the buttons are enabled again.
@@ -134,7 +173,88 @@ final class ExportDialog extends Dialog<Void> {
         }, model.busyProperty());
     }
 
-    /** The chosen drive, or else the first one, or else the folder. */
+    /** What stands below the form, in an area of its own that scrolls when there is much to say. */
+    private static Node belowPart(Node... parts) {
+        VBox box = new VBox(10, parts);
+        // A scroll pane asks for the height of its content without a width, which counts every wrapped text as one line.
+        ScrollPane below = new ScrollPane(box) {
+            @Override
+            public Orientation getContentBias() {
+                return Orientation.HORIZONTAL;
+            }
+
+            @Override
+            protected double computePrefHeight(double width) {
+                double inner = (width > 0 ? width : WIDTH) - snappedLeftInset() - snappedRightInset();
+                return snappedTopInset() + box.prefHeight(inner) + snappedBottomInset();
+            }
+        };
+        ScrollAreas.keyboard(below, "What happened");
+        // Only something to scroll is worth the focus.
+        below.focusTraversableProperty().bind(Bindings.createBooleanBinding(
+                () -> box.getHeight() > below.getViewportBounds().getHeight() + 1,
+                box.heightProperty(), below.viewportBoundsProperty()));
+        ScrollAreas.followFocus(below);
+        below.setMinHeight(0);
+        var any = Bindings.createBooleanBinding(
+                () -> box.getChildren().stream().anyMatch(Node::isVisible),
+                box.getChildren().stream().map(Node::visibleProperty).toArray(Observable[]::new));
+        showWhen(below, any);
+        return below;
+    }
+
+    /**
+     * A screen reader only names the button that gets the focus after a step, so the buttons carry the outcome as their
+     * help.
+     */
+    private void describeOutcome() {
+        StringBuilder outcome = new StringBuilder();
+        Sent sent = model.sentProperty().get();
+        if (sent != null) {
+            outcome.append(sent.kind().title()).append(": ").append(sent.message()).append(' ');
+        }
+        for (Outcome done : new Outcome[] {model.savedProperty().get(), model.ejectedProperty().get()}) {
+            if (done != null) {
+                outcome.append(done.message()).append(' ');
+            }
+        }
+        outcome.append(model.heldProperty().get());
+        String help = outcome.toString().strip();
+        for (Button button : List.of(close, save, eject)) {
+            button.setAccessibleHelp(help);
+        }
+    }
+
+    private void guardKeys() {
+        getDialogPane().addEventFilter(KeyEvent.KEY_PRESSED, event -> {
+            if (event.getCode() == KeyCode.ENTER) {
+                if (enter.pressed()) {
+                    event.consume();
+                }
+            } else if (event.getCode() == KeyCode.ESCAPE && model.busyProperty().get()) {
+                event.consume();
+                model.cancel();
+            }
+        });
+        getDialogPane().addEventFilter(KeyEvent.KEY_RELEASED, event -> {
+            if (event.getCode() == KeyCode.ENTER) {
+                enter.released();
+            }
+        });
+        // The release of a key is lost when another window takes over.
+        getDialogPane().getScene().windowProperty().flatMap(Window::focusedProperty)
+                .addListener((_, _, focused) -> {
+                    if (Boolean.FALSE.equals(focused)) {
+                        enter.released();
+                    }
+                });
+    }
+
+    private boolean toMachine() {
+        return model.destinationProperty().get() instanceof Destination.Machine;
+    }
+
+    /** The chosen place, or else the first drive, or else the folder. */
     private void focusPlace() {
         if (placeChoice.getSelectedToggle() instanceof RadioButton selected) {
             selected.requestFocus();
@@ -151,7 +271,8 @@ final class ExportDialog extends Dialog<Void> {
         }
         if (model.ejectableProperty().get() != null) {
             eject.requestFocus();
-        } else if (succeeded(model.savedProperty().get()) || succeeded(model.ejectedProperty().get())) {
+        } else if (succeeded(model.savedProperty().get()) || succeeded(model.ejectedProperty().get())
+                || !model.heldProperty().get().isEmpty()) {
             close.requestFocus();
         } else if (!save.isDisabled()) {
             save.requestFocus();
@@ -167,7 +288,9 @@ final class ExportDialog extends Dialog<Void> {
     private Node summaryPart() {
         Label summary = hint("");
         watch(() -> summary.setText(model.summaryProperty().get()), model.summaryProperty());
-        return new VBox(6, heading("What is saved"), summary);
+        Label heading = heading("");
+        watch(() -> heading.setText(toMachine() ? "What is sent" : "What is saved"), model.destinationProperty());
+        return new VBox(6, heading, summary);
     }
 
     /** Stops watching the view model, which lives longer than the dialog. */
@@ -191,15 +314,20 @@ final class ExportDialog extends Dialog<Void> {
         noDrive.visibleProperty().bind(noDrive.textProperty().isNotEmpty());
         watch(() -> noDrive.setText(model.driveStatusProperty().get()), model.driveStatusProperty());
         folderPath.managedProperty().bind(folderPath.textProperty().isNotEmpty());
-        places.getChildren().addAll(heading("Where to save"), noDrive, driveChoices,
-                folderChoice, folderPath, choose);
+        places.getChildren().addAll(heading(model.canSend() ? "Where to save or send" : "Where to save"), noDrive,
+                driveChoices, machineChoice, folderChoice, folderPath, choose);
+        if (model.canSend()) {
+            watch(this::showMachine, model.rememberedProperty());
+        } else {
+            places.getChildren().remove(machineChoice);
+        }
         watch(this::showDrives, model.drivesProperty());
         // The first list takes the focus along to its drive, when nobody moved it yet.
         InvalidationListener first = new InvalidationListener() {
             @Override
             public void invalidated(Observable drives) {
                 drives.removeListener(this);
-                if (folderChoice.isFocused()) {
+                if (folderChoice.isFocused() || machineChoice.getChildren().stream().anyMatch(Node::isFocused)) {
                     Platform.runLater(ExportDialog.this::focusPlace);
                 }
             }
@@ -210,16 +338,66 @@ final class ExportDialog extends Dialog<Void> {
         return places;
     }
 
+    /** The remembered machine as a place to choose, or the way to find one. */
+    private void showMachine() {
+        boolean focused = machineChoice.getChildren().stream().anyMatch(Node::isFocused);
+        machineChoice.getChildren().forEach(child -> {
+            if (child instanceof RadioButton old) {
+                old.setToggleGroup(null);
+            }
+        });
+        RememberedMachine machine = model.remembered();
+        if (machine == null) {
+            Button find = findButton();
+            machineChoice.getChildren().setAll(find, hint("To send the design to your machine over your network."));
+        } else {
+            RadioButton choice = new RadioButton(MachineText.name(machine));
+            choice.setMnemonicParsing(false);
+            choice.setWrapText(true);
+            choice.setToggleGroup(placeChoice);
+            choice.setUserData(Destination.Machine.class);
+            choice.setOnAction(_ -> {
+                model.chooseMachine();
+                showChoice();
+            });
+            String where = MachineText.where(machine);
+            choice.setAccessibleText(choice.getText() + ". " + where);
+            machineChoice.getChildren().setAll(choice, hint(where));
+        }
+        showChoice();
+        if (focused) {
+            machineChoice.getChildren().getFirst().requestFocus();
+        }
+    }
+
+    private Button findButton() {
+        Button find = new Button("Find my machine…");
+        find.setOnAction(_ -> {
+            // Enter may still be held from picking the machine, and must not go on to press "Send".
+            enter.carriedOver(findMachine.test(getDialogPane().getScene().getWindow()));
+            model.chooseMachine();
+            // The button may be gone now, and the focus must not end up on "Send" by itself.
+            if (toMachine() && placeChoice.getSelectedToggle() instanceof RadioButton chosen) {
+                chosen.requestFocus();
+            }
+        });
+        return find;
+    }
+
     private Node formatPart() {
         ToggleGroup group = new ToggleGroup();
-        VBox part = new VBox(6, heading("Kind of file"));
+        VBox choices = new VBox(6);
+        Label fixed = hint(MachineText.KIND);
+        VBox part = new VBox(6, heading("Kind of file"), choices, fixed);
+        showWhen(choices, Bindings.createBooleanBinding(() -> !toMachine(), model.destinationProperty()));
+        showWhen(fixed, Bindings.createBooleanBinding(this::toMachine, model.destinationProperty()));
         for (Format format : Format.values()) {
             RadioButton choice = new RadioButton(format.title());
             choice.setWrapText(true);
             choice.setToggleGroup(group);
             choice.setSelected(format == model.formatProperty().get());
             choice.setOnAction(_ -> model.formatProperty().set(format));
-            part.getChildren().add(choice);
+            choices.getChildren().add(choice);
         }
         return part;
     }
@@ -230,8 +408,16 @@ final class ExportDialog extends Dialog<Void> {
         name.textProperty().bindBidirectional(model.nameProperty());
         detach.add(() -> name.textProperty().unbindBidirectional(model.nameProperty()));
         Label result = hint("");
-        watch(() -> result.setText("The machine will see: " + model.fileNameProperty().get()),
-                model.fileNameProperty());
+        InvalidationListener show = _ -> result.setText(toMachine()
+                ? MachineText.fileName(model.fileNameProperty().get())
+                : "The machine will see: " + model.fileNameProperty().get());
+        model.fileNameProperty().addListener(show);
+        model.destinationProperty().addListener(show);
+        detach.add(() -> {
+            model.fileNameProperty().removeListener(show);
+            model.destinationProperty().removeListener(show);
+        });
+        show.invalidated(model.fileNameProperty());
         Label heading = heading("Name");
         heading.setLabelFor(name);
         return new VBox(6, heading, name, result);
@@ -262,7 +448,9 @@ final class ExportDialog extends Dialog<Void> {
 
     /** Says by the buttons why saving is off, wherever the list of checks is scrolled to. */
     private Node blockedPart() {
-        Label blocked = new Label("This design has an error, so it can't be saved. See Checks above.");
+        Label blocked = new Label();
+        watch(() -> blocked.setText("This design has an error, so it can't be " + (toMachine() ? "sent" : "saved")
+                + ". See Checks above."), model.destinationProperty());
         blocked.setWrapText(true);
         blocked.setMinHeight(Region.USE_PREF_SIZE);
         blocked.getStyleClass().add("outcome-kind");
@@ -296,6 +484,7 @@ final class ExportDialog extends Dialog<Void> {
 
     private Node outcomePart() {
         ProgressBar progress = new ProgressBar();
+        watch(() -> progress.setProgress(model.progressProperty().get()), model.progressProperty());
         progress.setMaxWidth(Double.MAX_VALUE);
         progress.setAccessibleText("Working");
         Label stepTitle = new Label();
@@ -303,7 +492,23 @@ final class ExportDialog extends Dialog<Void> {
         Label stepMessage = new Label();
         stepMessage.setWrapText(true);
         stepMessage.setMinHeight(Region.USE_PREF_SIZE);
-        VBox step = new VBox(4, stepTitle, stepMessage, progress);
+        stop = new Button("Stop");
+        stop.setOnAction(_ -> model.cancel());
+        stop.setAccessibleText("Stop, before the design is sent");
+        watch(() -> {
+            boolean can = model.cancellableProperty().get();
+            // Before the button hides, which would hand its focus to whatever comes next.
+            if (!can && stop.isFocused()) {
+                stepMessage.requestFocus();
+            }
+            stop.setVisible(can);
+            stop.setManaged(can);
+            if (can) {
+                // Later, when the other buttons have handed their focus on.
+                Platform.runLater(stop::requestFocus);
+            }
+        }, model.cancellableProperty());
+        VBox step = new VBox(4, stepTitle, stepMessage, progress, stop);
         step.getStyleClass().addAll("export-box", "running");
         showWhen(step, model.busyProperty());
         watch(() -> {
@@ -318,6 +523,64 @@ final class ExportDialog extends Dialog<Void> {
                 resultBox(model.ejectedProperty(), "Ejected", "Not ejected"));
         part.setMinHeight(Region.USE_PREF_SIZE);
         return part;
+    }
+
+    /** How a send ended. */
+    private Node sentPart() {
+        Label kind = new Label();
+        kind.getStyleClass().add("outcome-kind");
+        Label message = new Label();
+        message.setMnemonicParsing(false);
+        message.setWrapText(true);
+        message.setMinHeight(Region.USE_PREF_SIZE);
+        Button find = findButton();
+        VBox box = new VBox(8, kind, message, find);
+        box.getStyleClass().add("export-box");
+        box.setMinHeight(Region.USE_PREF_SIZE);
+        ObservableValue<Sent> result = model.sentProperty();
+        showWhen(box, Bindings.createBooleanBinding(
+                () -> result.getValue() != null && !model.busyProperty().get(), result, model.busyProperty()));
+        watch(() -> {
+            Sent sent = result.getValue();
+            if (sent == null) {
+                return;
+            }
+            box.getStyleClass().removeAll("success", "failure", "question");
+            box.getStyleClass().add(switch (sent.kind()) {
+                case ACCEPTED -> "success";
+                case NOT_SENT -> "failure";
+                case UNCERTAIN -> "question";
+            });
+            kind.setText(sent.kind().title());
+            message.setText(sent.message());
+            find.setVisible(sent.searchAgain());
+            find.setManaged(sent.searchAgain());
+            announce(message, kind.getText() + ": " + sent.message());
+        }, result);
+        return box;
+    }
+
+    /** Why "Send" is off for a design that is or may be on the machine, and the way to send it all the same. */
+    private Node heldPart() {
+        Label why = new Label();
+        why.setMnemonicParsing(false);
+        why.setWrapText(true);
+        why.setMinHeight(Region.USE_PREF_SIZE);
+        Button again = new Button("Let me send it again");
+        again.setOnAction(_ -> {
+            // Away from here before the box hides. "Send" takes a click or the Tab key of its own.
+            close.requestFocus();
+            model.allowSendingAgain();
+        });
+        VBox box = new VBox(8, why, again);
+        box.getStyleClass().addAll("export-box", "running");
+        box.setMinHeight(Region.USE_PREF_SIZE);
+        showWhen(box, model.heldProperty().isNotEmpty());
+        watch(() -> {
+            why.setText(model.heldProperty().get());
+            again.setAccessibleText(again.getText() + ". " + why.getText());
+        }, model.heldProperty());
+        return box;
     }
 
     /** The way out when a drive doesn't answer. */
@@ -342,8 +605,6 @@ final class ExportDialog extends Dialog<Void> {
         watch(() -> {
             if (model.stuckProperty().get()) {
                 announce(message, kind.getText() + ". " + message.getText());
-                // The dialog was as high as it needed to be without this.
-                Platform.runLater(() -> getDialogPane().getScene().getWindow().sizeToScene());
             }
         }, model.stuckProperty());
         return box;
@@ -360,6 +621,7 @@ final class ExportDialog extends Dialog<Void> {
         box.getStyleClass().add("export-box");
         showWhen(box, Bindings.createBooleanBinding(
                 () -> result.getValue() != null && !model.busyProperty().get(), result, model.busyProperty()));
+        box.setMinHeight(Region.USE_PREF_SIZE);
         watch(() -> {
             Outcome outcome = result.getValue();
             if (outcome != null) {
@@ -413,7 +675,12 @@ final class ExportDialog extends Dialog<Void> {
     private void showChoice() {
         Destination selected = model.destinationProperty().get();
         placeChoice.selectToggle(null);
-        if (selected instanceof Destination.Folder(Path path)) {
+        if (selected instanceof Destination.Machine) {
+            placeChoice.getToggles().stream()
+                    .filter(toggle -> toggle.getUserData() == Destination.Machine.class)
+                    .findFirst()
+                    .ifPresent(placeChoice::selectToggle);
+        } else if (selected instanceof Destination.Folder(Path path)) {
             folder = path;
             folderChoice.setSelected(true);
         } else if (selected instanceof Destination.Drive(Volume volume)) {

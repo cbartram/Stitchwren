@@ -4,10 +4,12 @@ package io.github.cbartram.stitchwren.app.ui;
 import io.github.cbartram.stitchwren.app.model.DesignViewModel;
 import io.github.cbartram.stitchwren.app.model.ExportViewModel;
 import io.github.cbartram.stitchwren.app.model.MachineViewModel;
+import io.github.cbartram.stitchwren.app.model.RememberedMachines;
 import io.github.cbartram.stitchwren.app.usb.Volume;
 import io.github.cbartram.stitchwren.app.usb.VolumeService;
 import io.github.cbartram.stitchwren.app.usb.VolumeWatcher;
 import io.github.cbartram.stitchwren.files.Disk;
+import io.github.cbartram.stitchwren.wifi.search.MachineSender;
 import java.util.List;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
@@ -24,7 +26,7 @@ import javafx.stage.Window;
 import javafx.util.Duration;
 
 /**
- * Saving to a drive or a folder, as a button and as menu items.
+ * Saving to a drive or a folder and sending to the machine, as a button and as menu items.
  */
 final class Exporter implements MenuSource {
     private static final long LONGEST_WAIT_MINUTES = 2;
@@ -33,7 +35,11 @@ final class Exporter implements MenuSource {
     /** Runs saves and ejects. Not a daemon, so the program doesn't end in the middle of one. */
     private final ExecutorService saving =
             Executors.newSingleThreadExecutor(Thread.ofPlatform().name("design-save").daemon(false).factory());
+    /** Runs sends. A thread of this kind closes its connection when it is interrupted, so a send can be stopped. */
+    private final ExecutorService sending =
+            Executors.newThreadPerTaskExecutor(Thread.ofVirtual().name("design-send").factory());
     private final Window owner;
+    private final MachineFinding finding;
     private final DesignViewModel designs;
     private final Executor background;
     private final VolumeService volumes = VolumeService.forThisComputer();
@@ -41,12 +47,15 @@ final class Exporter implements MenuSource {
     /** The open dialog, or null. */
     private ExportDialog dialog;
 
-    Exporter(Window owner, DesignViewModel designs, MachineViewModel machines, Executor background) {
+    Exporter(Window owner, DesignViewModel designs, MachineViewModel machines, RememberedMachines memory,
+             MachineFinding finding, Executor background) {
         this.owner = owner;
+        this.finding = finding;
         this.designs = designs;
         this.background = background;
         model = new ExportViewModel(designs, machines, volumes, Disk.system(), background, saving,
-                Platform::runLater);
+                Platform::runLater,
+                new ExportViewModel.Wireless(memory, new MachineSender()::send, sending));
         PauseTransition limit = new PauseTransition(Duration.millis(ExportViewModel.LONGEST_STEP.toMillis()));
         limit.setOnFinished(_ -> model.noAnswer());
         model.busyProperty().addListener((_, _, busy) -> {
@@ -61,7 +70,7 @@ final class Exporter implements MenuSource {
     }
 
     Button button() {
-        Button button = new Button("Save to USB…");
+        Button button = new Button("Save or send…");
         button.setOnAction(_ -> show());
         button.disableProperty().bind(designs.planProperty().isNull());
         return button;
@@ -69,7 +78,7 @@ final class Exporter implements MenuSource {
 
     @Override
     public List<MenuItem> fileItems() {
-        MenuItem save = new MenuItem("Save to USB…");
+        MenuItem save = new MenuItem("Save or send…");
         save.setAccelerator(KeyCombination.valueOf("Shortcut+E"));
         save.setOnAction(_ -> show());
         save.disableProperty().bind(designs.planProperty().isNull());
@@ -82,7 +91,7 @@ final class Exporter implements MenuSource {
         return List.of(save, undo);
     }
 
-    /** Whether the app may close now. While a save or an eject runs, its dialog comes to the front instead. */
+    /** Whether the app may close now. While a save, an eject or a send runs, its dialog comes to the front instead. */
     boolean mayLeave() {
         return model.mayLeave(() -> {
             if (dialog != null && dialog.getDialogPane().getScene().getWindow() instanceof Stage stage) {
@@ -97,16 +106,23 @@ final class Exporter implements MenuSource {
         return model.abandoned();
     }
 
-    /** Waits for a save or an eject that still runs, unless it was given up on. No new one starts after this. */
+    /**
+     * Waits for a save, an eject or a send that still runs, unless a drive was given up on. No new one starts after
+     * this.
+     */
     void awaitSaves() {
+        // Only the end of the program by the system gets here while a send runs. What only asks is stopped.
+        model.abandonSend();
         saving.shutdown();
+        sending.shutdown();
         if (model.abandoned()) {
             return;
         }
         try {
-            if (!saving.awaitTermination(LONGEST_WAIT_MINUTES, TimeUnit.MINUTES)) {
+            if (!saving.awaitTermination(LONGEST_WAIT_MINUTES, TimeUnit.MINUTES)
+                    || !sending.awaitTermination(LONGEST_WAIT_MINUTES, TimeUnit.MINUTES)) {
                 System.getLogger(Exporter.class.getName())
-                        .log(System.Logger.Level.ERROR, "A save or an eject didn't end in time");
+                        .log(System.Logger.Level.ERROR, "A save, an eject or a send didn't end in time");
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
@@ -120,7 +136,7 @@ final class Exporter implements MenuSource {
             return;
         }
         model.start();
-        dialog = new ExportDialog(owner, model, designs, background);
+        dialog = new ExportDialog(owner, model, designs, background, finding::open);
         VolumeWatcher watcher = VolumeWatcher.start(volumes,
                 drives -> Platform.runLater(() -> model.showDrives(drives)));
         // A list that fails or hangs never arrives, and then the dialog has to stop saying that it is looking.

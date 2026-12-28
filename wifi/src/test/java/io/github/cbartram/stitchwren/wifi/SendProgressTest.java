@@ -36,7 +36,7 @@ class SendProgressTest {
     }
 
     /** Notes every call, and how many connections and uploads the machine had seen by then. */
-    private final class Notes implements SendProgress {
+    private class Notes implements SendProgress {
         @Override
         public void asking() {
             calls.add("asking " + machine.connections());
@@ -83,6 +83,27 @@ class SendProgressTest {
         assertThat(counts.get(counts.size() - 2)).isEqualTo(total);
         assertThat(machine.requests().get(2).body()).hasSize((int) total);
         assertThat(machine.uploadsBegun()).isEqualTo(1);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"false", "true"})
+    void aNoOrAFaultAtTheLastMomentSendsNothing(boolean fails) {
+        SendProgress stopping = new Notes() {
+            @Override
+            public boolean mayUpload() {
+                calls.add("may " + machine.connections() + " " + machine.uploadsBegun());
+                if (fails) {
+                    throw new IllegalStateException("may");
+                }
+                return false;
+            }
+        };
+
+        assertThat(send(Designs.good(), stopping)).isInstanceOf(SendResult.NotSent.class);
+        // Asked once, when the connection for the design stood.
+        assertThat(calls).containsExactly("asking 0", "may 3 0");
+        assertThat(machine.uploadsBegun()).isZero();
+        assertThat(machine.designs()).isEmpty();
     }
 
     @ParameterizedTest

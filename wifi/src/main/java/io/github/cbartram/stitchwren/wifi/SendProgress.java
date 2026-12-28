@@ -6,13 +6,21 @@ package io.github.cbartram.stitchwren.wifi;
  * Nothing here says whether the design arrived. Only {@link SendResult} does.
  *
  * <p>The calls must return at once, since the time that they take counts against the time limit of the send. Whatever
- * they throw is ignored.
+ * they throw is ignored, except that {@link #mayUpload()} then says no.
  */
 public interface SendProgress {
     SendProgress NONE = new SendProgress() { };
 
     /** The machine is asked who it is and how much room it has. Nothing of the design has left yet. */
     default void asking() {
+    }
+
+    /**
+     * The last moment to stop a send. Asked once, when the connection for the design stands and before its first byte
+     * leaves. With false the design is certainly not sent. A listener that throws here counts as false.
+     */
+    default boolean mayUpload() {
+        return true;
     }
 
     /**

@@ -15,19 +15,26 @@ import io.github.cbartram.stitchwren.files.SaveResult;
 import io.github.cbartram.stitchwren.formats.DesignCodec;
 import io.github.cbartram.stitchwren.formats.dst.DstCodec;
 import io.github.cbartram.stitchwren.formats.pes.PesCodec;
+import io.github.cbartram.stitchwren.wifi.search.RememberedMachine;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.Executor;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 import javafx.beans.property.ObjectProperty;
 import javafx.beans.property.ReadOnlyBooleanProperty;
 import javafx.beans.property.ReadOnlyBooleanWrapper;
+import javafx.beans.property.ReadOnlyDoubleProperty;
+import javafx.beans.property.ReadOnlyDoubleWrapper;
 import javafx.beans.property.ReadOnlyObjectProperty;
 import javafx.beans.property.ReadOnlyObjectWrapper;
 import javafx.beans.property.ReadOnlyStringProperty;
@@ -37,9 +44,9 @@ import javafx.beans.property.SimpleStringProperty;
 import javafx.beans.property.StringProperty;
 
 /**
- * Saving the open design to a drive or a folder. The design is checked and encoded whenever something about it changes,
- * and only those bytes can be saved. Every method is called on the user interface thread, and every property changes
- * on it.
+ * Saving the open design to a drive or a folder, or sending it to the remembered machine. The design is checked and
+ * encoded whenever something about it changes, and only those bytes can leave. Every method is called on the user
+ * interface thread, and every property changes on it.
  */
 public final class ExportViewModel {
     private static final System.Logger LOG = System.getLogger(ExportViewModel.class.getName());
@@ -62,14 +69,17 @@ public final class ExportViewModel {
         }
     }
 
-    /** Where to save. */
+    /** Where the design goes. */
     public sealed interface Destination {
-        Path path();
-
         /** How messages call the place. */
         String title();
 
-        record Drive(Volume volume) implements Destination {
+        /** A place that files are written into. */
+        sealed interface OnDisk extends Destination {
+            Path path();
+        }
+
+        record Drive(Volume volume) implements OnDisk {
             @Override
             public Path path() {
                 return volume.path();
@@ -81,10 +91,43 @@ public final class ExportViewModel {
             }
         }
 
-        record Folder(Path path) implements Destination {
+        record Folder(Path path) implements OnDisk {
             @Override
             public String title() {
                 return path.toString();
+            }
+        }
+
+        record Machine(RememberedMachine machine) implements Destination {
+            @Override
+            public String title() {
+                return MachineText.name(machine);
+            }
+        }
+    }
+
+    /**
+     * What sending over the network needs.
+     *
+     * @param memory  the machine that the person picked
+     * @param sending runs the sends. A send that was cancelled gets its thread interrupted
+     */
+    public record Wireless(RememberedMachines memory, MachineSending sender, Executor sending) {
+    }
+
+    /** How a send ended. */
+    public record Sent(Kind kind, String message, boolean searchAgain) {
+        public enum Kind {
+            ACCEPTED("Sent"), NOT_SENT("Not sent"), UNCERTAIN("Nobody knows whether it arrived");
+
+            private final String title;
+
+            Kind(String title) {
+                this.title = title;
+            }
+
+            public String title() {
+                return title;
             }
         }
     }
@@ -93,7 +136,7 @@ public final class ExportViewModel {
     public record Outcome(boolean success, String message) {
     }
 
-    /** A save or an eject that runs now. */
+    /** A save, an eject or a send that runs now. */
     public record Step(String title, String message) {
     }
 
@@ -107,7 +150,18 @@ public final class ExportViewModel {
     private static final String KEEP_IN = " Don't pull the drive out yet.";
     private static final String ADVICE = " Eject the drive before you pull it out.";
 
-    private record Pending(Prepared prepared, Destination destination) {
+    private record Pending(Prepared prepared, Destination.OnDisk destination) {
+    }
+
+    /**
+     * A design that is on a machine, or may be.
+     *
+     * @param machine the serial number, which stays when the machine gets a new certificate, or else the certificate
+     */
+    private record OnMachine(StitchPlan plan, String machine) {
+        static OnMachine of(StitchPlan plan, RememberedMachine machine) {
+            return new OnMachine(plan, machine.serial().isEmpty() ? machine.fingerprint() : machine.serial());
+        }
     }
 
     private final DesignViewModel designs;
@@ -138,6 +192,24 @@ public final class ExportViewModel {
     private final ReadOnlyBooleanWrapper canSave = new ReadOnlyBooleanWrapper(this, "canSave");
     private final ReadOnlyObjectWrapper<Volume> ejectable = new ReadOnlyObjectWrapper<>(this, "ejectable");
 
+    private final ReadOnlyObjectWrapper<Sent> sent = new ReadOnlyObjectWrapper<>(this, "sent");
+    private final ReadOnlyStringWrapper held = new ReadOnlyStringWrapper(this, "held", "");
+    private final ReadOnlyDoubleWrapper progress = new ReadOnlyDoubleWrapper(this, "progress", -1);
+    private final ReadOnlyBooleanWrapper cancellable = new ReadOnlyBooleanWrapper(this, "cancellable");
+
+    /** Null when the app can't send. */
+    private final Wireless wireless;
+    /** For as long as the app runs, how the last send of what is or may be on a machine ended. */
+    private final Map<OnMachine, Sent> onMachine = new HashMap<>();
+    /** The message of the last send that nobody knows the end of, or null, and the file of its design. */
+    private Sent unanswered;
+    private Path questionFile;
+    /** Whether something ended that the person couldn't see, since the dialog was gone. */
+    private boolean unseen;
+    /** The send that runs, or null. */
+    private volatile MachineTransfer transfer;
+    private Format checkedFormat = Format.PES;
+
     /** Chosen or ejectable drives that a list left out while a save or an eject ran. */
     private final List<Volume> missed = new ArrayList<>();
     private Prepared prepared;
@@ -158,6 +230,13 @@ public final class ExportViewModel {
      */
     public ExportViewModel(DesignViewModel designs, MachineViewModel machines, VolumeService volumes, Disk disk,
                            Executor background, Executor saving, Executor userInterface) {
+        this(designs, machines, volumes, disk, background, saving, userInterface, null);
+    }
+
+    /** @param wireless what sending to the machine needs, or null to leave that out */
+    public ExportViewModel(DesignViewModel designs, MachineViewModel machines, VolumeService volumes, Disk disk,
+                           Executor background, Executor saving, Executor userInterface, Wireless wireless) {
+        this.wireless = wireless;
         this.designs = designs;
         this.machines = machines;
         this.volumes = volumes;
@@ -167,14 +246,38 @@ public final class ExportViewModel {
         this.userInterface = userInterface;
         designs.planProperty().addListener(_ -> check());
         designs.designProperty().addListener(_ -> suggestName());
+        designs.designProperty().addListener(_ -> forgetQuestionOfAnotherDesign());
         machines.unitProperty().addListener(_ -> check());
+        machines.machineProperty().addListener(_ -> check());
+        destination.addListener(_ -> {
+            if (effectiveFormat() != checkedFormat) {
+                check();
+            }
+        });
+        if (wireless != null) {
+            wireless.memory().machineProperty().addListener((_, _, _) -> followMemory());
+        }
         format.addListener(_ -> check());
         name.addListener(_ -> check());
     }
 
-    /** Begins anew, when the person asks to save. */
+    /**
+     * Begins anew, when the person asks to save. What runs stays as it is, and what ended without being seen is said.
+     */
     public void start() {
         shown = true;
+        if (busy.get()) {
+            check();
+            return;
+        }
+        Sent missedSend = unseen ? sent.get() : null;
+        Outcome missedSave = unseen ? saved.get() : null;
+        if (unseen && pending != null) {
+            missedSave = new Outcome(false, "Nothing was saved, because there is a file with that name. Save again.");
+        }
+        Outcome missedEject = unseen ? ejected.get() : null;
+        Volume stillEjectable = unseen ? ejectable.get() : null;
+        unseen = false;
         listed = false;
         chosen = false;
         destination.set(null);
@@ -185,12 +288,20 @@ public final class ExportViewModel {
         format.set(Format.PES);
         suggestName();
         check();
+        sent.set(missedSend != null ? missedSend : unanswered);
+        saved.set(missedSave);
+        ejected.set(missedEject);
+        ejectable.set(stillEjectable);
     }
 
     /** The person is done with saving. A save that runs still finishes. */
     public void stop() {
         shown = false;
         latestCheck++;
+        // Changes aren't checked from now on, so what was checked must not leave anymore.
+        prepared = null;
+        forgetQuestion();
+        canSave.set(false);
     }
 
     /** Takes over the drives that are there now. A drive is chosen by itself only when there never was another. */
@@ -242,9 +353,12 @@ public final class ExportViewModel {
         return designs.mayDiscard();
     }
 
-    /** Says that the save or the eject that runs has taken {@link #LONGEST_STEP}. */
+    /**
+     * Says that the save or the eject that runs has taken {@link #LONGEST_STEP}. A send ends by itself, because every
+     * wait for the machine has a limit.
+     */
     public void noAnswer() {
-        stuck.set(busy.get());
+        stuck.set(busy.get() && transfer == null);
     }
 
     /**
@@ -268,12 +382,55 @@ public final class ExportViewModel {
         return stuck.getReadOnlyProperty();
     }
 
-    /** Saves what was checked. Does nothing while the design has an error or isn't checked. */
+    /**
+     * Saves or sends what was checked. Does nothing while the design has an error or isn't checked, while something
+     * runs, and for a design that may already be on the machine.
+     */
     public void save() {
         if (!canSave.get()) {
             return;
         }
-        run(new Pending(prepared, destination.get()), false);
+        switch (destination.get()) {
+            case Destination.OnDisk place -> run(new Pending(prepared, place), false);
+            case Destination.Machine(RememberedMachine machine) -> send(machine);
+        }
+    }
+
+    /** Takes the machine that was picked last, after the person looked for one. */
+    public void chooseMachine() {
+        if (remembered() != null) {
+            select(new Destination.Machine(remembered()));
+        }
+    }
+
+    /**
+     * Stops a send while the machine is only asked, when the app is ending without having waited for it. Unlike every
+     * other method this one may be called on any thread, and changes no property.
+     */
+    public void abandonSend() {
+        MachineTransfer now = transfer;
+        if (now != null) {
+            now.cancel();
+        }
+    }
+
+    /** Stops a send while the machine is only asked. Does nothing once the design is on its way. */
+    public void cancel() {
+        if (transfer != null && transfer.cancel()) {
+            cancellable.set(false);
+            running.set(new Step("Stopping…", "Stopping the send."));
+        }
+    }
+
+    /** The person looked, and wants to be able to send a design again that is or may be on the machine. */
+    public void allowSendingAgain() {
+        OnMachine key = onMachine();
+        if (key != null && !busy.get()) {
+            onMachine.remove(key);
+            unanswered = null;
+            sent.set(null);
+            update();
+        }
     }
 
     /** Answers the question whether to replace a file with yes. */
@@ -285,7 +442,7 @@ public final class ExportViewModel {
         forgetQuestion();
         if (answered.prepared() == prepared && samePlace(answered.destination(), destination.get())
                 && prepared.plan() == designs.planProperty().get()) {
-            run(new Pending(prepared, destination.get()), true);
+            run(new Pending(prepared, answered.destination()), true);
         } else {
             saved.set(new Outcome(false, "Nothing was saved, because something changed. Save again."));
             update();
@@ -328,6 +485,7 @@ public final class ExportViewModel {
                     }
                 }
                 ejected.set(new Outcome(done, drive + ": " + result.message()));
+                unseen |= !shown;
                 // A drive that was just ejected is still in the list, which isn't a reason to say it is missing.
                 reconcile();
                 update();
@@ -416,6 +574,41 @@ public final class ExportViewModel {
         return busy.getReadOnlyProperty();
     }
 
+    /** Whether the app can send to a machine at all. */
+    public boolean canSend() {
+        return wireless != null;
+    }
+
+    /** The machine to offer in the list of places, or null. */
+    public RememberedMachine remembered() {
+        return wireless == null ? null : wireless.memory().machine();
+    }
+
+    /** Tells when {@link #remembered()} changes. Null when the app can't send. */
+    public ReadOnlyObjectProperty<RememberedMachine> rememberedProperty() {
+        return wireless == null ? null : wireless.memory().machineProperty();
+    }
+
+    /** What the last send did, or null. */
+    public ReadOnlyObjectProperty<Sent> sentProperty() {
+        return sent.getReadOnlyProperty();
+    }
+
+    /** Says why the design can't be sent again without asking for it, or is empty. */
+    public ReadOnlyStringProperty heldProperty() {
+        return held.getReadOnlyProperty();
+    }
+
+    /** How far what runs is, from 0 to 1, or -1 when that isn't known. */
+    public ReadOnlyDoubleProperty progressProperty() {
+        return progress.getReadOnlyProperty();
+    }
+
+    /** Whether what runs can still be stopped with {@link #cancel()}. */
+    public ReadOnlyBooleanProperty cancellableProperty() {
+        return cancellable.getReadOnlyProperty();
+    }
+
     public ReadOnlyBooleanProperty canSaveProperty() {
         return canSave.getReadOnlyProperty();
     }
@@ -442,7 +635,8 @@ public final class ExportViewModel {
         }
         findings.set(List.of());
         StitchPlan plan = designs.planProperty().get();
-        Format type = format.get();
+        Format type = effectiveFormat();
+        checkedFormat = type;
         MachineProfile machine = machines.machine();
         LengthUnit unit = machines.unit();
         String base = SafeNames.clean(withoutExtension(name.get()), machine, List.of());
@@ -472,7 +666,7 @@ public final class ExportViewModel {
                 }
                 prepared = result;
                 if (result == null) {
-                    checkStatus.set("Stitchwren ran into a fault while checking the design, so it can't be saved.");
+                    checkStatus.set("Stitchwren ran into a fault while checking the design, so it can't be saved or sent.");
                 } else {
                     List<Finding> all = new ArrayList<>(result.findings());
                     designs.design().ifPresent(design -> all.addAll(design.warningFindings()));
@@ -516,6 +710,7 @@ public final class ExportViewModel {
                 busy.set(false);
                 stuck.set(false);
                 finish.run();
+                unseen |= !shown;
                 reconcile();
                 update();
             });
@@ -525,7 +720,7 @@ public final class ExportViewModel {
     /** Runs where saving runs, and returns what to show. */
     private Runnable saveNow(Pending work, boolean replace, Path opened) {
         String file = work.prepared().fileName();
-        Destination place = work.destination();
+        Destination.OnDisk place = work.destination();
         if (place instanceof Destination.Drive(Volume volume)) {
             // Another drive can turn up at the same path, so the list is asked again.
             try {
@@ -600,6 +795,119 @@ public final class ExportViewModel {
         }
     }
 
+    private Format effectiveFormat() {
+        return destination.get() instanceof Destination.Machine ? Format.PES : format.get();
+    }
+
+    private void send(RememberedMachine machine) {
+        AtomicReference<MachineTransfer.Progress> latest = new AtomicReference<>();
+        MachineTransfer next = new MachineTransfer(machine, prepared, step -> {
+            // Progress comes many times a second, so only the newest one waits for the user interface.
+            if (latest.getAndSet(step) == null) {
+                userInterface.execute(() -> showProgress(latest.getAndSet(null)));
+            }
+        });
+        transfer = next;
+        Path file = designs.design().map(OpenDesign::file).orElse(null);
+        busy.set(true);
+        forgetResults();
+        unanswered = null;
+        sent.set(null);
+        ejectable.set(null);
+        progress.set(-1);
+        cancellable.set(true);
+        running.set(new Step("Asking the machine…", "Asking " + MachineText.name(machine) + " who it is and how much "
+                + "room it has. Nothing of the design has been sent yet, and you can still stop."));
+        update();
+        wireless.sending().execute(() -> {
+            MachineTransfer.End end = next.run(wireless.sender());
+            userInterface.execute(() -> finishSend(next, end, file));
+        });
+    }
+
+    private void showProgress(MachineTransfer.Progress now) {
+        if (transfer == null || now == null) {
+            return;
+        }
+        cancellable.set(false);
+        String file = transfer.design().fileName();
+        String to = MachineText.name(transfer.machine());
+        String noStop = " This can't be stopped now, because nobody would know whether it arrived.";
+        Step step = now.stage() == MachineTransfer.Stage.WAITING
+                ? new Step("Waiting for the machine…", "Waiting for " + to + " to answer that it took " + file
+                        + ". This can last up to two minutes." + noStop)
+                : new Step("Sending…", "Sending " + file + " to " + to + "." + noStop);
+        // The same words aren't set again, so that they aren't read out again and again.
+        if (!step.equals(running.get())) {
+            running.set(step);
+        }
+        progress.set(now.share());
+    }
+
+    private void finishSend(MachineTransfer done, MachineTransfer.End end, Path source) {
+        transfer = null;
+        running.set(null);
+        busy.set(false);
+        stuck.set(false);
+        cancellable.set(false);
+        progress.set(-1);
+        RememberedMachine machine = done.machine();
+        String file = done.design().fileName();
+        followMemory();
+        // Another design may be open by now, and then its changes are none of this message.
+        boolean unsaved = designs.planProperty().get() == done.design().plan() && designs.unsavedChanges().isPresent();
+        Sent result = switch (end.kind()) {
+            case ACCEPTED -> new Sent(Sent.Kind.ACCEPTED, MachineText.accepted(file, end.storedAs(), unsaved), false);
+            case NOT_SENT -> new Sent(Sent.Kind.NOT_SENT, MachineText.notSent(file,
+                    FailureText.ofSend(end.failure().failure(), machines.unit())), end.searchAgain());
+            case STOPPED -> new Sent(Sent.Kind.NOT_SENT, MachineText.stopped(file), false);
+            case UNCERTAIN -> new Sent(Sent.Kind.UNCERTAIN, MachineText.uncertain(file, machine), end.searchAgain());
+        };
+        if (result.kind() != Sent.Kind.NOT_SENT) {
+            onMachine.put(OnMachine.of(done.design().plan(), machine), result);
+        }
+        if (result.kind() == Sent.Kind.UNCERTAIN) {
+            unanswered = result;
+            questionFile = source;
+        }
+        sent.set(result);
+        unseen |= !shown;
+        reconcile();
+        update();
+    }
+
+    /** Brings the chosen machine in line with the remembered one. A send that runs keeps the one it began with. */
+    private void followMemory() {
+        if (busy.get() || !(destination.get() instanceof Destination.Machine(RememberedMachine before))) {
+            return;
+        }
+        RememberedMachine now = remembered();
+        if (!before.equals(now)) {
+            forgetResults();
+            destination.set(now == null ? null : new Destination.Machine(now));
+            update();
+        }
+    }
+
+    /** Opening another design ends what was said about one that may or may not have arrived. */
+    private void forgetQuestionOfAnotherDesign() {
+        Path open = designs.design().map(OpenDesign::file).orElse(null);
+        if (unanswered != null && !busy.get() && !Objects.equals(open, questionFile)) {
+            if (sent.get() == unanswered) {
+                sent.set(null);
+            }
+            unanswered = null;
+        }
+    }
+
+    /** What would be on the machine after sending now, or null when the machine isn't chosen. */
+    private OnMachine onMachine() {
+        StitchPlan plan = designs.planProperty().get();
+        return plan != null && destination.get() instanceof Destination.Machine(RememberedMachine machine)
+                ? OnMachine.of(plan, machine)
+                : null;
+    }
+
     private void remember(Volume volume) {
         if (volume != null && same(drives.get(), volume).isEmpty()) {
             missed.add(volume);
@@ -669,6 +977,10 @@ public final class ExportViewModel {
 
     private void forgetResults() {
         saved.set(null);
+        // Not knowing whether a design arrived stays said, with what to do, while the person goes on.
+        if (sent.get() != unanswered) {
+            sent.set(null);
+        }
         ejected.set(null);
         notice.set("");
     }
@@ -690,8 +1002,11 @@ public final class ExportViewModel {
     }
 
     private void update() {
+        OnMachine key = busy.get() ? null : onMachine();
+        Sent before = key == null ? null : onMachine.get(key);
+        held.set(before == null ? "" : MachineText.held(before.kind() == Sent.Kind.ACCEPTED));
         canSave.set(prepared != null && prepared.canBeSaved() && prepared.plan() == designs.planProperty().get()
-                && destination.get() != null && !busy.get() && pending == null);
+                && destination.get() != null && !busy.get() && pending == null && before == null);
     }
 
     /** Whether both are the same place. The free space of a drive may have changed. */

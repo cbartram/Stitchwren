@@ -89,6 +89,8 @@ design is never sent twice.
 - What it sends is not always byte for byte your file. The design is written again, as for saving, and read back to
   compare. A PES file with design objects arrives in the short form, and holds its name. `machine send` says when the
   bytes differ.
+- The app can stop a send until the connection for the design stands. It is asked once, before the first byte of the
+  design, and after a no nothing of the design is sent.
 - Once a design has gone over whole, only HTTP 204, or 200 with `error_code` 0, counts as accepted. Everything else is
   reported as unknown, also 200 with an empty body, which other projects take as success. Change that when a real
   machine shows it (#16).

@@ -44,17 +44,22 @@ final class MachineFinding implements MenuSource {
         return List.of(find);
     }
 
-    /** Returns when the dialog is closed, or at once when it is open already. */
-    void open(Window over) {
+    /**
+     * Returns when the dialog is closed, or at once when it is open already.
+     *
+     * @return whether Enter was still down when the dialog closed
+     */
+    boolean open(Window over) {
         // The menu of a Mac still works while a dialog is open.
         if (dialog != null) {
-            return;
+            return false;
         }
         boolean mac = System.getProperty("os.name").startsWith("Mac");
         dialog = new FindMachineDialog(over, new FindMachineViewModel(machines, memory, finder, background,
                 Platform::runLater, mac));
         try {
             dialog.showAndWait();
+            return dialog.closedWithEnterDown();
         } finally {
             dialog = null;
         }

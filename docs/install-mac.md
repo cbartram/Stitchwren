@@ -47,8 +47,26 @@ From macOS 15 on, the Mac asks the first time whether Stitchwren may find device
 **Allow**, then search again if nothing was found. If you said no, open the Apple menu, then **System Settings**, **Privacy & Security**, **Local Network**, and switch
 Stitchwren on. The Mac may ask again after you install a new version.
 
+## Sending a design to the machine
+**Nobody has tried this on a real machine yet.** A USB drive stays the way that is known to work. You need a version
+newer than 0.2.0.
+
+1. Switch the machine on and connect it to your home network, in its settings for the wireless LAN.
+2. Open a design and choose **Save or send…**.
+3. Click your machine in the list. When there is none, click **Find my machine…** there, search, and pick it.
+4. Click **Send**. Stitchwren first asks the machine who it is and how much room it has. Until the design leaves, **Stop**
+   ends it and nothing is sent. After that it can't be stopped, and the answer can take up to two minutes.
+5. **Sent** means that the machine accepted the design. It can't be read back and compared, and it isn't saved on your
+   Mac.
+
+On the machine, look among the designs that came over the wireless network. Other projects report that the machine gives
+a design a name of its own, such as `32770.PES`, and that it may be gone after the machine was switched off.
+
+When the window says that **nobody knows whether it arrived**, look on the machine first. Sending that design again is
+off until you click **Let me send it again**.
+
 ## What to try
-This list is for version 0.2.0 and later. The older test build on the releases page can't do all of this. It takes
+This list is for versions newer than 0.2.0. The older test build on the releases page can't do all of this. It takes
 about twenty minutes. Use a USB drive with nothing on it that you would miss.
 
 **The library**
@@ -77,12 +95,16 @@ about twenty minutes. Use a USB drive with nothing on it that you would miss.
 
 **Saving**
 
-10. Plug in the USB drive and click **Save to USB…**. Is the drive listed? Save, then click the button that ejects it.
+10. Plug in the USB drive and click **Save or send…**. Is the drive listed? Save, then click the button that ejects it.
 11. Pull the drive out, plug it into the machine, and look for the design there. Sew it on scrap fabric first.
+
+**Sending, when the machine is in your network**
+
+12. Send a small design as above. What does the window say, and where on the machine is the design?
 
 **Looks**
 
-12. Make the window small. Switch the Mac between light and dark in System Settings, Appearance. Can you still read and
+13. Make the window small. Switch the Mac between light and dark in System Settings, Appearance. Can you still read and
     reach everything?
 
 ### When something is wrong

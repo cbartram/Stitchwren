@@ -166,6 +166,10 @@ public final class MachineClient {
             request = MachineRequests.upload(session.host, session.form, design.fileName(), bytes,
                     MachineClient::randomHex);
             upload = connect(session, timeouts.upload());
+            if (!listener.mayUpload()) {
+                upload.close();
+                throw new Stop(new Failure.Refused("The send was stopped before the design left."));
+            }
         } catch (Stop stop) {
             return new SendResult.NotSent(stop.failure);
         }
@@ -242,6 +246,16 @@ public final class MachineClient {
 
     /** A listener is somebody else's code. What it throws must not end a send or change how it ended. */
     private record Harmless(SendProgress listener) implements SendProgress {
+        /** A listener that fails here hasn't said yes, and nothing of the design has left. */
+        @Override
+        public boolean mayUpload() {
+            try {
+                return listener.mayUpload();
+            } catch (Throwable e) {
+                return false;
+            }
+        }
+
         @Override
         public void asking() {
             quietly(listener::asking);

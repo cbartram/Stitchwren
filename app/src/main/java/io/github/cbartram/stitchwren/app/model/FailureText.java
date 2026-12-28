@@ -13,6 +13,26 @@ import lombok.NoArgsConstructor;
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class FailureText {
+    private static final String FIND = "Search for your machine with \"Find my machine…\".";
+
+    /** For a send to the remembered machine, where the person typed no address. Each text says what to do. */
+    public static String ofSend(Failure failure, LengthUnit unit) {
+        return switch (failure) {
+            case Failure.AddressRefused _ -> "The remembered address isn't one in a home network. " + FIND;
+            case Failure.NotReached _ -> "Your machine didn't answer. Check that it is switched on and in the same "
+                    + "network as this computer, or search for it with \"Find my machine…\".";
+            case Failure.NotABrotherMachine _ -> "What answered doesn't behave like your machine. " + FIND;
+            case Failure.TooLarge _ -> of(failure, unit) + " Use a smaller design, or save it to a USB drive.";
+            case Failure.Refused refused when refused.message().equals(MachineSender.OTHER_MACHINE) ->
+                    refused.message() + " " + FIND;
+            case Failure.DesignHasErrors _ -> of(failure, unit) + " Fix what is listed under Checks.";
+            case Failure.MemoryUnusable _ -> of(failure, unit) + " Pick your machine again with "
+                    + "\"Find my machine…\".";
+            case Failure.BadAnswer _, Failure.CertificateChanged _, Failure.NoRoom _, Failure.FieldTooSmall _,
+                 Failure.Refused _, Failure.EncryptionUnavailable _ -> of(failure, unit);
+        };
+    }
+
     public static String of(Failure failure, LengthUnit unit) {
         return switch (failure) {
             case Failure.AddressRefused _ -> "That isn't an address in a home network. Stitchwren only talks to "

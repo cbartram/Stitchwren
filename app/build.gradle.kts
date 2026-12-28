@@ -28,6 +28,7 @@ dependencies {
 
     // ModuleRulesTest looks at these too.
     testImplementation(project(":cli"))
+    testImplementation(testFixtures(project(":wifi")))
     testImplementation(libs.archunit)
     testImplementation(libs.jqwik)
 }

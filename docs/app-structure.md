@@ -6,7 +6,7 @@ without a person, `SmokeRun` (`--smoke`) and `MeasureRun` (`--measure`).
 * `model`: view models without JavaFX nodes. `DesignViewModel` is the open design: the design as read (name, file,
   reader warnings), the plan to show and to save, the selected part, and why the last file didn't open. It also knows
   whether there are changes that weren't saved, and asks before they are lost. `DesignFactsViewModel` is the facts,
-  the check and the list of parts, `ExportViewModel` the save dialog, and `MachineViewModel` the machine and the unit
+  the check and the list of parts, `ExportViewModel` the dialog "Save or send", and `MachineViewModel` the machine and the unit
   of length.
 * `ui`: `MainWindow` puts together `LibraryArea`, `HoopArea`, `PropertiesArea` and `ThreadStripArea`. Each area watches
   the view models itself. `PropertiesArea` puts the pieces of `DesignFacts` and `RecolorSection` in order: what is
@@ -23,7 +23,7 @@ without a person, `SmokeRun` (`--smoke`) and `MeasureRun` (`--measure`).
 * `recolor`: changes of thread on top of the design as read (`Recolor`), thread charts, matching to them and the
   import of one's own threads from a CSV file.
 * `usb`: finds the USB drives of a Mac or a Windows computer and ejects them. `VolumeWatcher` lists them again and
-  again while the save dialog is open.
+  again while the dialog "Save or send" is open.
 
 ## Words
 One word for each thing, in everything a person reads:
@@ -37,13 +37,15 @@ One word for each thing, in everything a person reads:
 | thread change | where the machine stops for another thread |
 | thread chart | the threads to choose from: Brother's, or one's own list |
 | USB drive | what is plugged into the machine |
-| Save to USB… | opens the save dialog, which also saves to a folder |
+| Save or send… | opens the dialog that saves to a drive or a folder, and sends to the machine |
+| saved | a file was written, read back and compared. Never said of a transfer |
+| accepted | the machine said that it took a design that was sent |
 
 ## Changes that aren't saved
 Changed threads and applied fixes live only in the open design. `DesignViewModel` asks before another design replaces
 it, and `MainWindow` before the window closes or the app quits, when the plan differs both from the design as read and
 from the plan that was last saved. Once a save replaced the opened file,
-only the last save counts. `ExportViewModel` tells it about each save that succeeded. A DST file holds no
+only the last save counts. `ExportViewModel` tells it about each save that succeeded, and never about a send. A DST file holds no
 colors, so a DST save counts for applied fixes and not for changed threads.
 
 Where new features fit:
@@ -63,6 +65,23 @@ Where new features fit:
   given up on in the dialog, and the program then halts without waiting.
 * Fixes: `DesignViewModel` keeps the applied fixes above the recolor layer and makes them again after every change of
   threads, so resetting threads never brings back a problem that was fixed. Opening a design forgets them.
+
+## Send to the machine
+The dialog offers the remembered machine as one more place. Nothing is contacted until the person clicks **Send**.
+
+* The machine gets the same checked PES bytes as a drive. DST is not offered for it, because it holds no colors.
+* `ExportViewModel.Wireless` holds what sending needs: `RememberedMachines`, a `MachineSending` (the app passes
+  `MachineSender::send`, tests a fake) and an executor of virtual threads.
+* `MachineTransfer` is one send. It can be cancelled until the client asks `SendProgress.mayUpload`, by interrupting
+  the virtual thread, which closes the connection that it waits on. That question is the one step from asking to
+  sending: a cancel before it is honored, and after it a cancel does nothing. Every wait in `wifi` has a limit, so a send ends by itself, and the app
+  doesn't close before.
+* A design that was accepted, or may have arrived, is remembered until the app closes. **Send** is off for it on that
+  machine until the person asks to send it again, also under another name. The message of a send that nobody knows the
+  end of stays, also when the dialog is opened again for that design.
+* `MachineText` holds the words about sending, among them where to find a design on the machine. Those are reports of
+  other projects, to be replaced after the test on a real machine. `README.md` and `docs/install-mac.md` say the same.
+  `FailureText` turns every `Failure` into plain words, and nothing from `wifi` is shown as it is.
 
 ## Find my machine
 `FindMachineViewModel` and `FindMachineDialog` search when the person clicks, and never by themselves. The network

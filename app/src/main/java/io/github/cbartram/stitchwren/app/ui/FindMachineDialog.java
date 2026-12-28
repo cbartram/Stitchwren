@@ -47,6 +47,7 @@ final class FindMachineDialog extends Dialog<Void> {
     private final ObjectProperty<FindMachineViewModel.Row> selected = new SimpleObjectProperty<>();
     private final Map<FindMachineViewModel.Row, Node> shown = new HashMap<>();
     private final ScrollPane scroll = new ScrollPane();
+    private final HeldEnter enter = new HeldEnter();
     private final TextField address = new TextField();
     private final Button search = new Button("Search");
     /** What the dialog watches on the memory, which lives longer than it. */
@@ -77,6 +78,18 @@ final class FindMachineDialog extends Dialog<Void> {
         });
         choice.selectedToggleProperty().addListener((_, _, next) ->
                 selected.set(next == null ? null : (FindMachineViewModel.Row) next.getUserData()));
+
+        // Only watched, for whoever opened the dialog and gets the repeats of a held key after it.
+        getDialogPane().addEventFilter(KeyEvent.KEY_PRESSED, event -> {
+            if (event.getCode() == KeyCode.ENTER) {
+                enter.pressed();
+            }
+        });
+        getDialogPane().addEventFilter(KeyEvent.KEY_RELEASED, event -> {
+            if (event.getCode() == KeyCode.ENTER) {
+                enter.released();
+            }
+        });
 
         // A focused choice keeps Enter to itself. The first Enter chooses it, and only the next one confirms.
         rows.addEventFilter(KeyEvent.KEY_PRESSED, event -> {
@@ -109,6 +122,11 @@ final class FindMachineDialog extends Dialog<Void> {
             model.close();
             model.memory().machineProperty().removeListener(remembered);
         });
+    }
+
+    /** Whether Enter closed the dialog, or was held when it closed. */
+    boolean closedWithEnterDown() {
+        return enter.isDown();
     }
 
     private Node rememberedPart() {
