@@ -4,7 +4,9 @@
 by other open source projects. It is the one of Brother's *Design Database Transfer*, which nobody here has downloaded,
 run or taken apart.
 
-**Nothing on this page has been tried by us on a machine.** Every test runs against `FakeMachine` on this computer.
+**Sending worked on one SE700, from the app, on 2026-12-28.** [Tried on a machine](#tried-on-a-machine) says which
+facts that confirms. The rest of this page comes from the other projects. Every test runs against `FakeMachine` on this
+computer.
 
 ## Trying it
 
@@ -104,12 +106,27 @@ design is never sent twice.
 - Two certificates that Java can't handle: one with an empty subject or issuer can't be read, and Stitchwren says so.
   One signed with MD5 ends with `handshake_failure`, which shows as a device that isn't a Brother machine.
 
-## Not tried on a machine
+## Tried on a machine
 
-- Whether the SE700 offers this encryption, and whether it takes these requests.
-- Whether it answers 204, and which name and place the design gets.
+Confirmed on one SE700, on 2026-12-28, from the app:
+
+- "Find my machine" found it in the home network, and the app connected to it.
+- A design arrived over WiFi.
+- The machine had renamed it, and it could be opened there.
+- The size was right in the app and on the machine.
+- It was sewn without a mistake.
+
+Not confirmed:
+
+- Which name the design got, which keys lead to it, and whether it looks like `32770.PES`.
+- Whether it is still there after the machine was switched off.
+- Whether a second design replaces the first.
+- Whether the colors were right on the screen of the machine.
+- Which firmware the machine has, and which encryption and which form of the requests it took.
+- Whether it answers 204.
 - Whether `upload_freesize` is in bytes on the SE700.
-- What it does when it is full, sewing, asleep, or gets a second design.
+- What it does when it is full, sewing or asleep.
 - Whether it accepts a connection per request, one right after the other.
 - Whether the certificate stays the same after it was switched off, updated or reset.
-- Whether a Mac asks about devices in the local network when the command runs from a terminal.
+- Whether a Mac asks about devices in the local network.
+- Anything about the commands of `cli`.

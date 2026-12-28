@@ -195,7 +195,8 @@ class ExportSendTest {
 
         export.save();
 
-        assertThat(export.sentProperty().get().message()).contains("changes are not on this computer");
+        assertThat(export.sentProperty().get().message()).contains("changes are not on this computer")
+                .endsWith("To keep them, save to a USB drive or a folder.");
         assertThat(designs.unsavedChanges()).isPresent();
     }
 
@@ -259,7 +260,8 @@ class ExportSendTest {
 
         assertThat(export.sentProperty().get().kind()).isEqualTo(Sent.Kind.UNCERTAIN);
         assertThat(export.sentProperty().get().message()).contains("may or may not be")
-                .containsIgnoringCase("before you send it again").doesNotContain("secret");
+                .containsIgnoringCase("before you send it again").contains("would have another name there")
+                .doesNotContain("secret");
         assertThat(export.canSaveProperty().get()).isFalse();
 
         export.stop();
@@ -407,7 +409,21 @@ class ExportSendTest {
 
         export.save();
 
-        assertThat(export.sentProperty().get().message()).contains("look for 32801.PES").doesNotContain("32770");
+        assertThat(export.sentProperty().get().message()).contains("look for 32801.PES").doesNotContain("32770")
+                .contains("may be gone after the machine was switched off");
+    }
+
+    @Test
+    void withoutItsNameTheMessageSaysThatItHasAnotherOneAndWhereToLook() throws Exception {
+        ready(square(0));
+        answer = _ -> new SendResult.Accepted(Optional.empty(),
+                new Certificate("a".repeat(64), "CN=x", Certificate.Seen.UNCHANGED, Optional.empty()));
+
+        export.save();
+
+        assertThat(export.sentProperty().get().message()).isEqualTo("The machine accepted rose.pes. It has another "
+                + "name there, which may look like 32770.PES. Look among the designs that came over the wireless "
+                + "network. It may be gone after the machine was switched off.");
     }
 
     @Test

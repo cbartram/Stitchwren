@@ -49,8 +49,8 @@ From macOS 15 on, the Mac asks the first time whether Stitchwren may find device
 Stitchwren on. The Mac may ask again after you install a new version.
 
 ## Sending a design to the machine
-**Nobody has tried this on a real machine yet.** A USB drive stays the way that is known to work. You need version
-0.3.0 or newer.
+Sending from the app worked with one SE700: the machine was found, and the design arrived, opened in the right size and
+was sewn without a mistake. You need version 0.3.0 or newer.
 
 1. Switch the machine on and connect it to your home network, in its settings for the wireless LAN.
 2. Open a design and choose **Save or send…**.
@@ -62,8 +62,8 @@ Stitchwren on. The Mac may ask again after you install a new version.
    Mac. **Send** is then off for this design, so that it doesn't arrive twice. To send it once more, click
    **Let me send it again**, then **Send**.
 
-On the machine, look among the designs that came over the wireless network. Other projects report that the machine gives
-a design a name of its own, such as `32770.PES`, and that it may be gone after the machine was switched off.
+The design has another name on the machine. Look among the designs that came over the wireless network. Other projects
+report that the name may look like `32770.PES`, and that the design may be gone after the machine was switched off.
 
 When the window says that **nobody knows whether it arrived**, look on the machine first. Sending that design again is
 off until you click **Let me send it again**.

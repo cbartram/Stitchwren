@@ -32,7 +32,7 @@
 
 Stitchwren is a free and open source app for machine embroidery. It shows your folders of designs as pictures, lets you
 change threads, checks that a design fits the machine, and saves it to a USB drive that the machine can read. It can
-also send a design to the machine over your home network, which nobody has tried on a machine yet.
+also send a design to the machine over your home network.
 
 It is in early development. The first tests on an SE700 and on a Mac look good, and their details aren't written down
 yet. **Try every design on scrap fabric first.**
@@ -67,9 +67,10 @@ and compares it with your design before it says that it is saved. Then eject the
 The same window can send the design over your home network. Choose your machine in the list, or **Find my machine…**
 when there is none yet, and click **Send**. A sent design can't be read back, so Stitchwren only says that the machine
 accepted it, and keeps nothing on your computer. When no clear answer comes back, it says so, and you look on the
-machine before you send it again. Other projects report that the design shows among those that came over the wireless
-network, under a name that the machine gives it, and that it may be gone after the machine was switched off. **Sending
-has not been tried on a real machine yet.** Version 0.2.0 only saves to a drive or a folder.
+machine before you send it again. The machine gives a sent design another name. Look for it among the designs that
+came over the wireless network. Other projects report that it may be gone after the machine was switched off. Sending
+was tried on one SE700: the design arrived, opened in the right size and was sewn without a mistake.
+Version 0.2.0 only saves to a drive or a folder.
 
 <div align="center">
   <img src="docs/images/save.png" alt="The save dialog after a design was saved to a USB drive" width="460">

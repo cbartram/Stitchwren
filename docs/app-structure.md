@@ -81,8 +81,10 @@ the menu item "Find my machine" goes the way of the dialog's button while the di
 * A design that was accepted, or may have arrived, is remembered until the app closes. **Send** is off for it on that
   machine until the person asks to send it again, also under another name. The message of a send that nobody knows the
   end of stays, also when the dialog is opened again for that design.
-* `MachineText` holds the words about sending, among them where to find a design on the machine. Those are reports of
-  other projects, to be replaced after the test on a real machine. `README.md` and `docs/install-mac.md` say the same.
+* `MachineText` holds the words about sending, among them where to find a design on the machine. That the machine gives
+  it another name was seen on an SE700. Where to look, the name `32770.PES` and that it may be gone after switching off
+  are reports of other projects. `README.md` and `docs/install-mac.md` say the same, and `docs/machine-wifi.md` lists
+  what is confirmed.
   `FailureText` turns every `Failure` into plain words, and nothing from `wifi` is shown as it is.
 
 ## Find my machine

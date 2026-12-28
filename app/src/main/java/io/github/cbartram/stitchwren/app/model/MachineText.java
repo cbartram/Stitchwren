@@ -14,13 +14,13 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class MachineText {
     /*
-     * Where to find a design on the machine, as other projects report it. None of it is tried on a machine with
-     * Stitchwren, so it stays general. The test of issue #16 decides what belongs here.
+     * A design that is sent to an SE700 has another name on the machine. Where to look for it, the look of that name
+     * and that it may be gone after switching off are what other projects report. docs/machine-wifi.md says which
+     * facts are confirmed.
      */
     private static final String AMONG = "among the designs that came over the wireless network";
-    private static final String OWN_NAME = "The machine may give it a name of its own, such as 32770.PES.";
-    private static final String UNSURE = "It may be gone after the machine was switched off. Nobody has tried this "
-            + "on a real machine yet.";
+    private static final String OTHER_NAME = "which may look like 32770.PES.";
+    private static final String MAY_GO = "It may be gone after the machine was switched off.";
 
     /** Why the machine gets one kind of file. */
     public static final String KIND = "PES, for Brother machines. The machine always gets PES, because a DST file "
@@ -40,19 +40,18 @@ public final class MachineText {
 
     /** What stands under the name field while the machine is chosen. */
     public static String fileName(String fileName) {
-        return "Sent as " + fileName + ". The machine may give it a name of its own.";
+        return "Sent as " + fileName + ". The machine gives it another name.";
     }
 
     static String accepted(String file, Optional<String> storedAs, boolean unsaved) {
         // The name comes from the network, so only a plain one is shown.
         Optional<String> known = storedAs.filter(stored -> PLAIN_NAME.matcher(stored).matches());
         String look = known.map(stored -> "On the machine, look for " + stored + " " + AMONG + ".")
-                .orElse("On the machine, look " + AMONG + ".");
+                .orElse("It has another name there, " + OTHER_NAME + " Look " + AMONG + ".");
         String keep = unsaved
                 ? " Your changes are not on this computer. To keep them, save to a USB drive or a folder."
                 : "";
-        return "The machine accepted " + file + ". " + look + keep + (known.isPresent() ? "" : " " + OWN_NAME) + " "
-                + UNSURE;
+        return "The machine accepted " + file + ". " + look + " " + MAY_GO + keep;
     }
 
     static String notSent(String file, String why) {
@@ -68,7 +67,7 @@ public final class MachineText {
                 ? ". The machine answered with a refusal, but the design was already on its way. "
                 : ", because no clear answer came back. ";
         return file + " may or may not be on " + name(machine) + why + "Before you send it again, look on the machine "
-                + AMONG + ". " + OWN_NAME + " " + UNSURE;
+                + AMONG + ". It would have another name there, " + OTHER_NAME + " " + MAY_GO;
     }
 
     static String held(boolean accepted) {
