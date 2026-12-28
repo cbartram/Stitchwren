@@ -81,7 +81,8 @@ public final class MainWindow {
         RememberedMachines remembered = new RememberedMachines(store);
         MachineFinding finding = new MachineFinding(stage, machines, remembered, background);
         exporter = new Exporter(stage, designs, machines, remembered, finding, background);
-        List<MenuSource> menuSources = List.of(exporter, finding, libraryArea, hoop);
+        TemplatePrinting printing = new TemplatePrinting(stage, designs, machines, background);
+        List<MenuSource> menuSources = List.of(exporter, printing, finding, libraryArea, hoop);
         HBox toolBar = new HBox(exporter.button());
         toolBar.getStyleClass().add("tool-bar-row");
         BorderPane root = new BorderPane(content);

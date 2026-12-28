@@ -16,6 +16,8 @@ without a person, `SmokeRun` (`--smoke`) and `MeasureRun` (`--measure`).
 * `hoop`: the hoop canvas without its nodes, so it is tested without a display. `HoopView` is the position and scale
   math, `HoopModel` what the canvas shows, `TileScheduler` which tiles to draw and keep, `HoopContent` the highlight.
   `HoopArea` paints them and reads the gestures.
+* `print`: the printed template without JavaFX nodes. `TemplateLayout` places everything on the page,
+  `TemplatePicture` draws the design, `PrintViewModel` is the dialog, and `PrintDevice` is what talks to printers.
 * `window`: what the window remembers between starts.
 * `library`: the library folders without JavaFX nodes. `LibraryViewModel` scans them, `ThumbnailLoader` gets the
   pictures and `ThumbnailCache` keeps them on disk.
@@ -47,6 +49,36 @@ it, and `MainWindow` before the window closes or the app quits, when the plan di
 from the plan that was last saved. Once a save replaced the opened file,
 only the last save counts. `ExportViewModel` tells it about each save that succeeded, and never about a send. A DST file holds no
 colors, so a DST save counts for applied fixes and not for changed threads.
+
+## Print a template
+`TemplatePrinting` (a `MenuSource`) opens `PrintDialog`. `PageNodes` turns a page of `TemplateLayout` into JavaFX
+nodes, and the preview and the printer get the same ones. A test never prints: it gives `PrintViewModel` a fake
+`PrintDevice`, and `SystemPrintDevice` is the only real one.
+
+What the real size rests on, read in the source of JavaFX 25.0.5:
+
+* `PrinterJob.printPage` doesn't scale. One unit of the node is one point (1/72 inch), counted from the top left corner
+  of the printable area, and what reaches over the area is cut off. The resolution of the job only says how finely the
+  printer draws.
+* The layout uses `MarginType.EQUAL`, so all four margins are the largest hardware margin. JavaFX takes the corner of a
+  sideways page from the opposite margins, which only matters when they differ.
+* A picture is drawn with its place cut to whole units. So the `ImageView` keeps the size of its picture in pixels, and
+  a `Scale` transform makes it small. Don't use `setFitWidth` on a printed picture.
+* Text is printed with the Java2D font of the same name. The source suggests that the font of the system isn't found that way on a Mac, so the
+  page uses Arial.
+* With `java.awt.headless=true`, `showPrintDialog` returns true **without showing a dialog**, and the job would go to
+  the default printer. The app therefore doesn't set it, and refuses to print in that mode.
+* The dialog of the system only opens after Enter was let go, because its default button prints.
+
+* `printPage` puts the page into a scene of its own, which gets the style of the app. Every color on the page is set
+  in `PageNodes`, or the text would be white in the dark theme. `PageNodesTest` draws a page that way and measures it.
+* The dialog of the system gets no owner on a Mac, because cancelling it would beep and take the focus (JDK-8293110).
+  When it fails, `showPrintDialog` returns false as for a cancel, so the window says "Nothing was printed."
+* `--smoke` starts AWT beside JavaFX after the design is drawn, which only a Mac can prove for a Mac.
+
+The printable area is only known after a printer is picked. The preview counts with half an inch of margin, and the page
+is laid out again for what was picked in the dialog of the system. Nothing is printed when the design doesn't fit,
+or when the outline of the sewing field fits one page and not the other. The new page is then shown first.
 
 Where new features fit:
 

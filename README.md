@@ -79,6 +79,11 @@ Version 0.2.0 only saves to a drive or a folder.
 > The pictures were taken on Windows. On a Mac the menu is at the top of the screen. The designs in them were made for
 > this project.
 
+**6. Find the right place on the shirt.** Choose **Print a template…** in the File menu (Command P on a Mac). The page
+shows the design in its real size with a cross in the middle of the sewing field. Cut it out, lay it on the shirt and
+mark where the cross is. Measure the two rulers on the page first: a printer that scales the page by a few percent makes
+the template wrong. **No page has been printed on a real printer yet.**
+
 Combining designs and adding names are planned and not built yet.
 
 ---

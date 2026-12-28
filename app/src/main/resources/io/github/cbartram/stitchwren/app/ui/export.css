@@ -32,3 +32,12 @@
 .outcome-kind {
     -fx-font-weight: bold;
 }
+
+.page-preview {
+    -fx-border-width: 2;
+    -fx-border-color: transparent;
+}
+
+.page-preview:focused {
+    -fx-border-color: -color-accent-emphasis;
+}

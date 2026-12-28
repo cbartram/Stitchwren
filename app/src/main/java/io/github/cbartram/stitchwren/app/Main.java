@@ -13,8 +13,9 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class Main {
     public static void main(String[] args) {
-        // Java2D only draws into images here. Without this, AWT and JavaFX compete for the main thread on a Mac.
-        System.setProperty("java.awt.headless", "true");
+        // java.awt.headless stays unset. AWT only starts with the first print, and in headless mode JavaFX 25 would say
+        // that the print dialog was accepted without showing it. Setting it later doesn't work, because
+        // GraphicsEnvironment remembers the first answer. --smoke checks that AWT starts beside JavaFX.
         // Has to come before anything sets up TLS, or no machine can be reached in this run.
         if (!MachineClient.prepareEncryption()) {
             System.getLogger(Main.class.getName())

@@ -95,7 +95,8 @@ class ModuleRulesTest {
                     call -> call.getTargetOwner().getName().equals(WIFI_CLIENT) && call.getName().equals("send")));
 
     @ArchTest
-    static final ArchRule VIEW_MODELS_HOLD_NO_NODES = noClasses().that().resideInAPackage(ROOT + ".app.model..")
+    static final ArchRule VIEW_MODELS_HOLD_NO_NODES = noClasses().that()
+            .resideInAnyPackage(ROOT + ".app.model..", ROOT + ".app.print..")
             .should().dependOnClassesThat()
             .resideInAnyPackage("javafx.application..", "javafx.scene..", "javafx.stage..", "atlantafx..");
 

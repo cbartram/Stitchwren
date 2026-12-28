@@ -105,9 +105,23 @@ about twenty minutes. Use a USB drive with nothing on it that you would miss.
 
 12. Send a small design as above. What does the window say, and where on the machine is the design?
 
+**Printing a template**
+
+13. This needs a version after 0.3.0. Open a design and choose **Print a template…** in the File menu, or press
+    Command P. Does the preview look right?
+14. Click **Print…**. Does the print dialog of the Mac open, and in front? **Nothing may print before you confirm
+    there.**
+15. Click **Cancel** in that dialog. Nothing may print. The window should say "Nothing was printed.", the Mac should
+    not beep, and you should be able to click **Print…** again right away.
+16. Click **Print…** and print. If the dialog offers a scale, keep 100%, and leave "Scale to fit" off.
+17. Measure the page with a real ruler: the line marked 50 mm, the line marked 2 inches (50.8 mm), and the sides of the
+    dashed square, which are 100 mm. Write down all three numbers, even when they are right.
+18. Is all the text there and readable, with the right letters? Is anything cut off at an edge?
+19. Switch the Mac to the dark appearance and print once more. The text must still be black.
+
 **Looks**
 
-13. Make the window small. Switch the Mac between light and dark in System Settings, Appearance. Can you still read and
+20. Make the window small. Switch the Mac between light and dark in System Settings, Appearance. Can you still read and
     reach everything?
 
 ### When something is wrong

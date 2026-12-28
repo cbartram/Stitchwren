@@ -11,7 +11,11 @@ import io.github.cbartram.stitchwren.core.StitchPlan;
 import io.github.cbartram.stitchwren.files.DesignFiles;
 import io.github.cbartram.stitchwren.formats.pes.PecPalette;
 import io.github.cbartram.stitchwren.formats.pes.PesCodec;
+import java.awt.EventQueue;
+import java.awt.GraphicsEnvironment;
+import java.awt.Toolkit;
 import java.io.IOException;
+import java.lang.reflect.InvocationTargetException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -25,12 +29,19 @@ import lombok.NoArgsConstructor;
 /**
  * Proves that a packaged app starts: it opens a design the way a person would, waits until it is on screen and exits.
  * The exit code is 1 when that doesn't happen. Without a file it makes a small design of its own.
+ *
+ * <p>It then starts AWT beside JavaFX, as the first print does, and lets each wait for the other once. No printer is
+ * looked for. The run ends without {@link System#exit}, so a thread that stays shows up as a run that doesn't end,
+ * until the watchdog prints all stacks.
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class SmokeRun {
     private static final Duration TIME_LIMIT = Duration.seconds(30);
+    /** The whole run, to its very end. */
+    private static final java.time.Duration WATCHDOG = java.time.Duration.ofSeconds(60);
 
     static void start(MainWindow window, DesignViewModel designs, MachineViewModel machines, List<Path> files) {
+        watch();
         PauseTransition limit = new PauseTransition(TIME_LIMIT);
         limit.setOnFinished(_ -> fail("No design was on screen in time"));
         limit.play();
@@ -38,7 +49,8 @@ final class SmokeRun {
             if (plan != null && plan == designs.planProperty().get()) {
                 System.out.println("Drew " + plan.stitchCount() + " stitches.");
                 limit.stop();
-                Platform.exit();
+                // Not from inside the drawing, where no event loop can be entered.
+                Platform.runLater(SmokeRun::startAwtAndExit);
             }
         });
         designs.problemProperty().addListener((_, _, problem) -> {
@@ -61,6 +73,52 @@ final class SmokeRun {
         } catch (IOException e) {
             fail("The sample design wasn't written: " + e);
         }
+    }
+
+    /** Ends the program when it is still there after a while, and says what every thread is doing. */
+    private static void watch() {
+        Thread.ofPlatform().daemon(true).name("smoke-watchdog").start(() -> {
+            try {
+                Thread.sleep(WATCHDOG);
+            } catch (InterruptedException e) {
+                return;
+            }
+            System.err.println("The app didn't end in time.");
+            Thread.getAllStackTraces().forEach((thread, stack) -> {
+                System.err.println(thread);
+                for (StackTraceElement line : stack) {
+                    System.err.println("    at " + line);
+                }
+            });
+            Runtime.getRuntime().halt(1);
+        });
+    }
+
+    /**
+     * Starts AWT on the JavaFX thread, then waits in a nested event loop of JavaFX, as printing does, while another
+     * thread waits for the event thread of AWT.
+     */
+    private static void startAwtAndExit() {
+        if (GraphicsEnvironment.isHeadless()) {
+            fail("AWT is headless, so the print dialog of the system would never show");
+        }
+        String toolkit = Toolkit.getDefaultToolkit().getClass().getName();
+        if (System.getProperty("os.name").startsWith("Mac") && !toolkit.endsWith(".LWCToolkit")) {
+            fail("Unexpected AWT toolkit " + toolkit);
+        }
+        Object loop = new Object();
+        Thread.ofPlatform().daemon(true).name("smoke-awt").start(() -> {
+            try {
+                EventQueue.invokeAndWait(() -> {
+                });
+                Platform.runLater(() -> Platform.exitNestedEventLoop(loop, null));
+            } catch (InterruptedException | InvocationTargetException e) {
+                fail("The event thread of AWT didn't answer: " + e);
+            }
+        });
+        Platform.enterNestedEventLoop(loop);
+        System.out.println("AWT answered beside JavaFX (" + toolkit + ").");
+        Platform.exit();
     }
 
     /** Two filled squares side by side. */
