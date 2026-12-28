@@ -48,6 +48,7 @@ final class FindMachineDialog extends Dialog<Void> {
     private final Map<FindMachineViewModel.Row, Node> shown = new HashMap<>();
     private final ScrollPane scroll = new ScrollPane();
     private final HeldEnter enter = new HeldEnter();
+    private boolean picked;
     private final TextField address = new TextField();
     private final Button search = new Button("Search");
     /** What the dialog watches on the memory, which lives longer than it. */
@@ -74,6 +75,8 @@ final class FindMachineDialog extends Dialog<Void> {
                 // The dialog stays, and the line above the list says why.
                 event.consume();
                 scroll.setVvalue(0);
+            } else {
+                picked = true;
             }
         });
         choice.selectedToggleProperty().addListener((_, _, next) ->
@@ -122,6 +125,11 @@ final class FindMachineDialog extends Dialog<Void> {
             model.close();
             model.memory().machineProperty().removeListener(remembered);
         });
+    }
+
+    /** Whether the person picked a machine and confirmed it. */
+    boolean picked() {
+        return picked;
     }
 
     /** Whether Enter closed the dialog, or was held when it closed. */

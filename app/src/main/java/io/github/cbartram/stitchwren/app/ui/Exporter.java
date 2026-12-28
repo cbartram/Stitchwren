@@ -9,6 +9,7 @@ import io.github.cbartram.stitchwren.app.usb.Volume;
 import io.github.cbartram.stitchwren.app.usb.VolumeService;
 import io.github.cbartram.stitchwren.app.usb.VolumeWatcher;
 import io.github.cbartram.stitchwren.files.Disk;
+import io.github.cbartram.stitchwren.wifi.Timeouts;
 import io.github.cbartram.stitchwren.wifi.search.MachineSender;
 import java.util.List;
 import java.util.concurrent.Executor;
@@ -20,6 +21,8 @@ import javafx.application.Platform;
 import javafx.beans.value.ChangeListener;
 import javafx.scene.control.Button;
 import javafx.scene.control.MenuItem;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
 import javafx.scene.input.KeyCombination;
 import javafx.stage.Stage;
 import javafx.stage.Window;
@@ -30,6 +33,12 @@ import javafx.util.Duration;
  */
 final class Exporter implements MenuSource {
     private static final long LONGEST_WAIT_MINUTES = 2;
+    /**
+     * As long as a send can take once the design is on its way, and the time to connect as room to spare. One that only
+     * asks is stopped before this wait.
+     */
+    static final java.time.Duration LONGEST_SEND =
+            Timeouts.DEFAULT.longestFromFirstByte().plus(Timeouts.DEFAULT.connect());
     private static final Duration LONGEST_LOOK = Duration.seconds(15);
 
     /** Runs saves and ejects. Not a daemon, so the program doesn't end in the middle of one. */
@@ -46,6 +55,8 @@ final class Exporter implements MenuSource {
     private final ExportViewModel model;
     /** The open dialog, or null. */
     private ExportDialog dialog;
+    /** Whether Enter is down in the main window, which it is when Enter opens the dialog. */
+    private final HeldEnter enter = new HeldEnter();
 
     Exporter(Window owner, DesignViewModel designs, MachineViewModel machines, RememberedMachines memory,
              MachineFinding finding, Executor background) {
@@ -53,6 +64,16 @@ final class Exporter implements MenuSource {
         this.finding = finding;
         this.designs = designs;
         this.background = background;
+        owner.addEventFilter(KeyEvent.KEY_PRESSED, event -> {
+            if (event.getCode() == KeyCode.ENTER) {
+                enter.pressed();
+            }
+        });
+        owner.addEventFilter(KeyEvent.KEY_RELEASED, event -> {
+            if (event.getCode() == KeyCode.ENTER) {
+                enter.released();
+            }
+        });
         model = new ExportViewModel(designs, machines, volumes, Disk.system(), background, saving,
                 Platform::runLater,
                 new ExportViewModel.Wireless(memory, new MachineSender()::send, sending));
@@ -120,7 +141,7 @@ final class Exporter implements MenuSource {
         }
         try {
             if (!saving.awaitTermination(LONGEST_WAIT_MINUTES, TimeUnit.MINUTES)
-                    || !sending.awaitTermination(LONGEST_WAIT_MINUTES, TimeUnit.MINUTES)) {
+                    || !sending.awaitTermination(LONGEST_SEND.toMillis(), TimeUnit.MILLISECONDS)) {
                 System.getLogger(Exporter.class.getName())
                         .log(System.Logger.Level.ERROR, "A save, an eject or a send didn't end in time");
             }
@@ -137,6 +158,9 @@ final class Exporter implements MenuSource {
         }
         model.start();
         dialog = new ExportDialog(owner, model, designs, background, finding::open);
+        dialog.openedWithEnter(enter.isDown());
+        // The release goes to the dialog.
+        enter.released();
         VolumeWatcher watcher = VolumeWatcher.start(volumes,
                 drives -> Platform.runLater(() -> model.showDrives(drives)));
         // A list that fails or hangs never arrives, and then the dialog has to stop saying that it is looking.
@@ -150,8 +174,10 @@ final class Exporter implements MenuSource {
         };
         model.ejectableProperty().addListener(ejected);
         ExportDialog shown = dialog;
+        finding.menuGoesThrough(shown::findMachine);
         shown.setOnHidden(_ -> {
             dialog = null;
+            finding.menuGoesThrough(null);
             patience.stop();
             model.ejectableProperty().removeListener(ejected);
             watcher.close();

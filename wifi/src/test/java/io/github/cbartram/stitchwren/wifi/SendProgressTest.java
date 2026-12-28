@@ -85,6 +85,59 @@ class SendProgressTest {
         assertThat(machine.uploadsBegun()).isEqualTo(1);
     }
 
+    /** What the machine does with the question about the name, after it has the design. */
+    private SendProgress afterTheDesign(Behavior behavior) {
+        return new SendProgress() {
+            @Override
+            public void waiting() {
+                machine.on(Step.STATUS, behavior);
+            }
+        };
+    }
+
+    @ParameterizedTest
+    @CsvSource({"SILENT", "TRICKLE", "SERVER_ERROR", "GARBAGE"})
+    void theNameIsAskedForOnceAndBrieflyAndChangesNothing(Behavior behavior) {
+        MachineClient patient = machine.client(FakeMachine.memory()).withTimeouts(new Timeouts(
+                Duration.ofSeconds(5), Duration.ofSeconds(30), Duration.ofSeconds(30), Duration.ofSeconds(1)));
+        long before = System.nanoTime();
+
+        SendResult result = patient.send(ADDRESS, Designs.good(), null, info -> Optional.empty(),
+                afterTheDesign(behavior));
+
+        assertThat(Duration.ofNanos(System.nanoTime() - before)).isLessThan(Duration.ofSeconds(15));
+        assertThat(result).isInstanceOfSatisfying(SendResult.Accepted.class,
+                accepted -> assertThat(accepted.storedAs()).isEmpty());
+        // Info, status, the design and one question about the name.
+        assertThat(machine.requests()).hasSize(4);
+    }
+
+    @Test
+    void aFaultWhileAskingForTheNameLeavesItAccepted() {
+        boolean[] sent = {false};
+        MachineClient faulty = client.withTrace(line -> {
+            if (sent[0] && line.startsWith("Connecting")) {
+                throw new IllegalStateException("trace");
+            }
+        });
+
+        SendResult result = faulty.send(ADDRESS, Designs.good(), null, info -> Optional.empty(), new SendProgress() {
+            @Override
+            public void waiting() {
+                sent[0] = true;
+            }
+        });
+
+        assertThat(result).isInstanceOf(SendResult.Accepted.class);
+    }
+
+    @Test
+    void theLongestSendIsTheUploadAndTheQuestionAboutTheName() {
+        assertThat(Timeouts.DEFAULT.longestFromFirstByte())
+                .isEqualTo(Timeouts.DEFAULT.upload().plus(Timeouts.DEFAULT.name()));
+        assertThat(Timeouts.DEFAULT.name()).isLessThanOrEqualTo(Duration.ofSeconds(10));
+    }
+
     @ParameterizedTest
     @CsvSource({"false", "true"})
     void aNoOrAFaultAtTheLastMomentSendsNothing(boolean fails) {

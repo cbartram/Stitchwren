@@ -40,7 +40,8 @@ The second command removes the mark that the browser put on the download. Use it
 from.
 
 ## Finding your sewing machine
-Versions after 0.2.0 can find your machine: choose **File**, then **Find my machine…**, and click **Search**.
+Versions after 0.2.0 can find your machine: choose **File**, then **Find my machine…**, and click **Search**. Then pick
+your machine in the list and click **Use this machine**.
 Stitchwren only looks when you click, and only in your own network.
 
 From macOS 15 on, the Mac asks the first time whether Stitchwren may find devices on your local network. Click
@@ -53,11 +54,13 @@ newer than 0.2.0.
 
 1. Switch the machine on and connect it to your home network, in its settings for the wireless LAN.
 2. Open a design and choose **Save or send…**.
-3. Click your machine in the list. When there is none, click **Find my machine…** there, search, and pick it.
+3. Click your machine in the list. When there is none, click **Find my machine…** there, search, pick it and
+   click **Use this machine**.
 4. Click **Send**. Stitchwren first asks the machine who it is and how much room it has. Until the design leaves, **Stop**
    ends it and nothing is sent. After that it can't be stopped, and the answer can take up to two minutes.
 5. **Sent** means that the machine accepted the design. It can't be read back and compared, and it isn't saved on your
-   Mac.
+   Mac. **Send** is then off for this design, so that it doesn't arrive twice. To send it once more, click
+   **Let me send it again**, then **Send**.
 
 On the machine, look among the designs that came over the wireless network. Other projects report that the machine gives
 a design a name of its own, such as `32770.PES`, and that it may be gone after the machine was switched off.
@@ -112,7 +115,7 @@ Write down what you clicked, what you expected and what happened instead, with t
 name of the design, and take a picture of the window (Shift, Command and 4, then the space bar, then click the window).
 Note the version of the app and of macOS. Send the file of the design too, if you are allowed to share it.
 
-### Measure how fast it draws
+## For developers: measure how fast it draws
 Quit the app, then run this in the Terminal. The window moves by itself for about half a minute. Don't touch anything
 until it closes, then send Christian all the lines it printed.
 

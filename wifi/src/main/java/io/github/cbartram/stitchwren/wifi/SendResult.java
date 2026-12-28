@@ -19,7 +19,14 @@ public sealed interface SendResult {
     record NotSent(Failure failure) implements SendResult {
     }
 
-    /** The send began and no clear answer came back, so nobody knows whether the design arrived. */
-    record Uncertain(String detail) implements SendResult {
+    /**
+     * The send began and no clear answer came back, so nobody knows whether the design arrived.
+     *
+     * @param refused whether what came back was a refusal, which says nothing about what the machine kept
+     */
+    record Uncertain(String detail, boolean refused) implements SendResult {
+        public Uncertain(String detail) {
+            this(detail, false);
+        }
     }
 }

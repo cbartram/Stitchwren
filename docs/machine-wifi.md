@@ -91,9 +91,12 @@ design is never sent twice.
   bytes differ.
 - The app can stop a send until the connection for the design stands. It is asked once, before the first byte of the
   design, and after a no nothing of the design is sent.
-- Once a design has gone over whole, only HTTP 204, or 200 with `error_code` 0, counts as accepted. Everything else is
-  reported as unknown, also 200 with an empty body, which other projects take as success. Change that when a real
-  machine shows it (#16).
+- From the first byte of a design on, only HTTP 204, or 200 with `error_code` 0, after the whole design counts as
+  accepted. Everything else is reported as unknown: 200 with an empty body, which other projects take as success, and
+  also a refusal such as 400, even when it comes before the machine had the whole design, since nobody knows what it
+  kept. Change that when a real machine shows it (#16).
+- After an accepted design it asks once for the status, to tell which name the machine gave it. All of that has 5 s,
+  and nothing that goes wrong there changes that the design was accepted.
 - Java 25 switches off `TLS_RSA_*` for the whole program. Stitchwren takes that one entry out of
   `jdk.tls.disabledAlgorithms`, and first names Java's usual suites in `jdk.tls.client.cipherSuites`, so that other
   connections don't offer the old encryption. This has to happen before the program first uses TLS

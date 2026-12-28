@@ -29,12 +29,15 @@ class VerdictTest {
     }
 
     @Test
-    void aRefusalBeforeTheWholeDesignMeansThatItWasNotSent() throws IOException {
+    void aRefusalBeforeTheWholeDesignLeavesItOpen() throws IOException {
         Connection.Exchange exchange = Connection.converse(REQUEST, BREAKS, answer("403 Forbidden"), SendProgress.NONE);
 
         assertThat(exchange.sentWhole()).isFalse();
-        assertThat(MachineClient.notAccepted(exchange))
-                .hasValueSatisfying(result -> assertThat(result).isInstanceOf(SendResult.NotSent.class));
+        assertThat(MachineClient.notAccepted(exchange)).hasValueSatisfying(result -> assertThat(result)
+                .isInstanceOfSatisfying(SendResult.Uncertain.class, open -> {
+                    assertThat(open.refused()).isTrue();
+                    assertThat(open.detail()).contains("403").contains("before it had the whole design");
+                }));
     }
 
     @Test
@@ -50,6 +53,19 @@ class VerdictTest {
                         answer("403 Forbidden"), SendProgress.NONE);
 
         assertThat(MachineClient.notAccepted(exchange))
-                .hasValueSatisfying(result -> assertThat(result).isInstanceOf(SendResult.Uncertain.class));
+                .hasValueSatisfying(result -> assertThat(result).isInstanceOfSatisfying(SendResult.Uncertain.class,
+                        open -> assertThat(open.refused()).isTrue()));
+    }
+
+    @Test
+    void aTimeLimitOrAFaultOfTheMachineIsNoRefusal() throws IOException {
+        for (String status : new String[] {"408 Request Timeout", "500 Internal Server Error"}) {
+            Connection.Exchange exchange = Connection.converse(REQUEST, OutputStream.nullOutputStream(),
+                    answer(status), SendProgress.NONE);
+
+            assertThat(MachineClient.notAccepted(exchange)).hasValueSatisfying(result -> assertThat(result)
+                    .isInstanceOfSatisfying(SendResult.Uncertain.class,
+                            open -> assertThat(open.refused()).isFalse()));
+        }
     }
 }

@@ -29,6 +29,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 import javafx.beans.property.ObjectProperty;
 import javafx.beans.property.ReadOnlyBooleanProperty;
@@ -247,6 +248,7 @@ public final class ExportViewModel {
         designs.planProperty().addListener(_ -> check());
         designs.designProperty().addListener(_ -> suggestName());
         designs.designProperty().addListener(_ -> forgetQuestionOfAnotherDesign());
+        designs.designProperty().addListener(_ -> letGoOfTheMachine());
         machines.unitProperty().addListener(_ -> check());
         machines.machineProperty().addListener(_ -> check());
         destination.addListener(_ -> {
@@ -306,6 +308,7 @@ public final class ExportViewModel {
 
     /** Takes over the drives that are there now. A drive is chosen by itself only when there never was another. */
     public void showDrives(List<Volume> found) {
+        boolean first = !listed;
         listed = true;
         drives.set(List.copyOf(found));
         driveStatus.set(found.isEmpty() ? "No USB drive found. Plug one in, or choose a folder." : "");
@@ -318,7 +321,21 @@ public final class ExportViewModel {
             reconcile();
         }
         chosen |= found.size() > 1;
+        if (first && found.isEmpty()) {
+            chooseTheOnlyWay();
+        }
         update();
+    }
+
+    /**
+     * Without a drive the remembered machine is what there is to choose. Only when the first list arrives, so that
+     * nothing changes under the person's eyes later, and choosing contacts nothing.
+     */
+    private void chooseTheOnlyWay() {
+        if (shown && !busy.get() && !chosen && destination.get() == null && remembered() != null) {
+            chosen = true;
+            destination.set(new Destination.Machine(remembered()));
+        }
     }
 
     /** Says that the drives can't be listed, when no list arrived in all this time. */
@@ -393,6 +410,19 @@ public final class ExportViewModel {
         switch (destination.get()) {
             case Destination.OnDisk place -> run(new Pending(prepared, place), false);
             case Destination.Machine(RememberedMachine machine) -> send(machine);
+        }
+    }
+
+    /**
+     * Lets the person look for the machine, and takes it as the place only when they picked one there and confirmed
+     * it. Otherwise the chosen place stays, so that a button that said "Save" never turns into "Send" by itself. Does
+     * nothing while a save or a send runs.
+     *
+     * @param search opens "Find my machine", and says once it is closed whether a machine was picked
+     */
+    public void lookForMachine(BooleanSupplier search) {
+        if (!busy.get() && search.getAsBoolean()) {
+            chooseMachine();
         }
     }
 
@@ -861,7 +891,8 @@ public final class ExportViewModel {
             case NOT_SENT -> new Sent(Sent.Kind.NOT_SENT, MachineText.notSent(file,
                     FailureText.ofSend(end.failure().failure(), machines.unit())), end.searchAgain());
             case STOPPED -> new Sent(Sent.Kind.NOT_SENT, MachineText.stopped(file), false);
-            case UNCERTAIN -> new Sent(Sent.Kind.UNCERTAIN, MachineText.uncertain(file, machine), end.searchAgain());
+            case UNCERTAIN -> new Sent(Sent.Kind.UNCERTAIN, MachineText.uncertain(file, machine, end.refused()),
+                    end.searchAgain());
         };
         if (result.kind() != Sent.Kind.NOT_SENT) {
             onMachine.put(OnMachine.of(done.design().plan(), machine), result);
@@ -885,6 +916,17 @@ public final class ExportViewModel {
         if (!before.equals(now)) {
             forgetResults();
             destination.set(now == null ? null : new Destination.Machine(now));
+            update();
+        }
+    }
+
+    /**
+     * A design that is opened while the window is up, as the menu of a Mac allows, is not one that the person chose to
+     * send. The machine has to be chosen for it, or a key that is still held could send it.
+     */
+    private void letGoOfTheMachine() {
+        if (shown && destination.get() instanceof Destination.Machine) {
+            destination.set(null);
             update();
         }
     }

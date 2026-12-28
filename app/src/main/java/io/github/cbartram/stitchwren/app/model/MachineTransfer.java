@@ -31,8 +31,10 @@ final class MachineTransfer implements SendProgress {
      * @param storedAs    the name that the machine gave an accepted design, when that could be told
      * @param failure     why it wasn't sent, only for {@link Kind#NOT_SENT} and then never null
      * @param searchAgain whether "Find my machine" may help
+     * @param refused     whether an {@link Kind#UNCERTAIN} end came with a refusal of the machine
      */
-    record End(Kind kind, Optional<String> storedAs, SendResult.NotSent failure, boolean searchAgain) {
+    record End(Kind kind, Optional<String> storedAs, SendResult.NotSent failure, boolean searchAgain,
+               boolean refused) {
     }
 
     enum Kind {
@@ -96,7 +98,7 @@ final class MachineTransfer implements SendProgress {
         } catch (RuntimeException | Error e) {
             // The design may be there, whatever went wrong in this program.
             LOG.log(System.Logger.Level.ERROR, "Sending failed", e);
-            return new End(Kind.UNCERTAIN, Optional.empty(), null, false);
+            return new End(Kind.UNCERTAIN, Optional.empty(), null, false, false);
         } finally {
             synchronized (lock) {
                 thread = null;
@@ -107,16 +109,17 @@ final class MachineTransfer implements SendProgress {
 
     private End end(MachineSender.Delivery delivery) {
         return switch (delivery.result()) {
-            case SendResult.Accepted accepted -> new End(Kind.ACCEPTED, accepted.storedAs(), null, false);
+            case SendResult.Accepted accepted -> new End(Kind.ACCEPTED, accepted.storedAs(), null, false, false);
             case SendResult.NotSent failure -> state.get() == State.CANCELLED
                     ? stopped()
-                    : new End(Kind.NOT_SENT, Optional.empty(), failure, delivery.searchAgain());
-            case SendResult.Uncertain _ -> new End(Kind.UNCERTAIN, Optional.empty(), null, delivery.searchAgain());
+                    : new End(Kind.NOT_SENT, Optional.empty(), failure, delivery.searchAgain(), false);
+            case SendResult.Uncertain open ->
+                    new End(Kind.UNCERTAIN, Optional.empty(), null, delivery.searchAgain(), open.refused());
         };
     }
 
     private static End stopped() {
-        return new End(Kind.STOPPED, Optional.empty(), null, false);
+        return new End(Kind.STOPPED, Optional.empty(), null, false, false);
     }
 
     /** The one step from asking to sending. From a yes on, a cancel does nothing. */

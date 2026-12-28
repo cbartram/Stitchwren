@@ -87,17 +87,92 @@ class ExportSendTest {
     }
 
     @Test
-    void openingAndChoosingContactNothingAndTheMachineIsNeverChosenByItself() throws Exception {
+    void withoutADriveTheMachineIsChosenAndNothingIsContacted() throws Exception {
         open(square(0));
 
         export.start();
+        assertThat(export.destinationProperty().get()).isNull();
         export.showDrives(List.of());
 
-        assertThat(export.destinationProperty().get()).isNull();
-        export.chooseMachine();
         assertThat(export.destinationProperty().get()).isEqualTo(new Destination.Machine(MACHINE));
         assertThat(export.canSaveProperty().get()).isTrue();
         assertThat(given).isEmpty();
+    }
+
+    @Test
+    void aDriveThatIsThereStaysTheFirstChoice() throws Exception {
+        open(square(0));
+        export.start();
+
+        export.showDrives(List.of(stick()));
+
+        assertThat(export.destinationProperty().get()).isEqualTo(new Destination.Drive(stick()));
+    }
+
+    @Test
+    void aDriveThatIsPluggedInLaterChangesNothingAndNoneThatLeavesGivesWayToTheMachine() throws Exception {
+        open(square(0));
+        export.start();
+        export.showDrives(List.of());
+
+        export.showDrives(List.of(stick()));
+        assertThat(export.destinationProperty().get()).isEqualTo(new Destination.Machine(MACHINE));
+
+        export.start();
+        export.showDrives(List.of(stick()));
+        export.showDrives(List.of());
+        assertThat(export.destinationProperty().get()).isNull();
+    }
+
+    @Test
+    void lookingForTheMachineAndGivingUpLeavesTheDriveChosen() throws Exception {
+        open(square(0));
+        export.start();
+        export.showDrives(List.of(stick()));
+
+        export.lookForMachine(() -> false);
+        export.lookForMachine(() -> {
+            memory.forget();
+            return false;
+        });
+        export.lookForMachine(() -> {
+            memory.remember(machine("192.168.1.77", "Sewing room", MACHINE.fingerprint()));
+            return false;
+        });
+
+        assertThat(export.destinationProperty().get()).isEqualTo(new Destination.Drive(stick()));
+    }
+
+    @Test
+    void forgettingOrANewAddressLeavesAFolderChosen() throws Exception {
+        open(square(0));
+        export.start();
+        export.select(new Destination.Folder(computer));
+
+        memory.remember(machine("192.168.1.77", "Sewing room", MACHINE.fingerprint()));
+        memory.forget();
+
+        assertThat(export.destinationProperty().get()).isEqualTo(new Destination.Folder(computer));
+    }
+
+    @Test
+    void aMachineThatWasPickedAndConfirmedIsTaken() throws Exception {
+        open(square(0));
+        export.start();
+        export.showDrives(List.of(stick()));
+        RememberedMachine other = machine("192.168.1.60", "Other", "b".repeat(64));
+
+        export.lookForMachine(() -> {
+            memory.remember(other);
+            return true;
+        });
+
+        assertThat(export.destinationProperty().get()).isEqualTo(new Destination.Machine(other));
+        assertThat(given).isEmpty();
+    }
+
+    private Volume stick() {
+        return new Volume("1", "STICK", computer, "FAT32", 100, 50);
     }
 
     @Test
@@ -406,6 +481,32 @@ class ExportSendTest {
         assertThat(export.destinationProperty().get()).isEqualTo(new Destination.Machine(MACHINE));
         waitingToSend.remove().run();
         assertThat(export.sentProperty().get().kind()).isEqualTo(Sent.Kind.ACCEPTED);
+    }
+
+    @Test
+    void aDesignThatIsOpenedWhileTheWindowIsUpIsNotOneKeyFromBeingSent() throws Exception {
+        ready(square(0));
+
+        designs.open(Files.write(computer.resolve("daisy.pes"),
+                new PesCodec().write(square(3), new WriteOptions("x"))));
+
+        assertThat(export.destinationProperty().get()).isNull();
+        assertThat(export.canSaveProperty().get()).isFalse();
+        export.save();
+        assertThat(given).isEmpty();
+    }
+
+    @Test
+    void aRefusalThatCameTooLateToBeSureSaysToLookFirst() throws Exception {
+        ready(square(0));
+        answer = _ -> new SendResult.Uncertain("the machine answered HTTP 400", true);
+
+        export.save();
+
+        assertThat(export.sentProperty().get().kind()).isEqualTo(Sent.Kind.UNCERTAIN);
+        assertThat(export.sentProperty().get().message()).contains("refusal").contains("look on the machine")
+                .doesNotContain("400");
+        assertThat(export.canSaveProperty().get()).isFalse();
     }
 
     @Test

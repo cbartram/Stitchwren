@@ -67,7 +67,9 @@ Where new features fit:
   threads, so resetting threads never brings back a problem that was fixed. Opening a design forgets them.
 
 ## Send to the machine
-The dialog offers the remembered machine as one more place. Nothing is contacted until the person clicks **Send**.
+The dialog offers the remembered machine as one more place, and chooses it when it opens and there is no drive.
+Nothing is contacted until the person clicks **Send**. A held Enter presses nothing twice (`HeldEnter`), and on a Mac
+the menu item "Find my machine" goes the way of the dialog's button while the dialog is open.
 
 * The machine gets the same checked PES bytes as a drive. DST is not offered for it, because it holds no colors.
 * `ExportViewModel.Wireless` holds what sending needs: `RememberedMachines`, a `MachineSending` (the app passes

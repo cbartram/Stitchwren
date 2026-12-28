@@ -18,15 +18,19 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.Executor;
-import java.util.function.Predicate;
+import java.util.function.Function;
 import javafx.application.Platform;
 import javafx.beans.InvalidationListener;
 import javafx.beans.Observable;
 import javafx.beans.binding.Bindings;
+import javafx.beans.property.BooleanProperty;
+import javafx.beans.property.SimpleBooleanProperty;
 import javafx.beans.value.ObservableBooleanValue;
 import javafx.beans.value.ObservableValue;
 import javafx.event.ActionEvent;
 import javafx.geometry.Orientation;
+import javafx.geometry.Point2D;
+import javafx.geometry.Rectangle2D;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonBar;
@@ -40,11 +44,14 @@ import javafx.scene.control.TextField;
 import javafx.scene.control.ToggleGroup;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
+import javafx.scene.input.MouseEvent;
+import javafx.scene.input.ScrollEvent;
 import javafx.scene.control.Tooltip;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import javafx.stage.DirectoryChooser;
+import javafx.stage.Screen;
 import javafx.stage.Window;
 import javafx.stage.WindowEvent;
 
@@ -54,11 +61,16 @@ import javafx.stage.WindowEvent;
  */
 final class ExportDialog extends Dialog<Void> {
     private static final double WIDTH = 500;
+    /** The height of what is between the title and the buttons, where the screen has room for it. */
+    private static final double HEIGHT = 650;
+    private static final double LEAST_HEIGHT = 300;
+    /** What the title, the buttons and a little air around the window take of the screen. */
+    private static final double AROUND = 130;
 
     private final ExportViewModel model;
     private final DesignViewModel designs;
     private final Executor background;
-    private final Predicate<Window> findMachine;
+    private final Function<Window, MachineFinding.Closed> findMachine;
     private final VBox machineChoice = new VBox(6);
     private final VBox places = new VBox(6);
     private final ToggleGroup placeChoice = new ToggleGroup();
@@ -72,15 +84,17 @@ final class ExportDialog extends Dialog<Void> {
     private final FindingList findings;
     private final List<Runnable> detach = new ArrayList<>();
     private Path folder;
+    private VBox content;
+    /** The part of the screen that the dialog has to stay inside of. */
+    private Rectangle2D screen;
     private Button stop;
     private final HeldEnter enter = new HeldEnter();
 
     /**
-     * @param findMachine opens "Find my machine" over a window, returns when it is closed, and says whether Enter was
-     *                    still down then
+     * @param findMachine opens "Find my machine" over a window, returns when it is closed, and says how it was left
      */
     ExportDialog(Window owner, ExportViewModel model, DesignViewModel designs, Executor background,
-                 Predicate<Window> findMachine) {
+                 Function<Window, MachineFinding.Closed> findMachine) {
         this.findMachine = findMachine;
         this.model = model;
         this.designs = designs;
@@ -150,17 +164,24 @@ final class ExportDialog extends Dialog<Void> {
         scroll.setPrefViewportHeight(120);
         VBox.setVgrow(scroll, Priority.ALWAYS);
 
-        VBox content = new VBox(10, scroll, belowPart(noticePart(), blockedPart(), questionPart(), outcomePart(),
+        content = new VBox(10, scroll, belowPart(noticePart(), blockedPart(), questionPart(), outcomePart(),
                 sentPart(), heldPart(), stuckPart()));
         content.setPrefWidth(WIDTH);
         // The window doesn't grow with what a save or a send says. The parts above and below share this height.
-        content.setPrefHeight(460);
+        fitInto(screenOf(owner).getVisualBounds());
         content.setMinHeight(0);
         getDialogPane().setContent(content);
         for (String sheet : List.of("main-window.css", "design-facts.css", "export.css")) {
             getDialogPane().getStylesheets().add(ExportDialog.class.getResource(sheet).toExternalForm());
         }
-        setOnShown(_ -> Platform.runLater(this::focusPlace));
+        setOnShown(_ -> {
+            // It opens beside the main window, which may be near an edge of the screen.
+            Point2D inside = keptInside(new Rectangle2D(getX(), getY(), getWidth(), getHeight()), screen);
+            setX(inside.getX());
+            setY(inside.getY());
+            Platform.runLater(this::focusPlace);
+        });
+        keepPlacesInView(scroll);
         watch(this::describeOutcome, model.savedProperty());
         watch(this::describeOutcome, model.sentProperty());
         watch(this::describeOutcome, model.ejectedProperty());
@@ -171,6 +192,76 @@ final class ExportDialog extends Dialog<Void> {
                 Platform.runLater(this::focusAfterStep);
             }
         }, model.busyProperty());
+    }
+
+    /** As high as there is room for, so that the buttons stay on the screen. */
+    static double contentHeight(double screenHeight) {
+        return Math.clamp(screenHeight - AROUND, LEAST_HEIGHT, HEIGHT);
+    }
+
+    /** Takes its height from the screen that it is going to be on. */
+    void fitInto(Rectangle2D visible) {
+        screen = visible;
+        content.setPrefHeight(contentHeight(visible.getHeight()));
+    }
+
+    /** Where a window has to be so that it is inside the screen. One that is too large starts at the top and left. */
+    static Point2D keptInside(Rectangle2D window, Rectangle2D screen) {
+        return new Point2D(
+                Math.max(screen.getMinX(), Math.min(window.getMinX(), screen.getMaxX() - window.getWidth())),
+                Math.max(screen.getMinY(), Math.min(window.getMinY(), screen.getMaxY() - window.getHeight())));
+    }
+
+    private static Screen screenOf(Window owner) {
+        return owner == null ? Screen.getPrimary() : Screen
+                .getScreensForRectangle(owner.getX(), owner.getY(), owner.getWidth(), owner.getHeight())
+                .stream()
+                .findFirst()
+                .orElse(Screen.getPrimary());
+    }
+
+    /**
+     * Takes over an Enter that opened the dialog and may still be held, so that it presses nothing here.
+     */
+    void openedWithEnter(boolean held) {
+        enter.carriedOver(held);
+    }
+
+    /**
+     * Puts the list of places at the top of the form once for each new result. The result takes its room over several
+     * passes of the layout, so the heights are followed until the person scrolls, clicks or presses a key.
+     */
+    private void keepPlacesInView(ScrollPane scroll) {
+        BooleanProperty following = new SimpleBooleanProperty();
+        Runnable place = () -> Platform.runLater(() -> {
+            if (following.get()) {
+                showPlaces(scroll);
+            }
+        });
+        for (var result : List.of(model.savedProperty(), model.sentProperty())) {
+            watch(() -> {
+                if (result.get() != null) {
+                    following.set(true);
+                    place.run();
+                }
+            }, result);
+        }
+        // Not the viewport bounds or those of the places, which also change with scrolling and with the focus.
+        scroll.heightProperty().addListener((_, _, _) -> place.run());
+        ((Region) scroll.getContent()).heightProperty().addListener((_, _, _) -> place.run());
+        for (var own : List.of(KeyEvent.KEY_PRESSED, MouseEvent.MOUSE_PRESSED, ScrollEvent.SCROLL)) {
+            getDialogPane().addEventFilter(own, _ -> following.set(false));
+        }
+    }
+
+    private void showPlaces(ScrollPane scroll) {
+        if (model.busyProperty().get()) {
+            return;
+        }
+        double range = scroll.getContent().getLayoutBounds().getHeight() - scroll.getViewportBounds().getHeight();
+        if (range > 0) {
+            scroll.setVvalue(Math.clamp(places.getBoundsInParent().getMinY() / range, 0, 1));
+        }
     }
 
     /** What stands below the form, in an area of its own that scrolls when there is much to say. */
@@ -335,6 +426,12 @@ final class ExportDialog extends Dialog<Void> {
         model.drivesProperty().addListener(first);
         detach.add(() -> model.drivesProperty().removeListener(first));
         watch(this::showChoice, model.destinationProperty());
+        watch(() -> {
+            // The machine that is chosen when there is no drive takes the focus along, when nobody moved it yet.
+            if (toMachine() && folderChoice.isFocused()) {
+                Platform.runLater(this::focusPlace);
+            }
+        }, model.destinationProperty());
         return places;
     }
 
@@ -370,17 +467,29 @@ final class ExportDialog extends Dialog<Void> {
         }
     }
 
+    /**
+     * Opens "Find my machine" over this window, and then takes the machine that was picked there, if one was. Does nothing while a save
+     * or a send runs, like the button that leads here.
+     */
+    void findMachine() {
+        if (model.busyProperty().get()) {
+            return;
+        }
+        model.lookForMachine(() -> {
+            MachineFinding.Closed closed = findMachine.apply(getDialogPane().getScene().getWindow());
+            // Enter may still be held from picking the machine, and must not go on to press "Send".
+            enter.carriedOver(closed.enterDown());
+            return closed.picked();
+        });
+        // The button that led here may be gone, and the focus must not end up on "Send" by itself.
+        if (toMachine() && placeChoice.getSelectedToggle() instanceof RadioButton chosen) {
+            chosen.requestFocus();
+        }
+    }
+
     private Button findButton() {
         Button find = new Button("Find my machine…");
-        find.setOnAction(_ -> {
-            // Enter may still be held from picking the machine, and must not go on to press "Send".
-            enter.carriedOver(findMachine.test(getDialogPane().getScene().getWindow()));
-            model.chooseMachine();
-            // The button may be gone now, and the focus must not end up on "Send" by itself.
-            if (toMachine() && placeChoice.getSelectedToggle() instanceof RadioButton chosen) {
-                chosen.requestFocus();
-            }
-        });
+        find.setOnAction(_ -> findMachine());
         return find;
     }
 
@@ -568,9 +677,9 @@ final class ExportDialog extends Dialog<Void> {
         why.setMinHeight(Region.USE_PREF_SIZE);
         Button again = new Button("Let me send it again");
         again.setOnAction(_ -> {
-            // Away from here before the box hides. "Send" takes a click or the Tab key of its own.
-            close.requestFocus();
             model.allowSendingAgain();
+            // Later, when "Send" is on again. A held Enter doesn't count a second time, so it takes a new press.
+            Platform.runLater(() -> (save.isDisabled() ? close : save).requestFocus());
         });
         VBox box = new VBox(8, why, again);
         box.getStyleClass().addAll("export-box", "running");

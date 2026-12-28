@@ -204,42 +204,59 @@ public final class MachineClient {
     }
 
     /**
-     * How a send ended when the answer doesn't say that the machine took the design. Once the whole design has gone
-     * over, only HTTP 204 or the error code 0 are clear, since nobody knows what a machine means by anything else.
+     * How a send ended when the answer doesn't say that the machine took the design. From the first byte of the design
+     * on, only HTTP 204 or the error code 0 after the whole design are clear. Nobody knows what a machine kept when it
+     * answers anything else, also a refusal before it had everything.
      */
     static Optional<SendResult> notAccepted(Connection.Exchange exchange) {
         HttpAnswer answer = exchange.answer();
         int status = answer.status();
-        if (!exchange.sentWhole()) {
-            return Optional.of(new SendResult.NotSent(new Failure.Refused(
-                    "The machine refused the design (HTTP " + status + "). " + Failure.Refused.NEXT_STEP)));
-        }
-        if (status == 204) {
+        if (exchange.sentWhole() && status == 204) {
             return Optional.empty();
         }
         String said = "the machine answered HTTP " + status;
+        // A time limit of the machine is no refusal of the design.
+        boolean refused = status >= 400 && status < 500 && status != 408;
         if (status == 200) {
             var xml = MachineAnswers.status(answer.body(), answer.endsWithClose());
-            if (xml.isPresent() && xml.get().errorCode() == 0) {
+            if (exchange.sentWhole() && xml.isPresent() && xml.get().errorCode() == 0) {
                 return Optional.empty();
             }
+            refused = xml.isPresent() && xml.get().errorCode() != 0;
             said += xml.map(code -> " with its error code " + code.errorCode())
                     .orElse(" without saying whether it took the design");
+        }
+        if (!exchange.sentWhole()) {
+            said += " before it had the whole design";
         }
         if (status == 500) {
             said += ". It had just answered the question about its memory. Keep what --verbose printed for us, and "
                     + "don't send again only to get it";
         }
-        return Optional.of(new SendResult.Uncertain(said));
+        return Optional.of(new SendResult.Uncertain(said, refused));
     }
 
-    /** The one design that wasn't there before. Failing to ask changes nothing about the send. */
+    /**
+     * The one design that wasn't there before. It is asked once, in the form that the machine answered before, and
+     * everything about it has to fit into a few seconds. Whatever goes wrong changes nothing about the send.
+     */
     private Optional<String> newName(Session session, MachineStatus before) {
-        try {
-            List<String> added = new ArrayList<>(askStatus(session).designs());
+        try (Connection connection = connect(session, timeouts.name(), true)) {
+            var request = MachineRequests.status(session.host, session.form, MachineClient::randomHex);
+            traceRequest(request);
+            HttpAnswer answer = exchange(connection, request, SendProgress.NONE).answer();
+            if (answer.status() != 200) {
+                return Optional.empty();
+            }
+            var now = MachineAnswers.status(answer.body(), answer.endsWithClose())
+                    .filter(status -> status.errorCode() == 0);
+            if (now.isEmpty()) {
+                return Optional.empty();
+            }
+            List<String> added = new ArrayList<>(now.get().status().designs());
             before.designs().forEach(added::remove);
             return added.size() == 1 ? Optional.of(added.getFirst()) : Optional.empty();
-        } catch (Stop stop) {
+        } catch (Stop | IOException | RuntimeException e) {
             return Optional.empty();
         }
     }
@@ -448,11 +465,15 @@ public final class MachineClient {
 
     /** Connects and compares the certificate. When a send finds a changed one, no request goes out. */
     private Connection connect(Session session, java.time.Duration whole) throws Stop {
+        return connect(session, whole, false);
+    }
+
+    private Connection connect(Session session, java.time.Duration whole, boolean fromTheStart) throws Stop {
         String address = session.address.getHostAddress();
         trace("Connecting to " + address + ", port " + network.port());
         Connection connection;
         try {
-            connection = Connection.open(session.address, network.port(), timeouts.connect(), whole);
+            connection = Connection.open(session.address, network.port(), timeouts.connect(), whole, fromTheStart);
         } catch (SSLException e) {
             trace("! " + e);
             if (String.valueOf(e.getMessage()).contains("parse server certificates")) {

@@ -63,9 +63,12 @@ public final class MachineText {
         return "You stopped it, so " + file + " wasn't sent.";
     }
 
-    static String uncertain(String file, RememberedMachine machine) {
-        return file + " may or may not be on " + name(machine) + ", because no clear answer came back. Before you send "
-                + "it again, look on the machine " + AMONG + ". " + OWN_NAME + " " + UNSURE;
+    static String uncertain(String file, RememberedMachine machine, boolean refused) {
+        String why = refused
+                ? ". The machine answered with a refusal, but the design was already on its way. "
+                : ", because no clear answer came back. ";
+        return file + " may or may not be on " + name(machine) + why + "Before you send it again, look on the machine "
+                + AMONG + ". " + OWN_NAME + " " + UNSURE;
     }
 
     static String held(boolean accepted) {

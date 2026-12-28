@@ -51,12 +51,22 @@ final class Connection implements AutoCloseable {
         this.plain = plain;
     }
 
-    static Connection open(InetAddress address, int port, Duration connect, Duration whole) throws IOException {
+    /**
+     * @param whole      for all that is said on the connection, from the handshake on
+     * @param fromTheStart whether {@code whole} already runs while the connection is made
+     */
+    static Connection open(InetAddress address, int port, Duration connect, Duration whole, boolean fromTheStart)
+            throws IOException {
         // A plain socket would follow the system properties for a proxy.
         Connection connection = new Connection(new Socket(Proxy.NO_PROXY));
         try {
+            if (fromTheStart) {
+                connection.watch(whole);
+            }
             connection.plain.connect(new InetSocketAddress(address, port), Math.toIntExact(connect.toMillis()));
-            connection.watch(whole);
+            if (!fromTheStart) {
+                connection.watch(whole);
+            }
             connection.handshake(address, port);
             return connection;
         } catch (IOException e) {
@@ -129,7 +139,7 @@ final class Connection implements AutoCloseable {
 
     /**
      * Sends the request and reads the answer. When the request can't be sent whole, only a refusal counts as an answer,
-     * since a machine may say no before it has read everything.
+     * since a machine may say no before it has read everything. It says nothing about what the machine kept.
      */
     static Exchange converse(MachineRequests.Request request, OutputStream out, InputStream in,
                              SendProgress progress) throws IOException {

@@ -156,7 +156,7 @@ final class MachineCommand implements Callable<Integer> {
                 spec.commandLine().getErr().println("The design was NOT sent.");
                 yield explain(failure, verbose, allowed != null);
             }
-            case SendResult.Uncertain(String detail) -> {
+            case SendResult.Uncertain(String detail, var _) -> {
                 spec.commandLine().getErr().println("Nobody knows whether the design arrived: " + detail + ".\n"
                         + "Look at the machine before you send it again. Stitchwren did not send it a second time.");
                 yield UNCERTAIN;
