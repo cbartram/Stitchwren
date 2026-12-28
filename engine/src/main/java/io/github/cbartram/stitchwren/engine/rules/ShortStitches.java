@@ -93,7 +93,7 @@ public final class ShortStitches {
             }
             line.mergeInto(commands);
             commands.addAll(jumps);
-            blocks.add(new StitchBlock(block.thread(), commands));
+            blocks.add(block.withCommands(commands));
         }
         return new StitchPlan(blocks);
     }

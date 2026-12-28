@@ -1,6 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package io.github.cbartram.stitchwren.app.print;
 
+import io.github.cbartram.stitchwren.core.Command;
+import io.github.cbartram.stitchwren.core.Point;
+import io.github.cbartram.stitchwren.core.StitchBlock;
+import io.github.cbartram.stitchwren.core.StitchPlan;
+import io.github.cbartram.stitchwren.engine.validate.Correction;
+import io.github.cbartram.stitchwren.engine.validate.Finding;
+import io.github.cbartram.stitchwren.engine.validate.Fix;
+import io.github.cbartram.stitchwren.engine.validate.Severity;
+import java.util.ArrayDeque;
+import java.util.Queue;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.cbartram.stitchwren.app.model.DesignViewModel;
@@ -36,6 +46,57 @@ class PrintViewModelTest {
                 new PesCodec().write(Designs.rectangle(-20, -20, 20, 20, 2), new WriteOptions("rose")));
         designs.open(file);
         model.start();
+    }
+
+    @Test
+    void neverShowsOrPrintsAPlanThatIsOlderThanTheDesign() throws Exception {
+        Queue<Runnable> waiting = new ArrayDeque<>();
+        DesignViewModel large = new DesignViewModel(DesignFiles::read, waiting::add, Runnable::run);
+        Path file = Files.write(folder.resolve("large.pes"),
+                new PesCodec().write(manyStitches(25_000), new WriteOptions("large")));
+        large.open(file);
+        waiting.remove().run();
+        PrintViewModel dialog =
+                new PrintViewModel(large, machines, Designs.MEASURE, Runnable::run, Runnable::run, PaperSize.A4);
+        dialog.start();
+        Finding merge = new Finding(Severity.WARNING, "SHORT_STITCH", "Short",
+                Optional.of(Fix.of(new Correction.MergeShortStitches())));
+
+        for (int round = 0; round < 2; round++) {
+            assertThat(dialog.canPrintProperty().get()).isTrue();
+
+            large.applyFix(merge, large.planProperty().get());
+
+            assertThat(dialog.canPrintProperty().get()).isFalse();
+            assertThat(dialog.templateProperty().get()).isNull();
+            assertThat(dialog.messageProperty().get()).isEqualTo("Working out the design…");
+            dialog.paperProperty().set(round == 0 ? PaperSize.LETTER : PaperSize.A4);
+            assertThat(dialog.messageProperty().get()).isEqualTo("Working out the design…");
+            dialog.print(printer);
+            assertThat(printer.askedFor).isEmpty();
+
+            waiting.remove().run();
+        }
+        assertThat(dialog.canPrintProperty().get()).isTrue();
+
+        // Taken back before its plan was there, so the plan on screen is the one of the design again.
+        large.undoFix();
+        large.undoFix();
+        waiting.remove().run();
+        waiting.clear();
+        large.applyFix(merge, large.planProperty().get());
+        large.undoFix();
+
+        assertThat(dialog.canPrintProperty().get()).isTrue();
+        assertThat(dialog.messageProperty().get()).doesNotContain("Working out");
+    }
+
+    private static StitchPlan manyStitches(int count) {
+        List<Command> commands = new ArrayList<>();
+        for (int i = 0; i < count; i++) {
+            commands.add(new Command.Stitch(new Point(i % 100 * 0.4 - 20, i / 100 % 100 * 0.4 - 20)));
+        }
+        return new StitchPlan(List.of(new StitchBlock(new ThreadColor(0, "", "", ""), commands)));
     }
 
     @Test

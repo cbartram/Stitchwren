@@ -2,6 +2,7 @@
 package io.github.cbartram.stitchwren.engine.rules;
 
 import io.github.cbartram.stitchwren.core.Command;
+import io.github.cbartram.stitchwren.core.ObjectId;
 import io.github.cbartram.stitchwren.core.StitchBlock;
 import io.github.cbartram.stitchwren.core.StitchPlan;
 import java.util.ArrayList;
@@ -28,7 +29,7 @@ public final class ThreadBlocks {
         for (StitchBlock block : plan.blocks()) {
             carried.addAll(block.commands());
             if (block.stitchCount() > 0) {
-                blocks.add(new StitchBlock(block.thread(), carried));
+                blocks.add(block.withCommands(carried));
                 carried.clear();
             }
         }
@@ -39,7 +40,7 @@ public final class ThreadBlocks {
             StitchBlock last = blocks.removeLast();
             List<Command> commands = new ArrayList<>(last.commands());
             commands.addAll(carried);
-            blocks.add(new StitchBlock(last.thread(), commands));
+            blocks.add(last.withCommands(commands));
         }
         return new StitchPlan(blocks);
     }
@@ -47,26 +48,32 @@ public final class ThreadBlocks {
     /**
      * Joins neighboring blocks that use the same thread, so the machine doesn't stop between them. Two threads with
      * the same color but another name, brand or code stay apart. A trim goes right after the last stitch of the first
-     * block, because the thread was cut before the next block and must not be dragged along.
+     * block, because the thread was cut before the next block and must not be dragged along. A joined block of more than
+     * one object belongs to none.
      */
     public static StitchPlan mergeNeighbors(StitchPlan plan) {
         List<StitchBlock> blocks = new ArrayList<>();
         List<Command> commands = new ArrayList<>();
         StitchBlock first = null;
+        ObjectId id = ObjectId.NONE;
         boolean uncut = false;
         int afterLastStitch = 0;
         for (StitchBlock block : plan.blocks()) {
             if (first != null && !first.thread().equals(block.thread())) {
-                blocks.add(new StitchBlock(first.thread(), commands));
+                blocks.add(new StitchBlock(first.thread(), id, commands));
                 commands = new ArrayList<>();
                 first = null;
                 uncut = false;
             }
             if (first == null) {
                 first = block;
+                id = block.objectId();
             } else if (uncut && block.stitchCount() > 0) {
                 commands.add(afterLastStitch, new Command.Trim());
                 uncut = false;
+            }
+            if (!block.objectId().equals(id)) {
+                id = ObjectId.NONE;
             }
             for (Command command : block.commands()) {
                 commands.add(command);
@@ -79,7 +86,7 @@ public final class ThreadBlocks {
             }
         }
         if (first != null) {
-            blocks.add(new StitchBlock(first.thread(), commands));
+            blocks.add(new StitchBlock(first.thread(), id, commands));
         }
         return new StitchPlan(blocks);
     }

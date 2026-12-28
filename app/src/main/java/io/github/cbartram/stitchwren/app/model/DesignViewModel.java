@@ -3,10 +3,20 @@ package io.github.cbartram.stitchwren.app.model;
 
 import io.github.cbartram.stitchwren.app.recolor.ChartMatch;
 import io.github.cbartram.stitchwren.app.recolor.Recolor;
-import io.github.cbartram.stitchwren.core.StitchBlock;
+import io.github.cbartram.stitchwren.core.ObjectId;
 import io.github.cbartram.stitchwren.core.StitchPlan;
-import io.github.cbartram.stitchwren.engine.validate.Finding;
 import io.github.cbartram.stitchwren.core.ThreadColor;
+import io.github.cbartram.stitchwren.engine.document.BlockRef;
+import io.github.cbartram.stitchwren.engine.document.DesignObject;
+import io.github.cbartram.stitchwren.engine.document.Document;
+import io.github.cbartram.stitchwren.engine.document.FileBytes;
+import io.github.cbartram.stitchwren.engine.document.ImportedDesign;
+import io.github.cbartram.stitchwren.engine.document.PlanChain;
+import io.github.cbartram.stitchwren.engine.document.SourceFile;
+import io.github.cbartram.stitchwren.engine.document.Stitched;
+import io.github.cbartram.stitchwren.engine.validate.Correction;
+import io.github.cbartram.stitchwren.engine.validate.Finding;
+import io.github.cbartram.stitchwren.engine.validate.Fix;
 import io.github.cbartram.stitchwren.files.DesignFiles;
 import io.github.cbartram.stitchwren.formats.DecodedDesign;
 import io.github.cbartram.stitchwren.formats.DesignCodecs;
@@ -16,12 +26,17 @@ import java.nio.file.FileSystemException;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.Executor;
+import java.util.function.Function;
 import java.util.function.Predicate;
-import java.util.stream.IntStream;
+import java.util.stream.Collectors;
 import javafx.beans.property.ReadOnlyBooleanProperty;
 import javafx.beans.property.ReadOnlyBooleanWrapper;
 import javafx.beans.property.ReadOnlyIntegerProperty;
@@ -30,12 +45,17 @@ import javafx.beans.property.ReadOnlyObjectProperty;
 import javafx.beans.property.ReadOnlyObjectWrapper;
 
 /**
- * The open design and the selected block. Every method is called on the user interface thread, and every property
- * changes on it.
+ * The open design and the selected block. What a person changes is kept in a {@link Document}, and the plan is worked
+ * out from it. Every method is called on the user interface thread, and every property changes on it.
  */
 public final class DesignViewModel {
     /** The value of the selected block when no block is selected. */
     public static final int NO_BLOCK = -1;
+    /**
+     * A plan with up to this many stitches is worked out at once. A larger one that needs work on its points is worked
+     * out in the background.
+     */
+    static final int QUICK_STITCHES = 20_000;
 
     private final DesignReader reader;
     private final Executor background;
@@ -47,12 +67,25 @@ public final class DesignViewModel {
     private final ReadOnlyBooleanWrapper loading = new ReadOnlyBooleanWrapper(this, "loading");
     private final ReadOnlyBooleanWrapper recolored = new ReadOnlyBooleanWrapper(this, "recolored");
     private final ReadOnlyObjectWrapper<List<String>> fixed = new ReadOnlyObjectWrapper<>(this, "fixed", List.of());
-    private Recolor recolor = Recolor.NONE;
-    /** The fixes that were applied, in their order. They are made again on top of the chosen threads. */
-    private final List<Finding> fixes = new ArrayList<>();
-    /** For each block of the shown plan, the blocks of the design as read that it is made of. */
-    private List<List<Integer>> origins = List.of();
+    private final ReadOnlyObjectWrapper<Document> document =
+            new ReadOnlyObjectWrapper<>(this, "document", Document.EMPTY);
+    private final ReadOnlyBooleanWrapper working = new ReadOnlyBooleanWrapper(this, "working");
+    /** The document of the design that was opened, before any change, and its plan. */
+    private Document asOpened = Document.EMPTY;
+    private Stitched asRead = Stitched.EMPTY;
+    /** For each block of the shown plan, the source blocks that it is made of. */
+    private List<List<BlockRef>> origins = List.of();
+    /** The document that the shown plan was worked out from. */
+    private Document shownDocument = Document.EMPTY;
+    /** The changes since then whose plan isn't there yet, the oldest first. */
+    private final Deque<Document> unshown = new ArrayDeque<>();
+    /** Works out the plan of a document. */
+    private final Function<Document, Stitched> chain;
+    /** Whether the shown plan is one of an older document. */
+    private boolean behind;
     private long latestRequest;
+    /** Read in the background to skip a plan that nobody waits for anymore. */
+    private volatile long latestPlan;
     /** The plan that was last saved with its threads, or null when this design wasn't saved like that. */
     private StitchPlan savedPlan;
     /** The plan that was last saved to a file without threads, or null. */
@@ -72,10 +105,16 @@ public final class DesignViewModel {
     }
 
     /**
-     * @param background    runs the reading of files
+     * @param background    runs the reading of files and the working out of large plans
      * @param userInterface runs what changes the properties
      */
     public DesignViewModel(DesignReader reader, Executor background, Executor userInterface) {
+        this(reader, background, userInterface, PlanChain::run);
+    }
+
+    DesignViewModel(DesignReader reader, Executor background, Executor userInterface,
+                    Function<Document, Stitched> chain) {
+        this.chain = chain;
         this.reader = reader;
         this.background = background;
         this.userInterface = userInterface;
@@ -134,15 +173,20 @@ public final class DesignViewModel {
      */
     public Optional<Unsaved> unsavedChanges() {
         OpenDesign open = design.get();
-        if (open == null || plan.get().equals(savedPlan)) {
+        if (open == null) {
+            return Optional.empty();
+        }
+        Stitched latest = behind ? attempt(document.get()) : null;
+        StitchPlan current = latest == null ? plan.get() : latest.plan();
+        if (current.equals(savedPlan)) {
             return Optional.empty();
         }
         boolean replaced = open.file().equals(replacedFile);
-        if (!replaced && plan.get().equals(open.plan())) {
+        if (!replaced && current.equals(open.plan())) {
             return Optional.empty();
         }
-        boolean threads = !recolor.apply(open.plan()).equals(open.plan());
-        boolean stitchesSaved = plan.get().equals(savedWithoutThreads);
+        boolean threads = isRecolored(document.get());
+        boolean stitchesSaved = current.equals(savedWithoutThreads);
         if (stitchesSaved && !threads) {
             return Optional.empty();
         }
@@ -203,24 +247,30 @@ public final class DesignViewModel {
     /** Sews one block with another thread. A number without a block changes nothing. */
     public void recolorBlock(int block, ThreadColor thread) {
         if (block >= 0 && block < blockCount()) {
-            show(recolor.with(design.get().plan(), origins.get(block), thread));
+            recolor(origins.get(block), thread);
         }
     }
 
     /** Sews every block that now has the same thread as this one with another thread. */
     public void recolorThread(int block, ThreadColor thread) {
         if (block >= 0 && block < blockCount()) {
-            List<Integer> blocks = Recolor.sameThread(plan.get(), block).stream()
+            recolor(Recolor.sameThread(plan.get(), block).stream()
                     .flatMap(same -> origins.get(same).stream())
-                    .toList();
-            show(recolor.with(design.get().plan(), blocks, thread));
+                    .toList(), thread);
         }
     }
 
     /** Takes over a suggestion, unless the plan it was made for isn't shown any more. */
     public void applyMatch(ChartMatch match) {
-        if (match.before() == plan.get()) {
-            show(recolor.swapped(design.get().plan(), match.swaps()));
+        if (match.before() == plan.get() && !behind) {
+            Document next = document.get();
+            for (DesignObject object : next.objects()) {
+                if (object instanceof ImportedDesign imported) {
+                    Recolor layer = new Recolor(imported.threads()).swapped(imported.source(), match.swaps());
+                    next = next.with(imported.withThreads(layer.threads()));
+                }
+            }
+            change(next);
         }
     }
 
@@ -232,19 +282,19 @@ public final class DesignViewModel {
      * @return whether the fix was applied
      */
     public boolean applyFix(Finding finding, StitchPlan checked) {
-        if (checked == null || checked != plan.get() || finding.fix().isEmpty()) {
+        if (checked == null || checked != plan.get() || behind || finding.fix().isEmpty()) {
             return false;
         }
-        fixes.add(finding);
-        rebuild();
-        return true;
+        List<Correction> fixes = new ArrayList<>(document.get().fixes());
+        fixes.add(finding.fix().get().change());
+        return change(document.get().withFixes(fixes));
     }
 
     /** Takes back the last fix. The chosen threads stay. */
     public void undoFix() {
+        List<Correction> fixes = document.get().fixes();
         if (!fixes.isEmpty()) {
-            fixes.removeLast();
-            rebuild();
+            change(document.get().withFixes(fixes.subList(0, fixes.size() - 1)));
         }
     }
 
@@ -255,9 +305,13 @@ public final class DesignViewModel {
 
     /** Goes back to the threads that the design was read with. Applied fixes stay. */
     public void resetColors() {
-        if (design.get() != null) {
-            show(Recolor.NONE);
+        Document next = document.get();
+        for (DesignObject object : next.objects()) {
+            if (object instanceof ImportedDesign imported) {
+                next = next.with(imported.withThreads(Map.of()));
+            }
         }
+        change(next);
     }
 
     /** Whether any block has another thread than it was read with. */
@@ -279,11 +333,26 @@ public final class DesignViewModel {
     }
 
     /**
-     * The plan to show and to save, or null before the first design is open. It is the design as read with the chosen
-     * threads and the applied fixes, and it changes after {@link #designProperty()}.
+     * The plan to show and to save, or null before the first design is open. It is worked out from the document: the
+     * design as read with the chosen threads and the applied fixes. It changes after {@link #designProperty()}.
      */
     public ReadOnlyObjectProperty<StitchPlan> planProperty() {
         return plan.getReadOnlyProperty();
+    }
+
+    /** What is open and what was changed. Empty before the first design is open. */
+    public ReadOnlyObjectProperty<Document> documentProperty() {
+        return document.getReadOnlyProperty();
+    }
+
+    /** True while the plan of the latest change is worked out. The plan that is shown is older then. */
+    public ReadOnlyBooleanProperty workingProperty() {
+        return working.getReadOnlyProperty();
+    }
+
+    /** Whether the shown plan is the one of the document. Only such a plan may be saved, sent or fixed. */
+    public boolean planIsCurrent() {
+        return !behind;
     }
 
     public ReadOnlyIntegerProperty selectedBlockProperty() {
@@ -302,54 +371,152 @@ public final class DesignViewModel {
         return plan.get() == null ? 0 : plan.get().blocks().size();
     }
 
-    private void show(Recolor next) {
-        if (!next.equals(recolor)) {
-            recolor = next;
-            recolored.set(!next.threads().isEmpty());
-            rebuild();
-        }
-    }
-
-    /** The design as read, with the chosen threads and then the fixes. */
-    private void rebuild() {
-        StitchPlan next = recolor.apply(design.get().plan());
-        List<List<Integer>> from = unchanged(next);
-        for (Finding finding : fixes) {
-            StitchPlan after = finding.fix().orElseThrow().apply(next);
-            from = follow(from, finding.code(), next, after);
-            next = after;
-        }
-        origins = from;
-        fixed.set(fixes.stream().map(finding -> finding.fix().orElseThrow().label()).toList());
-        showPlan(next);
-    }
-
-    private static List<List<Integer>> unchanged(StitchPlan plan) {
-        return IntStream.range(0, plan.blocks().size()).mapToObj(List::of).toList();
-    }
-
-    /** Where the blocks come from after a fix. Only removing and joining blocks change which blocks there are. */
-    private static List<List<Integer>> follow(List<List<Integer>> from, String code, StitchPlan before,
-                                              StitchPlan after) {
-        if (before.blocks().size() == after.blocks().size()) {
-            return from;
-        }
-        List<List<Integer>> next = new ArrayList<>();
-        ThreadColor last = null;
-        for (int i = 0; i < before.blocks().size(); i++) {
-            StitchBlock block = before.blocks().get(i);
-            if (code.equals("EMPTY_BLOCK")) {
-                if (block.stitchCount() > 0) {
-                    next.add(from.get(i));
-                }
-            } else if (block.thread().equals(last)) {
-                next.getLast().addAll(from.get(i));
-            } else {
-                next.add(new ArrayList<>(from.get(i)));
-                last = block.thread();
+    /** Sews source blocks with another thread. One whose object is gone is passed over. */
+    private void recolor(List<BlockRef> blocks, ThreadColor thread) {
+        Map<ObjectId, List<Integer>> perObject = blocks.stream().collect(Collectors.groupingBy(BlockRef::object,
+                Collectors.mapping(BlockRef::block, Collectors.toList())));
+        Document next = document.get();
+        for (DesignObject object : next.objects()) {
+            if (object instanceof ImportedDesign imported && perObject.containsKey(imported.id())) {
+                Recolor layer = new Recolor(imported.threads())
+                        .with(imported.source(), perObject.get(imported.id()), thread);
+                next = next.with(imported.withThreads(layer.threads()));
             }
         }
-        return next;
+        change(next);
+    }
+
+    /**
+     * Takes over another state of the document and works its plan out. A document that equals the one that is there
+     * changes nothing in the plan. The highest number that was given out to an object is never lost.
+     *
+     * @return false when the change couldn't be worked out, so that the design is as it was
+     */
+    boolean change(Document next) {
+        if (next.equals(document.get())) {
+            document.set(document.get().backTo(next));
+            return true;
+        }
+        // Back to the design as it was opened, which gives the very same plan.
+        if (next.equals(asOpened)) {
+            take(document.get().backTo(next));
+            publish(asRead);
+            return true;
+        }
+        if (isQuick(next)) {
+            Stitched result = attempt(next);
+            if (result == null) {
+                // What is there stays, and the numbers of the failed change stay taken.
+                document.set(next.backTo(document.get()));
+                reportFault();
+                return false;
+            }
+            take(document.get().backTo(next));
+            publish(result);
+            return true;
+        }
+        unshown.addLast(next);
+        long request = take(document.get().backTo(next));
+        working.set(true);
+        workOut(next, request);
+        return true;
+    }
+
+    /**
+     * Takes the next document. From here on the shown plan is an older one, also for those who listen to the document.
+     *
+     * @return the number of the plan that it needs
+     */
+    private long take(Document next) {
+        behind = true;
+        long request = ++latestPlan;
+        describe(next);
+        return request;
+    }
+
+    private void workOut(Document next, long request) {
+        background.execute(() -> {
+            if (request != latestPlan) {
+                return;
+            }
+            Stitched result = attempt(next);
+            userInterface.execute(() -> {
+                if (request != latestPlan) {
+                    return;
+                }
+                if (result == null) {
+                    takeBack();
+                } else {
+                    publish(result);
+                }
+            });
+        });
+    }
+
+    private Stitched attempt(Document next) {
+        try {
+            return chain.apply(next);
+        } catch (RuntimeException | Error e) {
+            // Also running out of memory or stack must not leave the design half changed.
+            System.getLogger(DesignViewModel.class.getName())
+                    .log(System.Logger.Level.ERROR, "Working out the plan failed", e);
+            return null;
+        }
+    }
+
+    /** Only moving points around takes long: the threads are swapped a whole block at a time. */
+    private static boolean isQuick(Document next) {
+        boolean asRead = next.fixes().isEmpty()
+                && next.objects().stream().allMatch(object -> object.transform().isIdentity());
+        return asRead || next.objects().stream()
+                .mapToInt(object -> switch (object) {
+                    case ImportedDesign imported -> imported.source().stitchCount();
+                })
+                .sum() <= QUICK_STITCHES;
+    }
+
+    private void describe(Document next) {
+        document.set(next);
+        recolored.set(isRecolored(next));
+        fixed.set(next.fixes().stream().map(Fix::label).toList());
+    }
+
+    /**
+     * Takes back the last change, whose plan can't be worked out. The changes before it stay, and get their plan worked
+     * out now.
+     */
+    private void takeBack() {
+        unshown.pollLast();
+        reportFault();
+        Document previous = unshown.peekLast();
+        if (previous == null) {
+            latestPlan++;
+            behind = false;
+            describe(document.get().backTo(shownDocument));
+            working.set(false);
+        } else {
+            workOut(previous, take(document.get().backTo(previous)));
+        }
+    }
+
+    private void reportFault() {
+        problem.set(new Problem("The change couldn't be made",
+                "Stitchwren ran into a fault. The design is as it was before."));
+    }
+
+    private static boolean isRecolored(Document document) {
+        return document.objects().stream()
+                .anyMatch(object -> object instanceof ImportedDesign imported && !imported.threads().isEmpty());
+    }
+
+    /** Shows the plan of the document that is there now. Who listens to the plan finds it up to date. */
+    private void publish(Stitched result) {
+        unshown.clear();
+        behind = false;
+        shownDocument = document.get();
+        origins = result.origins();
+        showPlan(result.plan());
+        working.set(false);
     }
 
     /**
@@ -369,7 +536,7 @@ public final class DesignViewModel {
         }
         loading.set(false);
         switch (result) {
-            case Result.Read(OpenDesign read) -> {
+            case Result.Read(OpenDesign read, SourceFile source) -> {
                 // Asked now, so that a file that can't be read asks nothing. Another file may be asked for meanwhile.
                 if (!mayDiscard() || request != latestRequest) {
                     return;
@@ -378,13 +545,13 @@ public final class DesignViewModel {
                 savedWithoutThreads = null;
                 replacedFile = null;
                 selectedBlock.set(NO_BLOCK);
-                recolor = Recolor.NONE;
-                recolored.set(false);
-                fixes.clear();
-                fixed.set(List.of());
-                origins = unchanged(read.plan());
-                design.set(read);
-                showPlan(read.plan());
+                asOpened = Document.EMPTY.add(source, read.plan());
+                asRead = chain.apply(asOpened);
+                latestPlan++;
+                behind = true;
+                describe(asOpened);
+                design.set(new OpenDesign(asRead.plan(), read.name(), read.file(), read.warnings()));
+                publish(asRead);
             }
             case Result.Failed(Problem failure) -> problem.set(failure);
         }
@@ -409,8 +576,11 @@ public final class DesignViewModel {
             if (Files.size(file) > DesignFiles.MAX_FILE_SIZE) {
                 return failed(title, "The file is too large to be an embroidery design.");
             }
-            DecodedDesign decoded = reader.read(file);
-            return new Result.Read(new OpenDesign(decoded.plan(), name, file, decoded.warnings()));
+            DesignFiles.Loaded loaded = reader.load(file);
+            DecodedDesign decoded = loaded.design();
+            String format = name.substring(name.lastIndexOf('.') + 1).toLowerCase(Locale.ROOT);
+            return new Result.Read(new OpenDesign(decoded.plan(), name, file, decoded.warnings()),
+                    new SourceFile(name, format, FileBytes.of(loaded.bytes()), decoded.warnings()));
         } catch (DesignFormatException e) {
             return failed(title, damage(e.getMessage()));
         } catch (NoSuchFileException e) {
@@ -447,7 +617,7 @@ public final class DesignViewModel {
     }
 
     private sealed interface Result {
-        record Read(OpenDesign design) implements Result {
+        record Read(OpenDesign design, SourceFile source) implements Result {
         }
 
         record Failed(Problem problem) implements Result {

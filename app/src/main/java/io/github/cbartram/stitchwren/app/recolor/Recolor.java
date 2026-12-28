@@ -33,7 +33,7 @@ public record Recolor(Map<Integer, ThreadColor> threads) {
         List<StitchBlock> blocks = new ArrayList<>(original.blocks());
         threads.forEach((block, thread) -> {
             if (block >= 0 && block < blocks.size()) {
-                blocks.set(block, new StitchBlock(thread, blocks.get(block).commands()));
+                blocks.set(block, blocks.get(block).withThread(thread));
             }
         });
         return new StitchPlan(blocks);

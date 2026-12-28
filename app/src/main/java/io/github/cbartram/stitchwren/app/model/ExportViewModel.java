@@ -214,6 +214,8 @@ public final class ExportViewModel {
     /** Chosen or ejectable drives that a list left out while a save or an eject ran. */
     private final List<Volume> missed = new ArrayList<>();
     private Prepared prepared;
+    /** The plan of the latest check that was started, or null. */
+    private StitchPlan checking;
     private Pending pending;
     private boolean abandoned;
     private boolean shown;
@@ -246,6 +248,13 @@ public final class ExportViewModel {
         this.saving = saving;
         this.userInterface = userInterface;
         designs.planProperty().addListener(_ -> check());
+        // A change listener, because an invalidation listener fires only once while nobody reads the property.
+        designs.workingProperty().addListener((_, _, _) -> {
+            // A plan that stayed the same while another one was worked out is checked again.
+            if (!designs.planIsCurrent() || checking != designs.planProperty().get()) {
+                check();
+            }
+        });
         designs.designProperty().addListener(_ -> suggestName());
         designs.designProperty().addListener(_ -> forgetQuestionOfAnotherDesign());
         designs.designProperty().addListener(_ -> letGoOfTheMachine());
@@ -658,6 +667,7 @@ public final class ExportViewModel {
             return;
         }
         long request = ++latestCheck;
+        checking = null;
         prepared = null;
         forgetQuestion();
         if (!busy.get()) {
@@ -679,6 +689,11 @@ public final class ExportViewModel {
         }
         checkStatus.set("Checking the design…");
         update();
+        // A newer plan is on its way, and it gets checked when it is there.
+        if (!designs.planIsCurrent()) {
+            return;
+        }
+        checking = plan;
         background.execute(() -> {
             if (request != latestCheck) {
                 return;
@@ -1048,7 +1063,7 @@ public final class ExportViewModel {
         Sent before = key == null ? null : onMachine.get(key);
         held.set(before == null ? "" : MachineText.held(before.kind() == Sent.Kind.ACCEPTED));
         canSave.set(prepared != null && prepared.canBeSaved() && prepared.plan() == designs.planProperty().get()
-                && destination.get() != null && !busy.get() && pending == null && before == null);
+                && designs.planIsCurrent() && destination.get() != null && !busy.get() && pending == null && before == null);
     }
 
     /** Whether both are the same place. The free space of a drive may have changed. */

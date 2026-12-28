@@ -11,6 +11,7 @@ import java.util.Optional;
 import java.util.concurrent.Executor;
 import java.util.function.BiFunction;
 import javafx.beans.InvalidationListener;
+import javafx.beans.value.ChangeListener;
 import javafx.beans.property.BooleanProperty;
 import javafx.beans.property.ObjectProperty;
 import javafx.beans.property.ReadOnlyBooleanProperty;
@@ -40,6 +41,10 @@ public final class PrintViewModel {
     private final ReadOnlyBooleanWrapper canPrint = new ReadOnlyBooleanWrapper(this, "canPrint");
     private final ReadOnlyBooleanWrapper busy = new ReadOnlyBooleanWrapper(this, "busy");
     private final InvalidationListener planChanged = _ -> draw();
+    /** A change listener, because an invalidation listener fires only once while nobody reads the property. */
+    private final ChangeListener<Boolean> workingChanged = (_, _, _) -> followWork();
+    /** The plan that the latest drawing was started for, or null. */
+    private StitchPlan drawnFor;
     private TemplateContent content;
     private BufferedImage picture;
     private long latestDrawing;
@@ -71,11 +76,13 @@ public final class PrintViewModel {
     /** Draws the open design, and follows it until {@link #stop}. */
     public void start() {
         designs.planProperty().addListener(planChanged);
+        designs.workingProperty().addListener(workingChanged);
         draw();
     }
 
     public void stop() {
         designs.planProperty().removeListener(planChanged);
+        designs.workingProperty().removeListener(workingChanged);
         latestDrawing++;
     }
 
@@ -175,12 +182,25 @@ public final class PrintViewModel {
         }
     }
 
+    /** Draws anew when a newer plan is on its way, and when the shown one turns out to be the one after all. */
+    private void followWork() {
+        if (!designs.planIsCurrent() || drawnFor != designs.planProperty().get()) {
+            draw();
+        }
+    }
+
     private void draw() {
         long request = ++latestDrawing;
         picture = null;
         content = null;
         failed = false;
+        drawnFor = null;
         StitchPlan plan = designs.planProperty().get();
+        // An older plan is never printed. The newer one gets drawn when it is there.
+        if (!designs.planIsCurrent()) {
+            show();
+            return;
+        }
         if (plan == null || plan.bounds().isEmpty()) {
             show();
             message.set("There are no stitches to print.");
@@ -188,6 +208,7 @@ public final class PrintViewModel {
         }
         content = TemplateContent.of(designs.design().orElseThrow().name(), plan, machines.field(), machines.unit());
         show();
+        drawnFor = plan;
         boolean faded = pale.get();
         background.execute(() -> {
             BufferedImage drawn;
@@ -217,6 +238,10 @@ public final class PrintViewModel {
         message.set("");
         template.set(null);
         canPrint.set(false);
+        if (!designs.planIsCurrent()) {
+            message.set("Working out the design…");
+            return;
+        }
         if (failed) {
             message.set("Stitchwren couldn't draw this design for printing. Close this window and try again.");
             return;

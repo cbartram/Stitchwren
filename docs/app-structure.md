@@ -4,7 +4,8 @@ Packages below `io.github.cbartram.stitchwren.app`. The package itself holds `Ma
 without a person, `SmokeRun` (`--smoke`) and `MeasureRun` (`--measure`).
 
 * `model`: view models without JavaFX nodes. `DesignViewModel` is the open design: the design as read (name, file,
-  reader warnings), the plan to show and to save, the selected part, and why the last file didn't open. It also knows
+  reader warnings), the document with what was changed, the plan to show and to save that is worked out from it (see
+  [document-model.md](document-model.md)), the selected part, and why the last file didn't open. It also knows
   whether there are changes that weren't saved, and asks before they are lost. `DesignFactsViewModel` is the facts,
   the check and the list of parts, `ExportViewModel` the dialog "Save or send", and `MachineViewModel` the machine and the unit
   of length.
@@ -87,7 +88,7 @@ Where new features fit:
 * Library: `LibraryArea` shows the folders and a grid of cards, opens a design with `DesignViewModel.open` and keeps
   its folders in the `SettingsStore` that `MainWindow` has.
 * Design facts: fill `DesignFacts`.
-* Recolor: controls in `RecolorSection`, and a layer inside `DesignViewModel` that sets `planProperty`.
+* Recolor: controls in `RecolorSection`, and changed threads in the document of `DesignViewModel`.
   `design().plan()` stays as read.
 * Export: `Exporter` (a `MenuSource` and the button above the areas) opens `ExportDialog`, which shows
   `ExportViewModel`. It checks and encodes `planProperty` with `DesignFiles.prepare`, and only those bytes can be
@@ -95,8 +96,8 @@ Where new features fit:
   ejects run on one thread that isn't a daemon, and closing the app waits for both. Every way out asks
   `ExportViewModel.mayLeave`, which says no while one of them runs. One that takes longer than two minutes can be
   given up on in the dialog, and the program then halts without waiting.
-* Fixes: `DesignViewModel` keeps the applied fixes above the recolor layer and makes them again after every change of
-  threads, so resetting threads never brings back a problem that was fixed. Opening a design forgets them.
+* Fixes: the document keeps the applied fixes above the changed threads, and the chain makes them again after every
+  change, so resetting threads never brings back a problem that was fixed. Opening a design forgets them.
 
 ## Send to the machine
 The dialog offers the remembered machine as one more place, and chooses it when it opens and there is no drive.

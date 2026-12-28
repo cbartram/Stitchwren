@@ -11,6 +11,7 @@ import io.github.cbartram.stitchwren.engine.machine.MachineProfile;
 import io.github.cbartram.stitchwren.engine.rules.SafeNames;
 import io.github.cbartram.stitchwren.engine.rules.ThreadBlocks;
 import io.github.cbartram.stitchwren.engine.validate.Finding;
+import io.github.cbartram.stitchwren.engine.validate.Correction;
 import io.github.cbartram.stitchwren.engine.validate.Fix;
 import io.github.cbartram.stitchwren.engine.validate.LengthText;
 import io.github.cbartram.stitchwren.engine.validate.PlanValidator;
@@ -52,12 +53,22 @@ public final class DesignFiles {
     private static final int PEC_HEADER_SIZE = 512;
     private static final int PEC_PICTURE_SIZE = 6 * 38;
 
+    /** A design and the bytes of the file that it was made from. */
+    public record Loaded(DecodedDesign design, byte[] bytes) {
+    }
+
     public static DecodedDesign read(Path file) throws IOException, DesignFormatException {
+        return load(file).design();
+    }
+
+    /** Reads the file once, and keeps what was read. */
+    public static Loaded load(Path file) throws IOException, DesignFormatException {
         DesignCodec codec = codecFor(file);
         if (Files.size(file) > MAX_FILE_SIZE) {
             throw new IOException(file + " is too large to be an embroidery design");
         }
-        return codec.read(ByteBuffer.wrap(Files.readAllBytes(file)));
+        byte[] bytes = Files.readAllBytes(file);
+        return new Loaded(codec.read(ByteBuffer.wrap(bytes)), bytes);
     }
 
     /**
@@ -185,7 +196,7 @@ public final class DesignFiles {
                 return new Finding(Severity.ERROR, "FORMAT_LIMIT",
                         problem + " Joining neighboring parts that use the same thread makes it fit. "
                                 + "The machine then no longer stops between them.",
-                        Optional.of(new Fix("Join parts with the same thread", ThreadBlocks::mergeNeighbors)));
+                        Optional.of(Fix.of(new Correction.JoinSameThread())));
             } catch (DesignEncodingException e) {
                 return new Finding(Severity.ERROR, "FORMAT_LIMIT", problem);
             }

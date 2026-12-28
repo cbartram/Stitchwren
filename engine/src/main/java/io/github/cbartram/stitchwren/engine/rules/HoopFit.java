@@ -28,9 +28,9 @@ public final class HoopFit {
             return maxY - minY;
         }
 
-        private boolean insideField(MachineProfile machine) {
-            return 2 * Math.max(-minX, maxX) <= Grid.units(machine.fieldWidthMm())
-                    && 2 * Math.max(-minY, maxY) <= Grid.units(machine.fieldHeightMm());
+        private boolean insideField(double widthMm, double heightMm) {
+            return 2 * Math.max(-minX, maxX) <= Grid.units(widthMm)
+                    && 2 * Math.max(-minY, maxY) <= Grid.units(heightMm);
         }
     }
 
@@ -49,7 +49,7 @@ public final class HoopFit {
 
     /** Whether every stitch and jump is inside the field. */
     public static boolean inside(StitchPlan plan, MachineProfile machine) {
-        return area(plan, true).map(area -> area.insideField(machine)).orElse(true);
+        return inside(plan, machine.fieldWidthMm(), machine.fieldHeightMm());
     }
 
     /**
@@ -57,17 +57,22 @@ public final class HoopFit {
      * the jumps inside too, and the stitches and jumps together otherwise. Empty when neither is enough.
      */
     public static Optional<Fitted> fit(StitchPlan plan, MachineProfile machine) {
+        return fit(plan, machine.fieldWidthMm(), machine.fieldHeightMm());
+    }
+
+    /** The same for a sewing field of this size. */
+    public static Optional<Fitted> fit(StitchPlan plan, double widthMm, double heightMm) {
         Optional<Area> sewn = sewn(plan);
         if (sewn.isEmpty()) {
             return Optional.empty();
         }
         List<Area> references = List.of(sewn.get(), area(plan, true).orElseThrow());
-        long fieldWidth = Grid.units(machine.fieldWidthMm());
-        long fieldHeight = Grid.units(machine.fieldHeightMm());
+        long fieldWidth = Grid.units(widthMm);
+        long fieldHeight = Grid.units(heightMm);
         for (Area reference : references) {
             if (reference.width() <= fieldWidth && reference.height() <= fieldHeight) {
                 StitchPlan moved = transform(plan, reference, 1);
-                if (inside(moved, machine)) {
+                if (inside(moved, widthMm, heightMm)) {
                     return Optional.of(new Fitted(moved, 1));
                 }
             }
@@ -77,12 +82,16 @@ public final class HoopFit {
                     (double) fieldHeight / reference.height());
             if (scale < 1 && scale >= StartingValues.SMALLEST_SHRINK_SCALE) {
                 StitchPlan shrunk = transform(plan, reference, scale);
-                if (inside(shrunk, machine)) {
+                if (inside(shrunk, widthMm, heightMm)) {
                     return Optional.of(new Fitted(shrunk, scale));
                 }
             }
         }
         return Optional.empty();
+    }
+
+    private static boolean inside(StitchPlan plan, double widthMm, double heightMm) {
+        return area(plan, true).map(area -> area.insideField(widthMm, heightMm)).orElse(true);
     }
 
     private static Optional<Area> area(StitchPlan plan, boolean withJumps) {
@@ -136,7 +145,7 @@ public final class HoopFit {
                     case Command.Trim trim -> commands.add(trim);
                 }
             }
-            blocks.add(new StitchBlock(block.thread(), commands));
+            blocks.add(block.withCommands(commands));
         }
         return new StitchPlan(blocks);
     }

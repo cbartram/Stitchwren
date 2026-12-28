@@ -46,6 +46,8 @@ public final class DesignFactsViewModel {
     private final ReadOnlyObjectWrapper<StitchPlan> checkedPlan = new ReadOnlyObjectWrapper<>(this, "checkedPlan");
     /** Read in the background to skip a check that nobody waits for anymore. */
     private volatile long latestCheck;
+    /** The plan of the latest check that was started, or null. */
+    private StitchPlan checking;
 
     /**
      * @param background    runs the check of the plan
@@ -61,6 +63,13 @@ public final class DesignFactsViewModel {
             showFacts();
             showThreads();
             check();
+        });
+        // A change listener, because an invalidation listener fires only once while nobody reads the property.
+        designs.workingProperty().addListener((_, _, _) -> {
+            // A plan that stayed the same while another one was worked out is checked again.
+            if (!designs.planIsCurrent() || checking != designs.planProperty().get()) {
+                check();
+            }
         });
         machines.machineProperty().addListener(_ -> {
             showFacts();
@@ -178,6 +187,7 @@ public final class DesignFactsViewModel {
      */
     private void check() {
         long request = ++latestCheck;
+        checking = null;
         findings.set(List.of());
         checkedPlan.set(null);
         StitchPlan plan = designs.planProperty().get();
@@ -186,6 +196,11 @@ public final class DesignFactsViewModel {
             return;
         }
         checkStatus.set("Checking the design…");
+        // A newer plan is on its way, and it gets checked when it is there.
+        if (!designs.planIsCurrent()) {
+            return;
+        }
+        checking = plan;
         MachineProfile machine = machines.machine();
         LengthUnit unit = machines.unit();
         String name = DesignFiles.baseName(designs.design().orElseThrow().file());

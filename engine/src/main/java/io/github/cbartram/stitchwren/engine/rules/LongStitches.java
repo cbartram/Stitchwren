@@ -100,7 +100,7 @@ public final class LongStitches {
                     }
                 }
             }
-            blocks.add(new StitchBlock(block.thread(), commands));
+            blocks.add(block.withCommands(commands));
         }
         return new StitchPlan(blocks);
     }

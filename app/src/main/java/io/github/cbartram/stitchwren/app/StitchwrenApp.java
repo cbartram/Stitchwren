@@ -3,13 +3,13 @@ package io.github.cbartram.stitchwren.app;
 
 import atlantafx.base.theme.CupertinoDark;
 import atlantafx.base.theme.CupertinoLight;
+import io.github.cbartram.stitchwren.app.model.DesignReader;
 import io.github.cbartram.stitchwren.app.model.DesignViewModel;
 import io.github.cbartram.stitchwren.app.model.MachineViewModel;
 import io.github.cbartram.stitchwren.app.ui.MainWindow;
 import io.github.cbartram.stitchwren.app.settings.SettingsFolder;
 import io.github.cbartram.stitchwren.app.settings.SettingsStore;
 import io.github.cbartram.stitchwren.engine.machine.MachineProfiles;
-import io.github.cbartram.stitchwren.files.DesignFiles;
 import java.io.IOException;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
@@ -40,7 +40,7 @@ public final class StitchwrenApp extends Application {
         boolean smoke = arguments.contains("--smoke");
         boolean measure = arguments.contains("--measure");
         followSystemTheme();
-        DesignViewModel designs = new DesignViewModel(DesignFiles::read, background, Platform::runLater);
+        DesignViewModel designs = new DesignViewModel(DesignReader.ofFiles(), background, Platform::runLater);
         MachineViewModel machines = new MachineViewModel(MachineProfiles.load(MachineProfiles.DEFAULT_ID));
         // A smoke or measuring run neither depends on what an earlier start left behind, nor changes it.
         SettingsStore settings = new SettingsStore(

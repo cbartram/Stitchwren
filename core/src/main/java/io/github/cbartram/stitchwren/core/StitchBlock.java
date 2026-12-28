@@ -6,11 +6,30 @@ import java.util.Objects;
 
 /**
  * Everything sewn with one thread before the machine stops for the next one.
+ *
+ * <p>Two blocks are equal when they sew the same, with the same thread and commands. The object they came from doesn't
+ * count, because no file can hold it.
+ *
+ * @param objectId the object of the document that the block came from, or {@link ObjectId#NONE}
  */
-public record StitchBlock(ThreadColor thread, List<Command> commands) {
+public record StitchBlock(ThreadColor thread, ObjectId objectId, List<Command> commands) {
     public StitchBlock {
         Objects.requireNonNull(thread, "thread");
+        Objects.requireNonNull(objectId, "objectId");
         commands = List.copyOf(commands);
+    }
+
+    /** A block that came from no object. */
+    public StitchBlock(ThreadColor thread, List<Command> commands) {
+        this(thread, ObjectId.NONE, commands);
+    }
+
+    public StitchBlock withThread(ThreadColor next) {
+        return new StitchBlock(next, objectId, commands);
+    }
+
+    public StitchBlock withCommands(List<Command> next) {
+        return new StitchBlock(thread, objectId, next);
     }
 
     public int stitchCount() {
@@ -21,5 +40,16 @@ public record StitchBlock(ThreadColor thread, List<Command> commands) {
             }
         }
         return count;
+    }
+
+    @Override
+    public boolean equals(Object other) {
+        return other == this || other instanceof StitchBlock block && thread.equals(block.thread)
+                && commands.equals(block.commands);
+    }
+
+    @Override
+    public int hashCode() {
+        return 31 * thread.hashCode() + commands.hashCode();
     }
 }

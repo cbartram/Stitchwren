@@ -78,7 +78,7 @@ public final class HoopContent {
         for (int i = 0; i < plan.blocks().size(); i++) {
             if (i != selected) {
                 StitchBlock block = plan.blocks().get(i);
-                blocks.add(new StitchBlock(faded(block.thread()), block.commands()));
+                blocks.add(block.withThread(faded(block.thread())));
             }
         }
         blocks.add(plan.blocks().get(selected));

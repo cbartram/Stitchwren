@@ -48,7 +48,7 @@ public final class PlanValidator {
                     ? "1 part sews nothing, but the machine will still stop for it."
                     : text("%,d parts sew nothing, but the machine will still stop for them.", emptyBlocks);
             findings.add(new Finding(Severity.WARNING, "EMPTY_BLOCK", message,
-                    Optional.of(new Fix("Remove the empty parts", ThreadBlocks::removeEmpty))));
+                    Optional.of(Fix.of(new Correction.RemoveEmptyParts()))));
         }
         return List.copyOf(findings);
     }
@@ -62,7 +62,7 @@ public final class PlanValidator {
         int longStitches = LongStitches.count(plan);
         if (longStitches > 0) {
             Optional<Fix> split = LongStitches.countAfterSplit(plan) <= machine.maxStitches()
-                    ? Optional.of(new Fix("Split the long stitches", LongStitches::split))
+                    ? Optional.of(Fix.of(new Correction.SplitLongStitches()))
                     : Optional.empty();
             String message = longStitches == 1
                     ? text("1 stitch is longer than %s. It can snag or pull the fabric.",
@@ -76,7 +76,7 @@ public final class PlanValidator {
             findings.add(new Finding(Severity.WARNING, "SHORT_STITCH", text(
                     "%,d stitches shorter than %s are bunched together. The thread can knot or break there.",
                     shortStitches, lengths.stitch(StartingValues.SHORT_STITCH_MM)),
-                    Optional.of(new Fix("Merge the short stitches", ShortStitches::merge))));
+                    Optional.of(Fix.of(new Correction.MergeShortStitches()))));
         }
     }
 
@@ -102,18 +102,15 @@ public final class PlanValidator {
                     (1 - StartingValues.SMALLEST_SHRINK_SCALE) * 100));
         }
         double scale = fitted.get().scale();
-        String label;
         String outcome;
         if (scale == 1) {
-            label = "Center it";
             outcome = " Centering it makes it fit.";
         } else {
             long percent = (long) Math.ceil((1 - scale) * 100);
-            label = "Shrink it to fit";
             outcome = " Shrinking it by about " + percent + " % makes it fit. The smaller copy keeps every stitch, so "
                     + "it gets denser and stiffer.";
         }
-        Fix fix = new Fix(label, p -> HoopFit.fit(p, machine).map(HoopFit.Fitted::plan).orElse(p));
+        Fix fix = Fix.of(new Correction.FitInField(machine.fieldWidthMm(), machine.fieldHeightMm(), scale < 1));
         return new Finding(Severity.ERROR, "OUTSIDE_FIELD", problem + outcome, Optional.of(fix));
     }
 
