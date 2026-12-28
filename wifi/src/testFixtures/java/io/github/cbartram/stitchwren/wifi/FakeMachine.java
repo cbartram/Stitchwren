@@ -54,6 +54,8 @@ public final class FakeMachine implements AutoCloseable {
         /** Answers as another kind of device does. */
         OTHER_DEVICE,
         SERVER_ERROR,
+        UNAVAILABLE,
+        BAD_REQUEST,
         FORBIDDEN,
         /** Says OK and ends before a body whose length it never gave. */
         OK_WITHOUT_BODY,
@@ -81,9 +83,12 @@ public final class FakeMachine implements AutoCloseable {
     private final List<String> files = new CopyOnWriteArrayList<>(List.of("32769.PES"));
     private final List<Socket> sockets = new CopyOnWriteArrayList<>();
     private final AtomicInteger connections = new AtomicInteger();
+    private final AtomicInteger uploadsBegun = new AtomicInteger();
     private volatile TestCertificate certificate = TestCertificate.create();
     private volatile Framing framing = Framing.LENGTH;
     private volatile boolean abruptClose;
+    private volatile boolean multipartOnly;
+    private volatile boolean firstStatusFormGets500;
     private volatile long free = 4_133_845;
     private volatile int errorCode;
     private volatile String info = """
@@ -149,6 +154,16 @@ public final class FakeMachine implements AutoCloseable {
         abruptClose = true;
     }
 
+    /** Takes both questions as multipart with plain text only, and answers 500 to the other form. */
+    public void multipartOnly() {
+        multipartOnly = true;
+    }
+
+    /** Answers 500 to the first form of the status question, so that the behavior meets the second one. */
+    public void firstStatusFormGets500() {
+        firstStatusFormGets500 = true;
+    }
+
     public void free(long bytes) {
         free = bytes;
     }
@@ -174,6 +189,11 @@ public final class FakeMachine implements AutoCloseable {
     /** The designs that arrived. */
     public List<byte[]> designs() {
         return designs;
+    }
+
+    /** How many uploads have begun to arrive, counted at their headers. */
+    public int uploadsBegun() {
+        return uploadsBegun.get();
     }
 
     public int connections() {
@@ -229,7 +249,10 @@ public final class FakeMachine implements AutoCloseable {
         Matcher announced = Pattern.compile("Content-Length: (\\d+)").matcher(head);
         int length = announced.find() ? Integer.parseInt(announced.group(1)) : 0;
         Step step = head.startsWith("GET /info ") ? Step.INFO
-                : head.contains("multipart/form-data") ? Step.UPLOAD : Step.STATUS;
+                : head.contains("\r\nConnection: Keep-Alive\r\n") ? Step.UPLOAD : Step.STATUS;
+        if (step == Step.UPLOAD) {
+            uploadsBegun.incrementAndGet();
+        }
         Behavior behavior = behaviors.getOrDefault(step, Behavior.NORMAL);
         if (behavior == Behavior.DROP_IN_REQUEST) {
             in.readNBytes(length / 2);
@@ -243,6 +266,15 @@ public final class FakeMachine implements AutoCloseable {
             return;
         }
         OutputStream out = socket.getOutputStream();
+        if (multipartOnly && step != Step.INFO
+                && !new String(body, StandardCharsets.ISO_8859_1).contains("Content-Type:text/plain\r\n")) {
+            write(out, "HTTP/1.1 500 Internal Server Error\r\nContent-Length: 0\r\n\r\n");
+            return;
+        }
+        if (firstStatusFormGets500 && step == Step.STATUS && head.contains("x-www-form-urlencoded")) {
+            write(out, "HTTP/1.1 500 Internal Server Error\r\nContent-Length: 0\r\n\r\n");
+            return;
+        }
         if (step == Step.UPLOAD && (behavior == Behavior.NORMAL || behavior == Behavior.DROP)) {
             store(head, body);
         }
@@ -259,6 +291,8 @@ public final class FakeMachine implements AutoCloseable {
                     + "/elsewhere\r\nContent-Length: 0\r\n\r\n");
             case OTHER_DEVICE -> write(out, "HTTP/1.1 404 Not Found\r\nContent-Length: 13\r\n\r\n<html></html>");
             case SERVER_ERROR -> write(out, "HTTP/1.1 500 Internal Server Error\r\nContent-Length: 0\r\n\r\n");
+            case UNAVAILABLE -> write(out, "HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\n\r\n");
+            case BAD_REQUEST -> write(out, "HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\n\r\n");
             case FORBIDDEN -> write(out, "HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n");
             case OK_WITHOUT_BODY -> write(out, "HTTP/1.1 200 OK\r\n\r\n");
             case OK_EMPTY -> write(out, "HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n");

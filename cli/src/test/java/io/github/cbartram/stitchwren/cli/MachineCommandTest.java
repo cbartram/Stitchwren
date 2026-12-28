@@ -130,6 +130,14 @@ class MachineCommandTest {
     }
 
     @Test
+    void statusSaysWhichFormOfTheQuestionWorked() {
+        assertThat(run("machine", "status", ADDRESS).output()).contains("Question form   form encoded");
+        machine.multipartOnly();
+        assertThat(run("machine", "status", ADDRESS, "--verbose").output())
+                .contains("< HTTP/1.1 500", "Content-Type:text/plain", "multipart (the machine answered 500");
+    }
+
+    @Test
     void aDesignWithAnErrorIsNotSent() throws Exception {
         Result result = run("machine", "send", ADDRESS, design("wide.pes", 60).toString());
 

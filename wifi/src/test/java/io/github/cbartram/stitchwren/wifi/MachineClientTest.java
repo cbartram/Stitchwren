@@ -169,6 +169,35 @@ class MachineClientTest {
         }
     }
 
+    @Test
+    void asksTheStatusInTheOtherFormAfter500AndSendsInThatForm() {
+        machine.multipartOnly();
+        Prepared design = Designs.good();
+
+        assertThat(client.status(ADDRESS)).isInstanceOfSatisfying(Reply.Answered.class, answered ->
+                assertThat(((MachineStatus) answered.value()).form())
+                        .isEqualTo(MachineStatus.RequestForm.MULTIPART));
+        int before = machine.requests().size();
+        assertThat(client.send(ADDRESS, design)).isInstanceOf(SendResult.Accepted.class);
+
+        assertThat(machine.designs()).containsExactly(design.checkedBytes());
+        // info, the form that gets 500, the other one, one design, and the name of it.
+        assertThat(machine.requests().subList(before, machine.requests().size())).hasSize(5);
+        assertThat(uploads()).isEqualTo(1);
+    }
+
+    @Test
+    void saysWhichFormWorkedAndAsksNoMoreThanTwice() {
+        assertThat(client.status(ADDRESS)).isInstanceOfSatisfying(Reply.Answered.class, answered ->
+                assertThat(((MachineStatus) answered.value()).form()).isEqualTo(MachineStatus.RequestForm.FORM));
+        machine.on(Step.STATUS, Behavior.SERVER_ERROR);
+        int before = machine.requests().size();
+
+        assertThat(notSent(client.send(ADDRESS, Designs.good()))).isInstanceOf(Failure.Refused.class);
+        assertThat(machine.requests()).hasSize(before + 3);
+        assertThat(uploads()).isZero();
+    }
+
     @ParameterizedTest
     @CsvSource({"200, 200, false", "1000, 1000, true", "0, 0, true", "1000, 0, true", "200, 0, false"})
     void aDesignLargerThanTheReportedFieldIsNotSent(int width, int height, boolean sent) {
@@ -217,18 +246,40 @@ class MachineClientTest {
     }
 
     @Test
-    void http500SaysThatTheMachineMayExpectAnotherForm() {
-        machine.on(Step.UPLOAD, Behavior.SERVER_ERROR);
-        assertThat(client.send(ADDRESS, Designs.good())).isInstanceOfSatisfying(SendResult.Uncertain.class,
-                uncertain -> assertThat(uncertain.detail()).contains("HTTP 500", "another form", "--verbose"));
-        assertThat(uploads()).isEqualTo(1);
-
+    void saysThatBothFormsFailedOnlyWhenTheyDid() {
         machine.on(Step.STATUS, Behavior.SERVER_ERROR);
-        int before = machine.requests().size();
+
         assertThat(notSent(client.send(ADDRESS, Designs.good())).message())
-                .contains("HTTP 500", "another form", "--verbose");
-        // info and one status question, which is not asked again.
-        assertThat(machine.requests()).hasSize(before + 2);
+                .contains("HTTP 500", "second form", "failed too", "--verbose");
+        // Info and the status in both forms.
+        assertThat(machine.connections()).isEqualTo(3);
+        assertThat(machine.uploadsBegun()).isZero();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"SERVER_ERROR, HTTP 500", "UNAVAILABLE, HTTP 503", "BAD_REQUEST, HTTP 400", "SILENT, in time",
+        "CUT_OFF, cut off", "GARBAGE, HTTP", "OK_EMPTY, error code"})
+    void saysThatTheSecondFormFailedTooHoweverItDid(Behavior second, String what) {
+        machine.firstStatusFormGets500();
+        machine.on(Step.STATUS, second);
+
+        assertThat(notSent(client.withTimeouts(SHORT).send(ADDRESS, Designs.good())).message())
+                .contains("second form", "failed too", what, "--verbose")
+                .doesNotContain("may expect");
+        assertThat(machine.uploadsBegun()).isZero();
+    }
+
+    @Test
+    void anUploadThatGets500IsUncertainAndSentOnce() {
+        machine.multipartOnly();
+        machine.on(Step.UPLOAD, Behavior.SERVER_ERROR);
+
+        assertThat(client.send(ADDRESS, Designs.good())).isInstanceOfSatisfying(SendResult.Uncertain.class,
+                uncertain -> assertThat(uncertain.detail())
+                        .contains("HTTP 500", "had just answered", "--verbose")
+                        .doesNotContain("form"));
+        assertThat(machine.uploadsBegun()).isEqualTo(1);
+        assertThat(machine.connections()).isEqualTo(4);
     }
 
     @Test

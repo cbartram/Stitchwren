@@ -30,7 +30,7 @@ class VerdictTest {
 
     @Test
     void aRefusalBeforeTheWholeDesignMeansThatItWasNotSent() throws IOException {
-        Connection.Exchange exchange = Connection.converse(REQUEST, BREAKS, answer("403 Forbidden"));
+        Connection.Exchange exchange = Connection.converse(REQUEST, BREAKS, answer("403 Forbidden"), SendProgress.NONE);
 
         assertThat(exchange.sentWhole()).isFalse();
         assertThat(MachineClient.notAccepted(exchange))
@@ -39,14 +39,15 @@ class VerdictTest {
 
     @Test
     void anythingElseBeforeTheWholeDesignIsNoAnswer() {
-        assertThatThrownBy(() -> Connection.converse(REQUEST, BREAKS, answer("204 No Content")))
+        assertThatThrownBy(() -> Connection.converse(REQUEST, BREAKS, answer("204 No Content"), SendProgress.NONE))
                 .hasMessage("broken pipe");
     }
 
     @Test
     void theSameRefusalAfterTheWholeDesignLeavesItOpen() throws IOException {
         Connection.Exchange exchange =
-                Connection.converse(REQUEST, OutputStream.nullOutputStream(), answer("403 Forbidden"));
+                Connection.converse(REQUEST, OutputStream.nullOutputStream(),
+                        answer("403 Forbidden"), SendProgress.NONE);
 
         assertThat(MachineClient.notAccepted(exchange))
                 .hasValueSatisfying(result -> assertThat(result).isInstanceOf(SendResult.Uncertain.class));

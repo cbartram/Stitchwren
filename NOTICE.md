@@ -45,7 +45,10 @@ No code is copied. The form of the requests and the reading of the answers in `w
 - [Ember Bridge](https://github.com/EmberSoftwareInc/ember-bridge), MIT, Copyright (c) 2026 EmberSoftwareInc and
   contributors: the multipart form, the tags of the status answer, the waiting times and the fields of `/info`, from
   `src-tauri/src/brother`
-- [ZigZag](https://github.com/simpsoka/zigzag), Apache 2.0: notes on other firmware and on the machine's screen
+- [ZigZag](https://github.com/simpsoka/zigzag), Apache 2.0: notes on the machine's screen, from `docs/machines.md`, and
+  the second form of the status and send requests, from `src/machine/wlan.rs`. ZigZag's text says that this is how
+  DDT 1.2.0, Brother's program, sends them, and names the descriptions that it was written from. We read only ZigZag,
+  and the owner of Stitchwren allowed it
 - [Lilo](https://github.com/Kadwood/lilo), GPL 3.0: compared, the same protocol
 
 ## Libraries

@@ -35,6 +35,8 @@ import javax.net.ssl.X509ExtendedTrustManager;
  */
 final class Connection implements AutoCloseable {
     static final int MOST_RECORDED = 2000;
+    /** As much as one record of TLS holds, so that the progress doesn't make more records of a design. */
+    static final int PIECE = 16 * 1024;
 
     private final ByteArrayOutputStream received = new ByteArrayOutputStream();
     private final Socket plain;
@@ -111,10 +113,11 @@ final class Connection implements AutoCloseable {
     record Exchange(HttpAnswer answer, boolean sentWhole) {
     }
 
-    Exchange exchange(MachineRequests.Request request) throws IOException {
+    /** @param progress hears how much of the body is written, and must not throw */
+    Exchange exchange(MachineRequests.Request request, SendProgress progress) throws IOException {
         try {
-            Exchange exchange =
-                    converse(request, encrypted.getOutputStream(), new Recording(encrypted.getInputStream()));
+            Exchange exchange = converse(request, encrypted.getOutputStream(),
+                    new Recording(encrypted.getInputStream()), progress);
             if (expired) {
                 throw new SocketTimeoutException();
             }
@@ -128,12 +131,12 @@ final class Connection implements AutoCloseable {
      * Sends the request and reads the answer. When the request can't be sent whole, only a refusal counts as an answer,
      * since a machine may say no before it has read everything.
      */
-    static Exchange converse(MachineRequests.Request request, OutputStream out, InputStream in) throws IOException {
+    static Exchange converse(MachineRequests.Request request, OutputStream out, InputStream in,
+                             SendProgress progress) throws IOException {
         IOException unsent = null;
         try {
-            out.write(request.head().getBytes(StandardCharsets.US_ASCII));
-            out.write(request.body());
-            out.flush();
+            write(request, out, progress);
+            progress.waiting();
         } catch (IOException e) {
             unsent = e;
         }
@@ -147,6 +150,20 @@ final class Connection implements AutoCloseable {
             throw unsent;
         }
         return new Exchange(answer, unsent == null);
+    }
+
+    private static void write(MachineRequests.Request request, OutputStream out, SendProgress progress)
+            throws IOException {
+        byte[] body = request.body();
+        progress.sending(0, body.length);
+        out.write(request.head().getBytes(StandardCharsets.US_ASCII));
+        for (int sent = 0; sent < body.length;) {
+            int piece = Math.min(PIECE, body.length - sent);
+            out.write(body, sent, piece);
+            sent += piece;
+            progress.sending(sent, body.length);
+        }
+        out.flush();
     }
 
     /** The first bytes that came back, for an answer that can't be read. */

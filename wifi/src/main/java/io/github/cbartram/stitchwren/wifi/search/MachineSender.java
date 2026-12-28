@@ -6,6 +6,7 @@ import io.github.cbartram.stitchwren.wifi.CertificateMemory;
 import io.github.cbartram.stitchwren.wifi.Failure;
 import io.github.cbartram.stitchwren.wifi.MachineClient;
 import io.github.cbartram.stitchwren.wifi.MachineInfo;
+import io.github.cbartram.stitchwren.wifi.SendProgress;
 import io.github.cbartram.stitchwren.wifi.SendResult;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -40,8 +41,13 @@ public final class MachineSender {
     public record Delivery(SendResult result, boolean searchAgain) {
     }
 
-    /** Blocks until it is done. It never tries twice. */
+    /** The same without progress. */
     public Delivery send(RememberedMachine machine, Prepared design) {
+        return send(machine, design, SendProgress.NONE);
+    }
+
+    /** Blocks until it is done. It never tries twice. */
+    public Delivery send(RememberedMachine machine, Prepared design, SendProgress progress) {
         AtomicBoolean other = new AtomicBoolean();
         SendResult result = clients.apply(only(machine.fingerprint())).send(machine.address(), design, null, info -> {
             if (isTheOne(machine, info)) {
@@ -49,7 +55,7 @@ public final class MachineSender {
             }
             other.set(true);
             return Optional.of(new Failure.Refused(OTHER_MACHINE));
-        });
+        }, progress);
         boolean searchAgain = other.get() || result instanceof SendResult.NotSent(Failure failure)
                 && (failure instanceof Failure.NotReached || failure instanceof Failure.NotABrotherMachine
                 || failure instanceof Failure.CertificateChanged);

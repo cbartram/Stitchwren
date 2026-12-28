@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package io.github.cbartram.stitchwren.wifi;
 
+import io.github.cbartram.stitchwren.wifi.MachineStatus.RequestForm;
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
@@ -9,8 +10,8 @@ import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
 /**
- * The three requests that a machine understands, as bytes. The forms follow mac-stitch-drop and Ember Bridge, see
- * NOTICE.md and docs/machine-wifi.md.
+ * The three requests that a machine understands, as bytes. They follow mac-stitch-drop and Ember Bridge, and the
+ * second {@link RequestForm} follows ZigZag, see NOTICE.md and docs/machine-wifi.md.
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class MachineRequests {
@@ -30,27 +31,34 @@ final class MachineRequests {
         return new Request(head("GET /info", host, "Connection: close\r\n"), new byte[0], "");
     }
 
-    static Request status(String host) {
-        String form = "req_sessionid=0&req_appid=23&req_appver=1.2.0&req_appstate=2";
-        byte[] body = ascii(form);
-        return new Request(head("POST " + SEWING_PATH, host, "Content-Type: application/x-www-form-urlencoded\r\n"
-                + "Content-Length: " + body.length + "\r\nConnection: close\r\n"), body, form);
+    /**
+     * @param hex gives 12 random hex digits for the boundary of the multipart form
+     */
+    static Request status(String host, RequestForm form, Supplier<String> hex) {
+        String parameters = parameters(form, 2);
+        if (form == RequestForm.FORM) {
+            byte[] body = ascii(parameters);
+            return new Request(head("POST " + SEWING_PATH, host, "Content-Type: application/x-www-form-urlencoded\r\n"
+                    + "Content-Length: " + body.length + "\r\nConnection: close\r\n"), body, parameters);
+        }
+        String boundary = BOUNDARY_DASHES + hex.get();
+        String body = part(boundary, form, parameters) + "--" + boundary + "--\r\n";
+        return new Request(head("POST " + SEWING_PATH, host, "Content-Type: multipart/form-data;boundary=" + boundary
+                + "\r\nContent-Length: " + body.length() + "\r\nConnection: close\r\n"), ascii(body), body);
     }
 
     /**
      * The design as a form of two parts, with no space after the colons and semicolons inside the parts.
      *
-     * @param hex gives 12 random hex digits for the boundary, and is asked again while the design holds the boundary
+     * @param form the form that the status question worked in
+     * @param hex  gives 12 random hex digits for the boundary, and is asked again while the design holds the boundary
      */
-    static Request upload(String host, String fileName, byte[] design, Supplier<String> hex) {
+    static Request upload(String host, RequestForm form, String fileName, byte[] design, Supplier<String> hex) {
         String boundary;
         do {
             boundary = BOUNDARY_DASHES + hex.get();
         } while (contains(design, ascii(boundary)));
-        String before = "--" + boundary + "\r\n"
-                + "Content-Disposition:form-data;name=\"req_parameter\";filename=\"req_parameter\"\r\n"
-                + "Content-Type:application/x-www-form-urlencoded\r\n\r\n"
-                + "req_sessionid=0&req_appid=23&req_appver=100&req_appstate=3\r\n"
+        String before = part(boundary, form, parameters(form, 3))
                 + "--" + boundary + "\r\n"
                 + "Content-Disposition:form-data;name=\"myfile\";filename=\"" + safeName(fileName) + "\"\r\n"
                 + "Content-Type:application/octet-stream\r\n\r\n";
@@ -64,6 +72,19 @@ final class MachineRequests {
                 + "\r\nAccept-Encoding: gzip,deflate\r\nConnection: Keep-Alive\r\n");
         return new Request(head, body.toByteArray(),
                 before + "(the design, " + design.length + " bytes, not shown)" + after);
+    }
+
+    private static String parameters(RequestForm form, int state) {
+        String version = form == RequestForm.MULTIPART ? "120" : state == 2 ? "1.2.0" : "100";
+        return "req_sessionid=0&req_appid=23&req_appver=" + version + "&req_appstate=" + state;
+    }
+
+    private static String part(String boundary, RequestForm form, String parameters) {
+        String type = form == RequestForm.MULTIPART ? "text/plain" : "application/x-www-form-urlencoded";
+        return "--" + boundary + "\r\n"
+                + "Content-Disposition:form-data;name=\"req_parameter\";filename=\"req_parameter\"\r\n"
+                + "Content-Type:" + type + "\r\n\r\n"
+                + parameters + "\r\n";
     }
 
     /** Only characters that can't end the quoted name or the header. */

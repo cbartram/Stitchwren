@@ -64,8 +64,16 @@ certificate name in the sources, `56;2;1;1.73.local`, holds the model number and
 number. No source says whether two machines have different keys. So the certificate shows that something changed, and
 not which machine it is.
 
-**Where the sources differ.** ZigZag reports that some firmware answers HTTP 500 to the form that we use, and we haven't
-tried it.
+**Where the sources differ, and the second form.** What follows is what ZigZag's own text claims, and we haven't
+checked any of it. It says that firmware differs: that DDT 1.2.0, Brother's program, sends both POSTs as multipart with
+the parameters as `text/plain`, and that its machine answers anything else with HTTP 500. Its code sends
+`req_appver=120` in that form. It names the descriptions that it was written from, one of which it describes as taken
+from the DDT 1.2.0 program. It also says that sending over Wi-Fi is not yet tested from ZigZag on a real machine. We
+read ZigZag only. The owner of Stitchwren allowed this form all the same.
+
+When the status question gets HTTP 500, Stitchwren asks it once more in this second form, since the question changes
+nothing on the machine, and sends the one design in the form that worked. `machine status` says which one that was. A
+design is never sent twice.
 
 ## What Stitchwren adds
 

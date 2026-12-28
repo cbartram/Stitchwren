@@ -25,12 +25,11 @@ import javax.net.ssl.SSLException;
 
 /**
  * Asks a Brother machine in the home network who it is and how much room it has, and sends it a design. Every call
- * blocks until it is done, looks the address up once, and never tries a request a second time.
+ * blocks until it is done and looks the address up once. The question about the memory may be asked twice, in two forms.
+ * A design is never sent twice.
  */
 public final class MachineClient {
     private static final int PORT = 443;
-    private static final String OTHER_FORM = "The machine may expect another form of the request, and this version "
-            + "of Stitchwren can't do anything about that.";
 
     private final CertificateMemory memory;
     private final Network network;
@@ -131,6 +130,13 @@ public final class MachineClient {
      */
     public SendResult send(String address, Prepared design, String acceptedFingerprint,
                            Function<MachineInfo, Optional<Failure>> objection) {
+        return send(address, design, acceptedFingerprint, objection, SendProgress.NONE);
+    }
+
+    /** The same, and {@code progress} hears how far it is. Nothing that it throws changes the send. */
+    public SendResult send(String address, Prepared design, String acceptedFingerprint,
+                           Function<MachineInfo, Optional<Failure>> objection, SendProgress progress) {
+        SendProgress listener = new Harmless(progress);
         if (!design.canBeSaved()) {
             return new SendResult.NotSent(new Failure.DesignHasErrors(design.findings()));
         }
@@ -141,6 +147,7 @@ public final class MachineClient {
         MachineRequests.Request request;
         try {
             session = session(address, true, acceptedFingerprint);
+            listener.asking();
             MachineInfo info = askInfo(session);
             Optional<Failure> against = objection.apply(info);
             if (against.isPresent()) {
@@ -156,7 +163,8 @@ public final class MachineClient {
             if (bytes.length > free) {
                 throw new Stop(new Failure.NoRoom(bytes.length, free));
             }
-            request = MachineRequests.upload(session.host, design.fileName(), bytes, MachineClient::randomHex);
+            request = MachineRequests.upload(session.host, session.form, design.fileName(), bytes,
+                    MachineClient::randomHex);
             upload = connect(session, timeouts.upload());
         } catch (Stop stop) {
             return new SendResult.NotSent(stop.failure);
@@ -164,7 +172,7 @@ public final class MachineClient {
         // From here on, only a clear answer of the machine says what happened.
         try (upload) {
             traceRequest(request);
-            Connection.Exchange exchange = exchange(upload, request);
+            Connection.Exchange exchange = exchange(upload, request, listener);
             return notAccepted(exchange).orElseGet(
                     () -> new SendResult.Accepted(newName(session, before), session.certificate));
         } catch (IOException e) {
@@ -215,7 +223,8 @@ public final class MachineClient {
                     .orElse(" without saying whether it took the design");
         }
         if (status == 500) {
-            said += ". " + OTHER_FORM + " Keep what --verbose printed for us, and don't send again only to get it";
+            said += ". It had just answered the question about its memory. Keep what --verbose printed for us, and "
+                    + "don't send again only to get it";
         }
         return Optional.of(new SendResult.Uncertain(said));
     }
@@ -231,6 +240,32 @@ public final class MachineClient {
         }
     }
 
+    /** A listener is somebody else's code. What it throws must not end a send or change how it ended. */
+    private record Harmless(SendProgress listener) implements SendProgress {
+        @Override
+        public void asking() {
+            quietly(listener::asking);
+        }
+
+        @Override
+        public void sending(long sent, long total) {
+            quietly(() -> listener.sending(sent, total));
+        }
+
+        @Override
+        public void waiting() {
+            quietly(listener::waiting);
+        }
+
+        private static void quietly(Runnable call) {
+            try {
+                call.run();
+            } catch (Throwable e) {
+                // Also an Error: after the upload, the caller has to get a result.
+            }
+        }
+    }
+
     /** One call of this client: one address, and one certificate for all its connections. */
     private static final class Session {
         private final String machine;
@@ -239,6 +274,8 @@ public final class MachineClient {
         private final boolean sending;
         private final String accepted;
         private Certificate certificate;
+        private MachineStatus.RequestForm form = MachineStatus.RequestForm.FORM;
+        private boolean formFound;
 
         private Session(String machine, InetAddress address, boolean sending, String accepted) {
             this.machine = machine;
@@ -314,20 +351,52 @@ public final class MachineClient {
     }
 
     private MachineStatus askStatus(Session session) throws Stop {
-        HttpAnswer answer = ask(session, MachineRequests.status(session.host), false);
-        if (answer.status() != 200) {
-            String next = answer.status() == 500 ? OTHER_FORM + " Keep what --verbose prints for us."
-                    : Failure.Refused.NEXT_STEP;
-            throw new Stop(new Failure.Refused("The machine refused the question about its memory (HTTP "
-                    + answer.status() + "). " + next));
+        HttpAnswer answer = askStatusIn(session);
+        // Some firmware only takes the other form, and says 500 to this one. The question changes nothing there.
+        if (answer.status() != 500 || session.formFound) {
+            return readStatus(session, answer);
         }
+        session.form = MachineStatus.RequestForm.MULTIPART;
+        try {
+            return readStatus(session, askStatusIn(session));
+        } catch (Stop stop) {
+            throw new Stop(afterBothForms(stop.failure));
+        }
+    }
+
+    private MachineStatus readStatus(Session session, HttpAnswer answer) throws Stop {
+        if (answer.status() != 200) {
+            throw new Stop(new Failure.Refused("The machine refused the question about its memory (HTTP "
+                    + answer.status() + "). " + Failure.Refused.NEXT_STEP));
+        }
+        session.formFound = true;
         var status = MachineAnswers.status(answer.body(), answer.endsWithClose()).orElseThrow(
                 () -> new Stop(new Failure.BadAnswer("it has no error code, or it is cut off.")));
         if (status.errorCode() != 0) {
             throw new Stop(refused(status.errorCode()));
         }
         remember(session);
-        return status.status();
+        return new MachineStatus(status.status().totalBytes(), status.status().freeBytes(),
+                status.status().designs(), session.form);
+    }
+
+    /** Says that the second form of the question failed too, whatever way it did. */
+    private static Failure afterBothForms(Failure second) {
+        String tried = "The machine answered HTTP 500 to the question about its memory. Stitchwren asked again in a "
+                + "second form, and that failed too. ";
+        String keep = " Keep what --verbose prints for us.";
+        return switch (second) {
+            case Failure.Refused refused -> new Failure.Refused(tried + refused.message() + keep);
+            case Failure.NotReached notReached -> new Failure.NotReached(tried + notReached.message() + keep);
+            case Failure.BadAnswer bad -> new Failure.BadAnswer(tried + bad.detail() + keep);
+            case Failure.NotABrotherMachine other -> new Failure.BadAnswer(tried + other.detail() + keep);
+            // Such as a changed certificate, which has nothing to do with the form.
+            default -> second;
+        };
+    }
+
+    private HttpAnswer askStatusIn(Session session) throws Stop {
+        return ask(session, MachineRequests.status(session.host, session.form, MachineClient::randomHex), false);
     }
 
     private static Failure refused(long code) {
@@ -338,7 +407,7 @@ public final class MachineClient {
     private HttpAnswer ask(Session session, MachineRequests.Request request, boolean first) throws Stop {
         try (Connection connection = connect(session, timeouts.answer())) {
             traceRequest(request);
-            return exchange(connection, request).answer();
+            return exchange(connection, request, SendProgress.NONE).answer();
         } catch (DamagedAnswerException e) {
             trace("! " + e.getMessage());
             String detail = e.getMessage() + ".";
@@ -351,9 +420,10 @@ public final class MachineClient {
     }
 
     /** One request on a connection, with what came back for the trace. */
-    private Connection.Exchange exchange(Connection connection, MachineRequests.Request request) throws IOException {
+    private Connection.Exchange exchange(Connection connection, MachineRequests.Request request,
+                                         SendProgress progress) throws IOException {
         try {
-            Connection.Exchange exchange = connection.exchange(request);
+            Connection.Exchange exchange = connection.exchange(request, progress);
             traceAnswer(exchange.answer());
             return exchange;
         } catch (IOException e) {

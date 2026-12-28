@@ -109,6 +109,8 @@ final class MachineCommand implements Callable<Integer> {
                 line(out, "Whole memory", bytes(status.totalBytes()));
                 line(out, "Designs", String.valueOf(status.designs().size()));
                 status.designs().forEach(name -> out.println("  " + name));
+                line(out, "Question form", status.form() == MachineStatus.RequestForm.FORM
+                        ? "form encoded" : "multipart (the machine answered 500 to the form encoded one)");
                 certificate(out, certificate);
                 yield CommandLine.ExitCode.OK;
             }

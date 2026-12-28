@@ -10,6 +10,8 @@ import io.github.cbartram.stitchwren.wifi.search.MachineSender;
 import io.github.cbartram.stitchwren.wifi.search.RememberedMachine;
 import java.io.IOException;
 import java.net.InetAddress;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.OptionalDouble;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -49,6 +51,40 @@ class MachineSenderTest {
         assertThat(delivery.result()).isInstanceOf(SendResult.Accepted.class);
         assertThat(delivery.searchAgain()).isFalse();
         assertThat(machine.designs()).hasSize(1);
+    }
+
+    @Test
+    void theSecondFormAndTheProgressWorkThroughTheSender() {
+        String print = fingerprint();
+        machine.multipartOnly();
+        int before = machine.connections();
+        List<String> calls = new ArrayList<>();
+
+        var delivery = sender.send(remembered("FAKE0001", print), Designs.good(), new SendProgress() {
+            @Override
+            public void asking() {
+                calls.add("asking");
+            }
+
+            @Override
+            public void sending(long sent, long total) {
+                if (sent == 0) {
+                    calls.add("sending");
+                }
+            }
+
+            @Override
+            public void waiting() {
+                calls.add("waiting");
+            }
+        });
+
+        assertThat(delivery.result()).isInstanceOf(SendResult.Accepted.class);
+        assertThat(calls).containsExactly("asking", "sending", "waiting");
+        assertThat(machine.designs()).hasSize(1);
+        assertThat(machine.uploadsBegun()).isEqualTo(1);
+        // Info, the status in both forms, the design, and the status for its name.
+        assertThat(machine.connections() - before).isEqualTo(5);
     }
 
     @Test
