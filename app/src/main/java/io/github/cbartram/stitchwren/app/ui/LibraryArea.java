@@ -20,6 +20,7 @@ import javafx.animation.Animation;
 import javafx.animation.PauseTransition;
 import javafx.application.Platform;
 import javafx.css.PseudoClass;
+import javafx.geometry.Orientation;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.ChoiceBox;
@@ -52,7 +53,19 @@ final class LibraryArea extends VBox implements MenuSource {
     private final LibraryViewModel library;
     private final Runnable reveal;
     private final VBox folders = new VBox();
-    private final ScrollPane folderPane = new ScrollPane(folders);
+    // A scroll pane asks for the height of its content without a width, which counts every wrapped text as one line.
+    private final ScrollPane folderPane = new ScrollPane(folders) {
+        @Override
+        public Orientation getContentBias() {
+            return Orientation.HORIZONTAL;
+        }
+
+        @Override
+        protected double computePrefHeight(double width) {
+            double inner = width < 0 ? -1 : width - snappedLeftInset() - snappedRightInset();
+            return snappedTopInset() + folders.prefHeight(inner) + snappedBottomInset();
+        }
+    };
     private final TextField search = new TextField();
     private final Label status = new Label();
     private final Button scanButton = new Button();
@@ -106,6 +119,12 @@ final class LibraryArea extends VBox implements MenuSource {
         folderPane.setFitToWidth(true);
         folderPane.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
         folderPane.setMaxHeight(FOLDERS_HEIGHT);
+        // The skin of a scroll pane keeps a change of its content to itself, so the pane asks for its new height here.
+        folders.needsLayoutProperty().addListener((_, _, needed) -> {
+            if (needed) {
+                folderPane.requestLayout();
+            }
+        });
         // Many folders give way to the designs in a small window.
         folderPane.setMinHeight(26);
         folderPane.getStyleClass().add("folders");
