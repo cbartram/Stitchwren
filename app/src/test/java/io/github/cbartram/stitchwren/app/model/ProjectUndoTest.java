@@ -198,6 +198,24 @@ class ProjectUndoTest {
         assertThat(designs.undoNameProperty().get()).isNull();
     }
 
+    @Test
+    void fewerThreadChangesIsAChangeToTheProjectAndUndoTakesItBack() throws Exception {
+        save();
+
+        designs.setFewerThreadChanges(true);
+        assertThat(asks()).isTrue();
+        designs.undo();
+        assertThat(asks()).isFalse();
+        designs.redo();
+        assertThat(asks()).isTrue();
+        save();
+        assertThat(asks()).isFalse();
+
+        designs.open(project);
+        assertThat(document().fewerThreadChanges()).isTrue();
+        assertThat(asks()).isFalse();
+    }
+
     /** A project with so many moved stitches that each change is worked out in the background. */
     private void openLargeProject() throws Exception {
         byte[] bytes = pes(8000);

@@ -38,6 +38,7 @@ import java.util.concurrent.Executor;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import javafx.beans.property.ReadOnlyBooleanProperty;
 import javafx.beans.property.ReadOnlyBooleanWrapper;
 import javafx.beans.property.ReadOnlyIntegerProperty;
@@ -57,6 +58,9 @@ public final class DesignViewModel {
      * out in the background.
      */
     static final int QUICK_STITCHES = 20_000;
+    /** An order with fewer thread changes for at most this many parts and stitches is found at once. */
+    static final int QUICK_ORDER_PARTS = 20;
+    static final int QUICK_ORDER_STITCHES = 5_000;
 
     private final DesignReader reader;
     private final Executor background;
@@ -76,6 +80,8 @@ public final class DesignViewModel {
     private Stitched asRead = Stitched.EMPTY;
     /** For each block of the shown plan, the source blocks that it is made of. */
     private List<List<BlockRef>> origins = List.of();
+    /** The part that was picked when the plan was last replaced, see {@link #pickedPart()}. */
+    private BlockRef picked;
     /** The document that the shown plan was worked out from, the history at that time, and the plan itself. */
     private State shown = new State(Document.EMPTY, History.EMPTY);
     private Stitched shownResult = Stitched.EMPTY;
@@ -249,6 +255,9 @@ public final class DesignViewModel {
             changes.add("The threads that you changed"
                     + (stitchesSaved ? ". A DST file holds no colors, so save as PES to keep them" : ""));
         }
+        if (!stitchesSaved && !replaced && isReordered(document.get(), current)) {
+            changes.add("Sewing with fewer thread changes");
+        }
         if (!stitchesSaved && !replaced) {
             fixed.get().forEach(fix -> changes.add("The fix \"" + fix + "\""));
         }
@@ -292,7 +301,11 @@ public final class DesignViewModel {
 
     /** Selects a block, counted from 0 in sewing order. A number without a block selects nothing. */
     public void select(int block) {
-        selectedBlock.set(block >= 0 && block < blockCount() ? block : NO_BLOCK);
+        int next = block >= 0 && block < blockCount() ? block : NO_BLOCK;
+        if (next != selectedBlock.get()) {
+            picked = null;
+        }
+        selectedBlock.set(next);
     }
 
     /**
@@ -450,6 +463,11 @@ public final class DesignViewModel {
     /** The names of the applied fixes, the last one at the end. */
     public ReadOnlyObjectProperty<List<String>> fixedProperty() {
         return fixed.getReadOnlyProperty();
+    }
+
+    /** Lets the parts be sewn in another order with fewer thread changes, or in the order of the design. */
+    public void setFewerThreadChanges(boolean fewer) {
+        change("Change sewing order", document.get().withFewerThreadChanges(fewer));
     }
 
     /** Goes back to the threads that the design was read with. Applied fixes stay. */
@@ -626,15 +644,27 @@ public final class DesignViewModel {
         }
     }
 
-    /** Only moving points around takes long: the threads are swapped a whole block at a time. */
+    /**
+     * Only moving points around and comparing parts take long: the threads are swapped a whole block at a time.
+     * Grouping and ordering take longer with every part, so only a small design is certain to be quick then.
+     */
     private static boolean isQuick(Document next) {
-        boolean asRead = next.fixes().isEmpty()
+        boolean asRead = next.fixes().isEmpty() && !next.fewerThreadChanges()
                 && next.objects().stream().allMatch(object -> object.transform().isIdentity());
-        return asRead || next.objects().stream()
-                .mapToInt(object -> switch (object) {
-                    case ImportedDesign imported -> imported.source().stitchCount();
+        if (asRead) {
+            return true;
+        }
+        List<StitchPlan> sources = next.objects().stream()
+                .map(object -> switch (object) {
+                    case ImportedDesign imported -> imported.source();
                 })
-                .sum() <= QUICK_STITCHES;
+                .toList();
+        int stitches = sources.stream().mapToInt(StitchPlan::stitchCount).sum();
+        if (next.fewerThreadChanges()) {
+            return stitches <= QUICK_ORDER_STITCHES
+                    && sources.stream().mapToInt(source -> source.blocks().size()).sum() <= QUICK_ORDER_PARTS;
+        }
+        return stitches <= QUICK_STITCHES;
     }
 
     private void describe(Document next) {
@@ -674,6 +704,15 @@ public final class DesignViewModel {
                 "Stitchwren ran into a fault. The design is as it was before."));
     }
 
+    /** Whether the order with fewer thread changes makes this plan another one. */
+    private boolean isReordered(Document current, StitchPlan shown) {
+        if (!current.fewerThreadChanges()) {
+            return false;
+        }
+        Stitched first = attempt(current.withFewerThreadChanges(false));
+        return first == null || !first.plan().equals(shown);
+    }
+
     private static boolean isRecolored(Document document) {
         return document.objects().stream()
                 .anyMatch(object -> object instanceof ImportedDesign imported && !imported.threads().isEmpty());
@@ -686,19 +725,47 @@ public final class DesignViewModel {
     private void publish(Stitched result) {
         unshown.clear();
         behind = false;
+        boolean reorders = shown.document().fewerThreadChanges() || document.get().fewerThreadChanges();
+        BlockRef part = pickedPart();
         shown = new State(document.get(), history);
         shownResult = result;
         int before = selectedBlock.get();
-        int picked = before == NO_BLOCK ? NO_BLOCK : result.origins().indexOf(origins.get(before));
+        int next = reorders ? movedSelection(part, result.origins())
+                : before == NO_BLOCK ? NO_BLOCK : result.origins().indexOf(origins.get(before));
         origins = result.origins();
         // First where the plan that is there has that block too, so that nobody sees the selection jump.
-        if (picked < blockCount()) {
-            selectedBlock.set(picked);
+        if (next < blockCount()) {
+            selectedBlock.set(next);
         }
         showPlan(result.plan());
-        selectedBlock.set(picked);
+        selectedBlock.set(next);
+        picked = next == NO_BLOCK ? null : part;
         working.set(false);
         mark();
+    }
+
+    /**
+     * The part of the file that the selection stands for, or null when nothing is selected. A block that was joined
+     * holds several, and the one that was picked before they were joined stays the one.
+     */
+    private BlockRef pickedPart() {
+        int block = selectedBlock.get();
+        if (block == NO_BLOCK || block >= origins.size()) {
+            return null;
+        }
+        List<BlockRef> parts = origins.get(block);
+        return picked != null && parts.contains(picked) ? picked : parts.getFirst();
+    }
+
+    /** Where the picked part is in a new order, so that it stays picked. */
+    private int movedSelection(BlockRef part, List<List<BlockRef>> next) {
+        if (part == null || next.equals(origins)) {
+            return selectedBlock.get();
+        }
+        return IntStream.range(0, next.size())
+                .filter(i -> next.get(i).contains(part))
+                .findFirst()
+                .orElse(NO_BLOCK);
     }
 
     /**

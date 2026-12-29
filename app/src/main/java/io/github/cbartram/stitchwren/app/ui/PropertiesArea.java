@@ -17,16 +17,17 @@ final class PropertiesArea extends ScrollPane {
     PropertiesArea(DesignViewModel designs, MachineViewModel machines, SettingsStore store, Executor background) {
         DesignFacts facts = new DesignFacts(designs, machines, background);
         RecolorSection recolor = new RecolorSection(designs, store);
+        ThreadOrderSection order = new ThreadOrderSection(designs, background);
         Label title = new Label("Properties");
         title.getStyleClass().add("area-title");
-        VBox content = new VBox(title, facts.none(), recolor.picked(), facts.checks(), facts.parts(), recolor.all(),
-                facts.facts(), facts.machine());
+        VBox content = new VBox(title, facts.none(), recolor.picked(), facts.checks(), order.node(),
+                facts.parts(), recolor.all(), facts.facts(), facts.machine());
         content.getStyleClass().add("area");
         setContent(content);
         ScrollAreas.keyboard(this, "Properties");
         ScrollAreas.followFocus(this);
         designs.selectedBlockProperty().addListener((_, _, block) -> {
-            if (block.intValue() != DesignViewModel.NO_BLOCK && !facts.onPartList()) {
+            if (block.intValue() != DesignViewModel.NO_BLOCK && !facts.onPartList() && !order.onSwitch()) {
                 setVvalue(0);
             }
         });

@@ -116,7 +116,7 @@ class ProjectFilesProperties {
                 Arbitraries.integers().between(1, 4), Arbitraries.integers().between(0, 100), transform,
                 Arbitraries.maps(Arbitraries.integers().between(0, 3), thread).ofMaxSize(3)).as(One::new);
         return Combinators.combine(object.list().ofMaxSize(4), fix.list().ofMaxSize(4),
-                Arbitraries.integers().between(0, 1000)).as((objects, fixes, gap) -> {
+                Arbitraries.integers().between(0, 1000), Arbitraries.of(true, false)).as((objects, fixes, gap, fewer) -> {
                     Document document = Document.EMPTY;
                     for (One one : objects) {
                         document = Projects.add(document, one.name(), one.format(),
@@ -133,7 +133,7 @@ class ProjectFilesProperties {
                         ObjectId gone = turned.removeFirst().id();
                         assertThat(gone).isNotNull();
                     }
-                    return new Document(turned, fixes, document.lastId() + gap);
+                    return new Document(turned, fixes, fewer, document.lastId() + gap);
                 });
     }
 }

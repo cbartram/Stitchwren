@@ -71,6 +71,7 @@ class ProjectFilesTest {
 
         assertThat(document.lastId()).isEqualTo(2);
         assertThat(document.objects()).hasSize(2);
+        assertThat(document.fewerThreadChanges()).isFalse();
         ImportedDesign rose = (ImportedDesign) document.objects().getFirst();
         assertThat(rose.file().name()).isEqualTo("Ros\u00e9 \ud83c\udf39.pes");
         assertThat(rose.transform()).isEqualTo(new Transform(45_050, -6_000, 33_333, true, 1.2345678901234567));
@@ -97,6 +98,33 @@ class ProjectFilesTest {
         StitchPlan plan = PlanChain.run(ProjectFiles.decode(version1("stitchwren"))).plan();
 
         assertThat(new PesCodec().write(plan, new WriteOptions("version-1"))).isEqualTo(version1("pes"));
+    }
+
+    /** Two designs that lie apart, each with a red and then a blue part, sewn with fewer thread changes. */
+    @Test
+    void aProjectOfVersion1WithFewerThreadChangesOpensAndSewsTheSame() throws Exception {
+        Document document = ProjectFiles.decode(version1("reordered.stitchwren"));
+
+        assertThat(document.fewerThreadChanges()).isTrue();
+        assertThat(document.objects()).hasSize(2);
+        StitchPlan plan = PlanChain.run(document).plan();
+        assertThat(plan.threadChanges()).isLessThan(
+                PlanChain.run(document.withFewerThreadChanges(false)).plan().threadChanges());
+        assertThat(new PesCodec().write(plan, new WriteOptions("version-1"))).isEqualTo(version1("reordered.pes"));
+    }
+
+    @Test
+    void theSwitchIsOnlyWrittenWhenItIsOnAndHasToBeTrueOrFalse() throws Exception {
+        assertThat(new String(Projects.entries(GOOD).get("document.json"), UTF_8))
+                .doesNotContain("fewerThreadChanges");
+        Document on = Projects.sample().withFewerThreadChanges(true);
+        assertThat(new String(Projects.entries(Projects.encoded(on)).get("document.json"), UTF_8))
+                .contains("\"fewerThreadChanges\" : true");
+        assertThat(ProjectFiles.decode(replaced("\"lastId\" : 2", "\"lastId\" : 2, \"fewerThreadChanges\" : false"))
+                .fewerThreadChanges()).isFalse();
+        for (String wrong : new String[] {"1", "\"true\"", "null", "[]"}) {
+            refused(replaced("\"lastId\" : 2", "\"lastId\" : 2, \"fewerThreadChanges\" : " + wrong), "damaged");
+        }
     }
 
     @Test

@@ -131,7 +131,7 @@ class PlanChainTest {
         Document again = two.without(new ObjectId(2)).add(file("c.pes"), plan(RED, 5, 6));
 
         assertThat(again.objects()).extracting(DesignObject::id).containsExactly(new ObjectId(1), new ObjectId(3));
-        assertThatThrownBy(() -> new Document(two.objects(), List.of(), 1))
+        assertThatThrownBy(() -> new Document(two.objects(), List.of(), false, 1))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
@@ -176,8 +176,12 @@ class PlanChainTest {
                 .containsExactly("Generate", "Correct", "Optimize", "Finish");
     }
 
-    private static SourceFile file(String name) {
-        return new SourceFile(name, "pes", FileBytes.of(new byte[] {1}), List.of());
+    static SourceFile file(String name) {
+        return file(name, "pes");
+    }
+
+    static SourceFile file(String name, String format) {
+        return new SourceFile(name, format, FileBytes.of(new byte[] {1}), List.of());
     }
 
     private static StitchPlan plan(ThreadColor thread, double from, double to) {

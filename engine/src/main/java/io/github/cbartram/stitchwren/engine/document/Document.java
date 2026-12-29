@@ -14,14 +14,16 @@ import java.util.Optional;
 /**
  * What a person edits. It never changes: every edit gives a new document. {@link PlanChain} works out its stitches.
  *
- * <p>Two documents are equal when they hold the same objects and fixes. {@code lastId} doesn't count.
+ * <p>Two documents are equal when they hold the same objects and fixes, and agree on the order of sewing.
+ * {@code lastId} doesn't count.
  *
- * @param objects in sewing order
- * @param fixes   the fixes that were applied to the whole plan, in their order
- * @param lastId  the highest number that an object ever got, so that no number is given out twice
+ * @param objects            in sewing order
+ * @param fixes              the fixes that were applied to the whole plan, in their order
+ * @param fewerThreadChanges whether the parts may be sewn in another order, so that the thread is changed less often
+ * @param lastId             the highest number that an object ever got, so that no number is given out twice
  */
-public record Document(List<DesignObject> objects, List<Correction> fixes, int lastId) {
-    public static final Document EMPTY = new Document(List.of(), List.of(), 0);
+public record Document(List<DesignObject> objects, List<Correction> fixes, boolean fewerThreadChanges, int lastId) {
+    public static final Document EMPTY = new Document(List.of(), List.of(), false, 0);
 
     public Document {
         objects = List.copyOf(objects);
@@ -37,7 +39,7 @@ public record Document(List<DesignObject> objects, List<Correction> fixes, int l
     public Document add(SourceFile file, StitchPlan source) {
         List<DesignObject> next = new ArrayList<>(objects);
         next.add(new ImportedDesign(new ObjectId(lastId + 1), file, source, Transform.IDENTITY, Map.of()));
-        return new Document(next, fixes, lastId + 1);
+        return new Document(next, fixes, fewerThreadChanges, lastId + 1);
     }
 
     public Optional<DesignObject> object(ObjectId id) {
@@ -49,15 +51,20 @@ public record Document(List<DesignObject> objects, List<Correction> fixes, int l
         List<DesignObject> next = objects.stream()
                 .map(object -> object.id().equals(changed.id()) ? changed : object)
                 .toList();
-        return new Document(next, fixes, lastId);
+        return new Document(next, fixes, fewerThreadChanges, lastId);
     }
 
     public Document without(ObjectId id) {
-        return new Document(objects.stream().filter(object -> !object.id().equals(id)).toList(), fixes, lastId);
+        List<DesignObject> next = objects.stream().filter(object -> !object.id().equals(id)).toList();
+        return new Document(next, fixes, fewerThreadChanges, lastId);
     }
 
     public Document withFixes(List<Correction> next) {
-        return new Document(objects, next, lastId);
+        return new Document(objects, next, fewerThreadChanges, lastId);
+    }
+
+    public Document withFewerThreadChanges(boolean next) {
+        return new Document(objects, fixes, next, lastId);
     }
 
     /**
@@ -65,17 +72,17 @@ public record Document(List<DesignObject> objects, List<Correction> fixes, int l
      * taken.
      */
     public Document backTo(Document older) {
-        return new Document(older.objects, older.fixes, Math.max(lastId, older.lastId));
+        return new Document(older.objects, older.fixes, older.fewerThreadChanges, Math.max(lastId, older.lastId));
     }
 
     @Override
     public boolean equals(Object other) {
         return other == this || other instanceof Document document && objects.equals(document.objects)
-                && fixes.equals(document.fixes);
+                && fixes.equals(document.fixes) && fewerThreadChanges == document.fewerThreadChanges;
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(objects, fixes);
+        return Objects.hash(objects, fixes, fewerThreadChanges);
     }
 }

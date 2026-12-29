@@ -22,6 +22,11 @@ public final class StartingValues {
      * thread off. They are never counted or merged.
      */
     public static final double TIE_OFF_REACH_MM = 1.5;
+    /**
+     * The hull around the stitches of a part is widened by this much. Only parts whose widened hulls don't touch, so
+     * that are more than twice as far apart, may change places.
+     */
+    public static final double GROUP_MARGIN_MM = 3;
     /** Shrink to fit keeps at least this share of the size, because the stitches get denser. */
     public static final double SMALLEST_SHRINK_SCALE = 0.9;
     /** The longest file name, without its extension. */

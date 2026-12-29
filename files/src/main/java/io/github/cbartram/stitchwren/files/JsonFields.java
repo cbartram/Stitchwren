@@ -76,6 +76,11 @@ final class JsonFields {
         return value.booleanValue();
     }
 
+    /** A field that may be left out, and then means what is given here. */
+    boolean flag(String name, boolean without) throws DesignFormatException {
+        return optional(name) == null ? without : flag(name);
+    }
+
     void finish() throws DesignFormatException {
         for (String name : node.propertyNames()) {
             if (!asked.contains(name)) {

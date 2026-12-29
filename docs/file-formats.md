@@ -51,8 +51,13 @@ thumbnail, so the top row of a thumbnail has to stay empty.
 | Landing after a jump | Adds a stitch in place when the next move is diagonal | Adds nothing | A codec shouldn't invent stitches. The step that finishes a design will do this |
 | Start without a jump | Can add a stitch at the center of the hoop | Adds nothing | Same |
 | Name | First 8 characters | First 16, without accents | The field holds 16 |
-| Thread matching | Order depends on a Python set | Closest pairs first | A thread that is in the palette always keeps its own entry, and the result never changes |
+| Thread matching | Order depends on a Python set | By brand and number, then by the very color, then closest pairs first | A thread that is in the palette always keeps its own entry, and the result never changes. See below |
 | Thumbnails | Dots inside a drawn frame | Lines without a frame | Easier to recognize |
+
+Two threads of a design never get the same palette number. When two want the same one, a thread that is that preset by
+brand and number gets it first, then a thread with exactly its color value, and then the closest pairs are matched.
+Ties go by the color value, brand, number and name of the thread, and last by the palette number. The order of sewing
+has no say, so sewing the parts in another order shows the same threads on the machine.
 
 For designs without any of these cases both write identical bytes up to the thumbnails, in both forms. The oracle checks
 this, see `tools/oracle`.

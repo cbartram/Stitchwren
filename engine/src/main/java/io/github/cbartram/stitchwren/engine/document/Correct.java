@@ -14,6 +14,10 @@ final class Correct implements PlanStep {
     public Stitched apply(Stitched before, Document document) {
         Stitched result = before;
         for (Correction fix : document.fixes()) {
+            // The optimize step joins these parts itself, and can put more of them next to each other first.
+            if (document.fewerThreadChanges() && fix instanceof Correction.JoinSameThread) {
+                continue;
+            }
             StitchPlan after = fix.apply(result.plan());
             result = new Stitched(after, follow(result, fix, after));
         }

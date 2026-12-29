@@ -10,7 +10,7 @@ document, and the chain makes its plan.
 | `ObjectId` | `core` | which object a block came from. `NONE` for blocks of a file, or of more than one object |
 | `Transform` | `core` | position, angle, mirrored and scale of an object |
 | `StitchBlock` | `core` | thread, `ObjectId` and commands |
-| `Document` | `engine.document` | the objects in sewing order, the applied corrections, and the last id that was given out |
+| `Document` | `engine.document` | the objects in sewing order, the applied corrections, `fewerThreadChanges`, and the last id that was given out |
 | `DesignObject` | `engine.document` | sealed. Today only `ImportedDesign` |
 | `ImportedDesign` | `engine.document` | id, the file it came from, the stitches as read, its transform, and the changed threads by block |
 | `SourceFile`, `FileBytes` | `engine.document` | name, format, bytes and reader warnings of a file, as they were read |
@@ -19,7 +19,7 @@ document, and the chain makes its plan.
 | `PlanStep`, `PlanChain` | `engine.document` | the steps, and their one order |
 
 A document never changes. Ids come from the document, so the same document always gives the same plan. Two documents
-are equal when they hold the same objects and corrections, whatever `lastId` says. An older state is taken back with
+are equal when they hold the same objects and corrections and agree on `fewerThreadChanges`, whatever `lastId` says. An older state is taken back with
 `current.backTo(older)`, which keeps the highest `lastId`, so an id is never given out to a second object and a
 selection can't jump to a newer one.
 
@@ -34,7 +34,7 @@ the machine" asks about stitches and threads.
 1. **generate**: the blocks of every object, with its changed threads, its transform and its id. An object that
    follows another one, or that has a transform, and starts with a stitch gets a jump to that place first.
 2. **correct**: the corrections of the document, in the order they were applied.
-3. **optimize**: nothing yet (fewer thread changes).
+3. **optimize**: sews the parts in an order with fewer thread changes, when `fewerThreadChanges` is set. See below.
 4. **finish**: nothing yet (lock stitches and trims).
 
 Corrections are about the stitches of the objects, so they come before the order changes, and the finishing step has
@@ -52,6 +52,38 @@ The layers of a design live here:
 | fixes | `Document.fixes`, above the threads |
 
 Resetting the threads empties `threads` of every object and leaves the fixes. Taking back a fix removes the last one.
+
+## Fewer thread changes
+
+`fewerThreadChanges` is off for a design that was opened, so a design that nobody changed goes out as the file says.
+With it off the step returns what it got.
+
+Only parts that lie completely apart change places. A part is a block. `Groups` takes the convex hull of each part's
+stitches, with the way to them, and widens it by `GROUP_MARGIN_MM` (3 mm). Parts whose widened hulls touch are one
+group, a group has the hull of all its parts, and groups that touch become one, until no two do. Inside of a group the
+order of the file stays.
+
+That this is safe: everything that a part sews, shuts in or covers is inside of the convex hull of its group, and the
+widened hulls of two groups have no point in common. So nothing of one group can lie on, under or inside of anything of
+another, whatever its outlines are made of, and their order to each other can't be seen. What no rule about stitches can
+know is fabric that a person lays down and trims later, which is larger than its outline, and the section says so.
+
+This saves little inside of one compact design and most for several designs side by side.
+
+`Optimize` then takes the earliest ready part with the thread in the needle, or else the thread that lets the most
+parts be sewn before the next change. This order is taken only when it beats the first order with just the neighbors
+joined. When neither saves a thread change, the plan is returned as it was. In a new order, a part behind the same part as before stays exactly as it was, also when it begins with a stitch and
+so is sewn from where the needle is. That keeps the points of the file, and a DST file keeps sewing its way to such a
+part. A part with a new neighbor, or one that is now joined to the part before, gets a jump to its first stitch
+(`Travel`), and a trim goes after the last stitch before it. So nothing new is sewn across. Stitches keep their order
+inside of their part, and blocks and origins move together.
+
+`Stops` finds the stops that may be there on purpose, mostly for appliqué: two parts that follow each other with the
+same thread in the file as it was read. Such parts stay apart, and no part of any object moves across the place between
+them. In a DST file, or a file whose parts got placeholder threads, that holds for every stop. Changed threads don't
+count. `Correct` skips `JoinSameThread` while the switch is on, because a part that was joined first could only move as
+one. The optimize step joins neighbors itself, and with that fix it also joins across the stops, which the person asked
+for. The parts still stay on their side of them.
 
 ## Transform
 
@@ -86,7 +118,7 @@ dragged or typed. It has to keep handles and number fields inside them, so that 
 ## In the app
 
 `DesignViewModel` holds the document and publishes the plan. A plan that needs no work on its points, or has at most
-`QUICK_STITCHES` stitches, is worked out at once. A larger one is worked out in the background:
+`QUICK_STITCHES` stitches, is worked out at once. A plan with fewer thread changes is worked out at once only for a small design, see below. A larger one is worked out in the background:
 `workingProperty` is true, the old plan stays on screen, and nothing can be saved, sent or fixed until the new one is
 there. An older result never replaces a newer one. A change whose plan can't be worked out is taken back, and the
 changes before it stay.
@@ -126,17 +158,22 @@ changes before it stay.
 * The limits for a person, see "Limits" above.
 * `isQuick` counts a document with a transform and many stitches as slow, so a drag of a large design goes through the
   background.
+* With `fewerThreadChanges`, the optimize step orders the parts across all objects, so it overrides an order of
+  objects that somebody made by dragging them in a list, though only between objects that lie apart. Each step of a
+  drag works the order out again. Above `QUICK_ORDER_PARTS` parts or `QUICK_ORDER_STITCHES` stitches that
+  happens in the background.
 
-### Fewer thread changes (#23) and lock stitches and trims (#24)
+### Lock stitches and trims (#24)
 
-* Both are a `PlanStep`. They change `Stitched`, blocks and origins together.
-* `isQuick` takes a document that wasn't moved and has no fixes for instant, whatever the new steps cost.
-* The generate step adds jumps to the start of an object only in the order of the document. Parts that change places
-  need jumps of their own.
+* It is a `PlanStep`. It changes `Stitched`, blocks and origins together.
+* `isQuick` takes a document that wasn't moved, has no fixes and keeps its order for instant.
 * The sewing field has to get into the chain, which so far only has the document.
-* A join before the optimize step (the `JoinSameThread` correction) makes one block of several, which can then only
-  move as one, and has `ObjectId.NONE` when the objects differ.
-* Which object a joined block came from is in `Stitched.origins`, which `DesignViewModel` doesn't publish.
+* A join, by the `JoinSameThread` correction or by the optimize step, makes one block of several, which has
+  `ObjectId.NONE` when the objects differ. Which object a joined block came from is in `Stitched.origins`, which
+  `DesignViewModel` doesn't publish.
+* The optimize step adds trims and jumps also inside of blocks that it joins, so the start of a part is not always the
+  start of a block. Only a jump that `Travel` adds is sure to end where the next stitch is. A part that begins with a
+  jump of its own, or with none, can sew from somewhere else.
 
 ### Project files (#25)
 
@@ -158,3 +195,7 @@ threads, warm, while other builds ran. Median of five runs, each the median of 1
 
 The times don't include the check and the drawing that follow. A design of 20,000 stitches turned by 17 degrees took
 under 1 ms, which is why plans of that size are worked out at once.
+
+With `fewerThreadChanges`, 255 parts and 100,000 stitches took 0.1 to 0.17 s on four processors, and 1,000 parts about
+the same. An order is found at once for up to `QUICK_ORDER_PARTS` parts and `QUICK_ORDER_STITCHES` stitches, and in the
+background for anything larger.

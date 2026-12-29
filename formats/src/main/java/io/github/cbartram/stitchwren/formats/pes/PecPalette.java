@@ -115,8 +115,9 @@ public final class PecPalette {
 
     /**
      * Picks a palette number for each distinct thread, so that two different threads never look like the same one
-     * on the machine. The closest pairs are matched first, which means a thread that is in the palette always gets
-     * its own entry.
+     * on the machine. A thread that is a preset by brand and number gets that one first, then a thread gets a preset of
+     * exactly its color, and the rest are matched with the closest pairs first. A tie goes by what the thread is, never
+     * by when it is sewn, so the order of sewing changes no thread.
      */
     static Map<ThreadColor, Integer> assign(List<ThreadColor> threads) throws DesignEncodingException {
         Set<ThreadColor> distinct = new LinkedHashSet<>(threads);
@@ -124,15 +125,22 @@ public final class PecPalette {
             throw new DesignEncodingException("The design uses " + distinct.size()
                     + " different threads, and a PES file can tell only " + THREADS.size() + " apart");
         }
-        record Match(ThreadColor thread, int number, long distance) {
+        record Match(ThreadColor thread, int number, int rank, long distance) {
         }
         List<Match> matches = new ArrayList<>(distinct.size() * THREADS.size());
         for (ThreadColor thread : distinct) {
             for (int number = 1; number <= THREADS.size(); number++) {
-                matches.add(new Match(thread, number, distance(thread, THREADS.get(number - 1))));
+                ThreadColor preset = THREADS.get(number - 1);
+                matches.add(new Match(thread, number, rank(thread, preset), distance(thread, preset)));
             }
         }
-        matches.sort(Comparator.comparingLong(Match::distance));
+        matches.sort(Comparator.comparingInt(Match::rank)
+                .thenComparingLong(Match::distance)
+                .thenComparing(Match::thread, Comparator.comparingInt(ThreadColor::rgb)
+                        .thenComparing(ThreadColor::brand)
+                        .thenComparing(ThreadColor::code)
+                        .thenComparing(ThreadColor::name))
+                .thenComparingInt(Match::number));
         Map<ThreadColor, Integer> assigned = new HashMap<>();
         boolean[] taken = new boolean[THREADS.size() + 1];
         for (Match match : matches) {
@@ -142,6 +150,14 @@ public final class PecPalette {
             }
         }
         return assigned;
+    }
+
+    /** How surely the preset is the thread: 0 by brand and number, 1 by the very color, 2 by likeness alone. */
+    private static int rank(ThreadColor thread, ThreadColor preset) {
+        if (thread.brand().equals(preset.brand()) && thread.code().equals(preset.code())) {
+            return 0;
+        }
+        return thread.rgb() == preset.rgb() ? 1 : 2;
     }
 
     /** The "red mean" color difference, https://www.compuphase.com/cmetric.htm */

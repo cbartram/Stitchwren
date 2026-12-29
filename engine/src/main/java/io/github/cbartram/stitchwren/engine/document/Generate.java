@@ -45,20 +45,9 @@ final class Generate implements PlanStep {
             List<Command> commands = transform.isIdentity()
                     ? source.commands()
                     : source.commands().stream().map(command -> moved(command, transform, center)).toList();
-            if (arrive) {
-                for (int at = 0; at < commands.size(); at++) {
-                    if (commands.get(at) instanceof Command.Jump) {
-                        arrive = false;
-                        break;
-                    }
-                    if (commands.get(at) instanceof Command.Stitch(Point to)) {
-                        List<Command> led = new ArrayList<>(commands);
-                        led.add(at, new Command.Jump(to));
-                        commands = led;
-                        arrive = false;
-                        break;
-                    }
-                }
+            if (arrive && Travel.moves(commands)) {
+                commands = Travel.arriving(commands);
+                arrive = false;
             }
             blocks.add(new StitchBlock(thread, design.id(), commands));
             origins.add(List.of(new BlockRef(design.id(), i)));

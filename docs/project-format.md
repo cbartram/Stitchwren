@@ -38,6 +38,7 @@ with a line feed on every system.
   "format": "stitchwren-project",
   "schemaVersion": 1,
   "lastId": 1,
+  "fewerThreadChanges": true,
   "objects": [
     {
       "type": "importedDesign",
@@ -53,7 +54,7 @@ with a line feed on every system.
 }
 ```
 
-Every field shown is required. `objects`, `fixes` and `threads` may be empty. Text such as `brand` may be empty,
+Every field shown is required, apart from `fewerThreadChanges`. `objects`, `fixes` and `threads` may be empty. Text such as `brand` may be empty,
 `name` of an object may not.
 
 | Field | Type and values |
@@ -61,6 +62,7 @@ Every field shown is required. `objects`, `fixes` and `threads` may be empty. Te
 | `format` | the text `stitchwren-project` |
 | `schemaVersion` | whole number, 1 or more |
 | `lastId` | the highest id that was ever given to an object, 0 to 2147483647 |
+| `fewerThreadChanges` | true or false, false without the field. A writer leaves it out when it is false |
 | `objects` | list in sewing order, at most 500 |
 | `type` of an object | `importedDesign` |
 | `id` | 1 to `lastId`, each once |
@@ -125,6 +127,17 @@ it is under 0.3 mm from the last point that stays. The run still ends where it d
 center). When the needle is where the last stitch of this part left it, with no trim since, the stitch is sewn in the
 fewest equal parts that are each at most 12.1 mm. Otherwise a jump to its end goes in front of it.
 
+## Fewer thread changes
+
+With `fewerThreadChanges`, the parts of all objects together may be sewn in another order than the list, so that the
+thread is changed less often. It works on the parts after all fixes. Only parts that lie completely apart change places,
+and neighbors with the same thread then become one part, so what is sewn over what stays as it was. Without it, the
+order is the one of the objects and of their parts.
+
+The exact rule, with the distance that counts as apart and the stops that no part moves across, is in the section "Fewer
+thread changes" of [document-model.md](document-model.md). A reader has to follow it to sew the same. With the switch on,
+`joinSameThread` leaves joining across a stop to that rule, as the same section says.
+
 ## What a reader refuses
 
 Nothing from a project is ever written to disk under a name that the project gives. A reader refuses the file, with a
@@ -161,4 +174,5 @@ still open in older apps. After version 1 is released:
 A field that a reader doesn't know is refused rather than skipped, because saving would drop it without a word.
 
 `files/src/test/resources/projects/version-1.stitchwren` is a project of version 1, and `version-1.pes` beside it is
-what is sewn from it. Neither is written again. Every later version has to open the project and write the same PES.
+what is sewn from it. `version-1.reordered.stitchwren` and `version-1.reordered.pes` are a second such pair, with
+`fewerThreadChanges` on. None of them is written again. Every later version has to open the project and write the same PES.

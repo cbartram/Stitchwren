@@ -79,6 +79,9 @@ final class ProjectJson {
         root.put("format", FORMAT);
         root.put("schemaVersion", versionFor(document));
         root.put("lastId", document.lastId());
+        if (document.fewerThreadChanges()) {
+            root.put("fewerThreadChanges", true);
+        }
         ArrayNode objects = root.putArray("objects");
         Map<SourceKey, String> written = new HashMap<>();
         for (DesignObject object : document.objects()) {
@@ -190,6 +193,7 @@ final class ProjectJson {
         int lastId = (int) root.whole("lastId", 0, Integer.MAX_VALUE);
         JsonNode objectList = list(root.required("objects"), MAX_OBJECTS);
         JsonNode fixList = list(root.required("fixes"), MAX_FIXES);
+        boolean fewerThreadChanges = root.flag("fewerThreadChanges", false);
         root.finish();
 
         List<DesignObject> objects = new ArrayList<>();
@@ -217,7 +221,7 @@ final class ProjectJson {
         for (JsonNode node : fixList) {
             fixes.add(fix(new JsonFields(node)));
         }
-        return new Document(objects, fixes, lastId);
+        return new Document(objects, fixes, fewerThreadChanges, lastId);
     }
 
     private static JsonNode list(JsonNode node, int most) throws DesignFormatException {
