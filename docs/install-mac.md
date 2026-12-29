@@ -7,10 +7,10 @@ Only do this with a file that comes from Christian or from this project's own Gi
 
 ## Download
 Go to the [releases page](https://github.com/cbartram/Stitchwren/releases). Under the newest version, open **Assets**
-and click the file that ends in `.dmg`, such as `Stitchwren-0.3.0.dmg`. You don't need a GitHub account.
+and click the file that ends in `.dmg`, such as `Stitchwren-0.4.0.dmg`. You don't need a GitHub account.
 
-The Mac shows a different version number for the installed app, with a first number that is one higher: 0.3.0 appears
-as 1.3.0.
+The Mac shows a different version number for the installed app, with a first number that is one higher: 0.4.0 appears
+as 1.4.0.
 
 ## Install
 1. Open the downloaded `.dmg` file. A window opens with the Stitchwren app.
@@ -77,16 +77,22 @@ same menu lists the last ones, and the library shows projects with the word **Pr
 **Save or send…**. Keep your projects on your Mac and not on the drive for the machine.
 
 While a design belongs to a project, only **Save project** keeps your changes. A file for the machine holds the
-stitches, and doesn't change the project.
+stitches, and doesn't change the project. When several designs lie in the hoop, only a project keeps them apart, so that
+you can still move each one.
+
+When a save goes wrong, for example because another program changed the file at the same moment, the app deletes nothing.
+It says what happened. A file that ends in `.before` is the version from before, and one that ends in `.unchecked` is
+what the app found and can't vouch for. **Don't sew from an `.unchecked` file.**
 
 ## What to try
-This list is for version 0.3.0 and newer. The older test build on the releases page can't do all of this. It takes
-about twenty minutes. Use a USB drive with nothing on it that you would miss.
+This list is for version 0.4.0 and newer. The older versions on the releases page can't do all of this. It takes
+about half an hour. Use a USB drive with nothing on it that you would miss.
 
 **The library**
 1. Click **Add folder…** and choose a folder with designs, such as your downloads. Do the pictures show up, and can you
    tell the designs apart? Type part of a name in **Search by name**.
-2. Double click a picture. Then drop another file from the Finder on the window.
+2. Double click a picture. Then drop another file from the Finder beside the hoop. Both open a design, and the window
+   says so while you drag.
 
 **The hoop**
 
@@ -118,7 +124,7 @@ about twenty minutes. Use a USB drive with nothing on it that you would miss.
 
 **Printing a template**
 
-13. This needs a version after 0.3.0. Open a design and choose **Print a template…** in the File menu, or press
+13. Open a design and choose **Print a template…** in the File menu, or press
     Command P. Does the preview look right?
 14. Click **Print…**. Does the print dialog of the Mac open, and in front? **Nothing may print before you confirm
     there.**
@@ -130,9 +136,31 @@ about twenty minutes. Use a USB drive with nothing on it that you would miss.
 18. Is all the text there and readable, with the right letters? Is anything cut off at an edge?
 19. Switch the Mac to the dark appearance and print once more. The text must still be black.
 
+**Several designs in one hoop**
+
+20. With a design open, click **Add design…**, or the plus on a picture in the library, or drop a file on the hoop. Is
+    it clear that the first design stays?
+21. Click a design in the hoop and drag it. Turn it with the round handle and resize it with the square ones. Does it
+    follow smoothly, also with the trackpad? A drag that starts on a design you haven't clicked moves the view.
+22. In the tab **Designs**, type a width, such as `50 mm` or `2 in`. Try **Center**, **Fit to the hoop** and
+    **Line up**. Change which design is sewn first by dragging it in the list.
+23. Drag a design over the edge of the hoop. The tab **Check** should name it, and saving should be refused. Take it
+    back with Command Z.
+24. When both designs use the same thread and lie well apart, **Fewer thread changes** appears in the tab **Threads**.
+    What does it say that it saves?
+25. Choose **Save project** in the File menu, close the app, and go on with the project from **Open recent**.
+26. Save both designs for the machine and sew them on scrap fabric. Nobody has reported this yet, so please look at how
+    the machine goes from one design to the other.
+
+**Watching how it sews**
+
+27. Click the play button at the bottom, or press Command Return. Drag the handle below the timeline. The hoop says how
+    many stitches it shows, and **Show all** brings the whole design back.
+28. Try the flat threads in the **View** menu. Can you see single stitches better?
+
 **Looks**
 
-20. Make the window small. Switch the Mac between light and dark in System Settings, Appearance. Can you still read and
+29. Make the window small. Switch the Mac between light and dark in System Settings, Appearance. Can you still read and
     reach everything?
 
 ### When something is wrong

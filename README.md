@@ -31,8 +31,8 @@
 # Getting Started
 
 Stitchwren is a free and open source app for machine embroidery. It shows your folders of designs as pictures, lets you
-change threads, checks that a design fits the machine, and saves it to a USB drive that the machine can read. It can
-also send a design to the machine over your home network.
+put several of them into one hoop, change threads, checks that everything fits the machine, and saves it to a USB drive
+that the machine can read. It can also send a design to the machine over your home network.
 
 It is in early development. The first tests on an SE700 and on a Mac look good, and their details aren't written down
 yet. **Try every design on scrap fabric first.**
