@@ -10,7 +10,8 @@ import java.util.List;
  * are in logical pixels, measured from the middle of the canvas. All methods are for the user interface thread.
  *
  * <p>The view shows the whole hoop, also when the canvas changes its size, until someone moves or zooms it. Opening a
- * design shows the whole hoop again. Another plan for the same design keeps the view.
+ * design shows the whole hoop again. Another plan for the same design keeps the view, also when designs are moved,
+ * added or taken out, or leave the field. Only "Whole hoop" brings those into view.
  *
  * @param <I> a tile as the user interface shows it
  */
@@ -19,9 +20,12 @@ public final class HoopModel<I> {
     /** Stands for the open design, to tell another design from another plan of the same one. */
     private Object design;
     private StitchPlan plan;
+    private Object shownFor;
     private Bounds field;
     /** The field and the design together. */
     private Bounds everything;
+    /** What the view shows while nobody moved it, as it was when the design was opened or the whole hoop asked for. */
+    private Bounds opened;
     private HoopContent content;
     private StitchPlan drawn;
     private HoopView view = new HoopView(0, 0, HoopView.MIN_SCALE);
@@ -47,10 +51,15 @@ public final class HoopModel<I> {
             drawn = null;
             wholeHoop = true;
         }
+        boolean fresh = design != shownFor || this.plan == null || !field.equals(this.field);
+        shownFor = design;
         if (everything == null || plan != this.plan || !field.equals(this.field)) {
             this.plan = plan;
             this.field = field;
             everything = plan == null ? field : plan.bounds().map(bounds -> union(field, bounds)).orElse(field);
+        }
+        if (fresh) {
+            opened = everything;
         }
         content = new HoopContent(plan == null ? new StitchPlan(List.of()) : plan, selected, field, fabric);
         fitAgain();
@@ -72,13 +81,14 @@ public final class HoopModel<I> {
         wholeHoop = false;
     }
 
-    /** The view that shows the whole hoop. */
+    /** The view that shows the whole hoop and all that is in the layout. */
     public HoopView wholeView() {
         return HoopView.fit(width, height, everything == null ? new Bounds(-1, -1, 1, 1) : everything);
     }
 
     public void showWholeHoop() {
         wholeHoop = true;
+        opened = everything;
         fitAgain();
     }
 
@@ -134,7 +144,7 @@ public final class HoopModel<I> {
 
     private void fitAgain() {
         if (wholeHoop && width > 0 && height > 0 && everything != null) {
-            view = wholeView();
+            view = HoopView.fit(width, height, opened);
         }
     }
 

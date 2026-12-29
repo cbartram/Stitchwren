@@ -143,8 +143,9 @@ public final class ProjectViewModel {
 
     /** The name to suggest for a project of the open design. */
     public String suggestedName() {
-        return file().or(() -> designs.design().map(OpenDesign::file)).map(DesignFiles::baseName).orElse("design") + "."
-                + ProjectFiles.EXTENSION;
+        return file().map(DesignFiles::baseName)
+                .orElseGet(() -> designs.design().isPresent() ? designs.baseName() : "design")
+                + "." + ProjectFiles.EXTENSION;
     }
 
     /** The folder of the open project, or else of the project that was used last, if it is there. */
@@ -219,7 +220,9 @@ public final class ProjectViewModel {
                     if (designs.design().orElse(null) == open) {
                         designs.markSaved(document);
                         designs.savedAsProject(new ProjectOnDisk(saved, written.digest()));
+                        designs.wrote(saved);
                     } else {
+                        designs.projectOverwritten(saved);
                         remember(saved);
                     }
                 } else {

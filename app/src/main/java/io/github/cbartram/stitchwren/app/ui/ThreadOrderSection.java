@@ -51,4 +51,13 @@ final class ThreadOrderSection {
     Node node() {
         return box;
     }
+
+    ThreadOrderViewModel model() {
+        return model;
+    }
+
+    /** Puts the focus on the switch, which shows the section also when there is nothing to save. */
+    void focusSwitch() {
+        fewer.requestFocus();
+    }
 }

@@ -1,0 +1,111 @@
+.designs-tab .nothing,
+.designs-tab .order-note {
+    -fx-padding: 8 12 8 12;
+}
+
+.design-list {
+    -fx-background-insets: 0;
+    -fx-border-width: 2;
+    -fx-border-color: transparent transparent -color-border-default transparent;
+}
+
+.design-list:focused {
+    -fx-border-color: -color-accent-emphasis;
+}
+
+.design-list .list-cell {
+    -fx-padding: 2 4 2 8;
+    -fx-background-color: transparent;
+    -fx-border-width: 2 0 2 0;
+    -fx-border-color: transparent;
+}
+
+.design-list .list-cell:filled:selected {
+    -fx-background-color: -color-accent-subtle;
+}
+
+.design-list .list-cell:filled:selected .label {
+    -fx-text-fill: -color-fg-default;
+}
+
+.design-list .list-cell:before {
+    -fx-border-color: -color-accent-emphasis transparent transparent transparent;
+}
+
+.design-list .list-cell:after {
+    -fx-border-color: transparent transparent -color-accent-emphasis transparent;
+}
+
+.design-row .remove {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+    -fx-padding: 4;
+}
+
+.design-row .remove:hover {
+    -fx-background-color: -color-neutral-muted;
+}
+
+.arrange-controls {
+    -fx-padding: 8 10 8 10;
+    -fx-spacing: 8;
+}
+
+.arrange-controls .text-field {
+    -fx-padding: 4 3 4 3;
+    -fx-font-size: 0.9em;
+}
+
+.positions {
+    -fx-alignment: bottom-left;
+}
+
+.reference-picker {
+    -fx-hgap: 2;
+    -fx-vgap: 2;
+    -fx-padding: 0 0 2 0;
+}
+
+.reference-point {
+    -fx-min-width: 13;
+    -fx-min-height: 13;
+    -fx-pref-width: 13;
+    -fx-pref-height: 13;
+    -fx-max-width: 13;
+    -fx-max-height: 13;
+    -fx-padding: 0;
+    -fx-background-insets: 0;
+    -fx-background-radius: 2;
+    -fx-border-radius: 2;
+    -fx-background-color: -color-bg-default;
+    -fx-border-color: -color-fg-muted;
+}
+
+.reference-point:selected {
+    -fx-background-color: -color-accent-emphasis;
+    -fx-border-color: -color-accent-emphasis;
+}
+
+.reference-point:focused {
+    -fx-effect: dropshadow(three-pass-box, -color-accent-emphasis, 4, 0.8, 0, 0);
+}
+
+.arrange-controls .button.pictured {
+    -fx-padding: 4 6 4 6;
+}
+
+.arrange-controls .button:off {
+    -fx-opacity: 0.45;
+}
+
+.scale-note {
+    -fx-graphic-text-gap: 6;
+}
+
+.scale-note .finding-symbol {
+    -fx-fill: -color-warning-emphasis;
+}
+
+.designs-tab .saving {
+    -fx-padding: 8 10 8 10;
+}

@@ -85,7 +85,8 @@ public final class HoopContent {
         return new StitchPlan(blocks);
     }
 
-    private ThreadColor faded(ThreadColor thread) {
+    /** The color of a thread that isn't highlighted. */
+    ThreadColor faded(ThreadColor thread) {
         int rgb = 0;
         for (int shift = 16; shift >= 0; shift -= 8) {
             double channel = (thread.rgb() >> shift & 0xFF) * (1 - FADE) + (fabric >> shift & 0xFF) * FADE;

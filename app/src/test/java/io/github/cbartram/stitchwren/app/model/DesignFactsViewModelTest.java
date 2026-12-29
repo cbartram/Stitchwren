@@ -189,7 +189,7 @@ class DesignFactsViewModelTest {
 
         assertThat(fact("Thread changes")).isEqualTo("1");
         assertThat(model.threadsProperty().get()).hasSize(2);
-        assertThat(model.checkStatusProperty().get()).isEqualTo("Checking the design…");
+        assertThat(model.checkStatusProperty().get()).isEqualTo("Checking the layout…");
     }
 
     @Test
@@ -213,7 +213,7 @@ class DesignFactsViewModelTest {
         machines.unitProperty().set(LengthUnit.INCHES);
 
         assertThat(model.findingsProperty().get()).isEmpty();
-        assertThat(model.checkStatusProperty().get()).isEqualTo("Checking the design…");
+        assertThat(model.checkStatusProperty().get()).isEqualTo("Checking the layout…");
     }
 
     @Test
@@ -253,7 +253,7 @@ class DesignFactsViewModelTest {
         assertThat(designs.design()).containsSame(design);
         assertThat(model.threadsProperty().get()).extracting(ThreadRow::name).first().isEqualTo("My navy");
         assertThat(model.checkedPlanProperty().get()).isNull();
-        assertThat(model.checkStatusProperty().get()).isEqualTo("Checking the design…");
+        assertThat(model.checkStatusProperty().get()).isEqualTo("Checking the layout…");
         finishChecks();
         assertThat(model.checkedPlanProperty().get()).isSameAs(designs.planProperty().get());
     }

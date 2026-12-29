@@ -3,7 +3,12 @@ package io.github.cbartram.stitchwren.app.ui;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.cbartram.stitchwren.app.arrange.ArrangeViewModel;
+import io.github.cbartram.stitchwren.app.arrange.Outlines;
 import io.github.cbartram.stitchwren.app.model.DesignViewModel;
+import io.github.cbartram.stitchwren.app.model.MachineViewModel;
+import io.github.cbartram.stitchwren.app.model.ThreadOrderViewModel;
+import io.github.cbartram.stitchwren.engine.machine.MachineProfiles;
 import io.github.cbartram.stitchwren.core.Command;
 import io.github.cbartram.stitchwren.core.Point;
 import io.github.cbartram.stitchwren.core.StitchBlock;
@@ -48,13 +53,13 @@ class EditMenuTest {
             DesignViewModel designs = new DesignViewModel(_ -> new DecodedDesign(plan, "", List.of()),
                     Runnable::run, Runnable::run);
             Stage stage = new Stage();
-            Menu edit = EditMenu.create(stage, designs);
+            Menu edit = EditMenu.create(stage, designs, arranging(designs));
             TextField text = new TextField();
             VBox root = new VBox(new MenuBar(edit), text);
             stage.setScene(new Scene(root));
             root.applyCss();
             MenuItem undo = edit.getItems().getFirst();
-            MenuItem redo = edit.getItems().getLast();
+            MenuItem redo = edit.getItems().get(1);
             designs.open(file);
             assertThat(undo.getText()).isEqualTo("Undo");
             assertThat(undo.isDisable()).isTrue();
@@ -159,14 +164,20 @@ class EditMenuTest {
                     List.of(new Command.Jump(new Point(0, 0)), new Command.Stitch(new Point(0, 2))))));
             designs = new DesignViewModel(_ -> new DecodedDesign(plan, "", List.of()), Runnable::run, Runnable::run);
             Stage stage = new Stage();
-            Menu edit = EditMenu.create(stage, designs);
+            Menu edit = EditMenu.create(stage, designs, arranging(designs));
             VBox root = new VBox(new MenuBar(edit), text);
             stage.setScene(new Scene(root));
             root.applyCss();
             undo = edit.getItems().getFirst();
-            redo = edit.getItems().getLast();
+            redo = edit.getItems().get(1);
             designs.open(file);
         }
+    }
+
+    private static ArrangeViewModel arranging(DesignViewModel designs) {
+        MachineViewModel machines = new MachineViewModel(MachineProfiles.load(MachineProfiles.DEFAULT_ID));
+        return new ArrangeViewModel(designs, new Outlines(designs, Runnable::run, Runnable::run), machines,
+                new ThreadOrderViewModel(designs, Runnable::run, Runnable::run));
     }
 
     private static void press(Node target, KeyCode key, boolean shift) {

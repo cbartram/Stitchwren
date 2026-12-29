@@ -168,7 +168,7 @@ class TemplateLayoutTest {
 
         assertThat(texts(fits)).contains("1. Thread 1, Brother 100", "2. Thread 2, Brother 101",
                 "Size 10.0 × 10.0 mm, 10 stitches, 1 thread change",
-                "The design is in the middle of the sewing field, where the cross is.");
+                "The layout is in the middle of the sewing field, where the cross is.");
         assertThat(texts(fits)).anyMatch(text -> text.startsWith("TOP. This side is up"));
     }
 
@@ -276,7 +276,7 @@ class TemplateLayoutTest {
                 PaperSize.A4.previewPage(), Designs.MEASURE);
 
         assertThat(String.join(" ", texts(fits))).doesNotContain("Cut out along the dashed line")
-                .contains("nothing of the design or the dashed line");
+                .contains("nothing of the layout or the dashed line");
     }
 
     @Test

@@ -69,9 +69,9 @@ class PrintViewModelTest {
 
             assertThat(dialog.canPrintProperty().get()).isFalse();
             assertThat(dialog.templateProperty().get()).isNull();
-            assertThat(dialog.messageProperty().get()).isEqualTo("Working out the design…");
+            assertThat(dialog.messageProperty().get()).isEqualTo("Working out the layout…");
             dialog.paperProperty().set(round == 0 ? PaperSize.LETTER : PaperSize.A4);
-            assertThat(dialog.messageProperty().get()).isEqualTo("Working out the design…");
+            assertThat(dialog.messageProperty().get()).isEqualTo("Working out the layout…");
             dialog.print(printer);
             assertThat(printer.askedFor).isEmpty();
 

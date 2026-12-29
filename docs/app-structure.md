@@ -3,26 +3,37 @@
 Packages below `io.github.cbartram.stitchwren.app`. The package itself holds `Main`, `StitchwrenApp` and the runs
 without a person, `SmokeRun` (`--smoke`) and `MeasureRun` (`--measure`).
 
-* `model`: view models without JavaFX nodes. `DesignViewModel` is the open design: the design as read (name, file,
-  reader warnings), the document with what was changed, the plan to show and to save that is worked out from it (see
-  [document-model.md](document-model.md)), the selected part, and why the last file didn't open. It also knows
+* `model`: view models without JavaFX nodes. `DesignViewModel` is the open layout: what was opened (name, file),
+  the document with the designs and what was changed, the plan to show and to save that is worked out from it (see
+  [document-model.md](document-model.md)), the picked designs and the selected part, the name and the reader warnings
+  of the layout, and why the last file didn't open. A `Placement` says where an added design goes. It also knows
   whether there are changes that weren't saved, and asks before they are lost. `DesignFactsViewModel` is the facts,
   the check and the list of parts, `ExportViewModel` the dialog "Save or send", and `MachineViewModel` the machine and the unit
   of length. `ProjectViewModel` saves the open design as a project and keeps the list of the last ones.
-* `ui`: `MainWindow` puts together `LibraryArea`, `HoopArea`, `PropertiesArea` and `Timeline`. Each area watches
-  the view models itself. `PropertiesArea` is the panel on the right and only puts its tabs together. Each tab is a
-  class of its own that is a `SideTab`: `ThreadsTab` (the list of parts, and below it what changes threads and their
-  order) and `CheckTab` (findings with their fixes, facts, machine). `SideTabs` shows them, and the sign of a tab.
-  A new tab is a new class and one more entry in the list in `PropertiesArea`.
-  `EditMenu` is the Edit menu with undo and redo. `DesignViewModel` keeps the steps in `History`, see
-  [document-model.md](document-model.md).
-  A `MenuSource` brings its own File and View menu items, so `MainMenu` doesn't change for a new one. The timeline is
+* `arrange`: arranging without JavaFX nodes. `Outlines` keeps the shape of each design and says where the designs are
+  shown. `ArrangeViewModel` is the tab "Designs" and the arranging entries of the Edit menu: the rows, the numbers,
+  which actions can do something and why not. Every change that it makes is one step. `TypedText` reads a typed
+  number, with a comma or a point, and a typed unit counts over the unit of the app. `FreePlacement` puts an added
+  design where there is room, and `DropRule` says whether a drop opens or adds.
+* `ui`: `MainWindow` puts together `LibraryArea`, `HoopArea`, `PropertiesArea` and `Timeline`. Each area watches the
+  view models itself. `PropertiesArea` is the panel on the right and only puts its tabs together. Each tab is a class
+  of its own that is a `SideTab`: `DesignsTab` (the designs in sewing order, with `DesignList`, and the numbers and
+  buttons of the picked ones), `ThreadsTab` (the list of parts, and below it what changes threads and their order) and
+  `CheckTab` (findings with their fixes, facts, machine). `SideTabs` shows them, and the sign of a tab. `AddDesigns`
+  is what adds to the layout, and `FileDrops` takes what is dragged over the window. A new tab is a new class and one
+  more entry in the list in `PropertiesArea`. `EditMenu` is the Edit menu with undo and redo and what is done to the
+  picked designs. `DesignViewModel` keeps the steps in `History`, see [document-model.md](document-model.md). A
+  `MenuSource` brings its own File and View menu items, so `MainMenu` doesn't change for a new one. The timeline is
   never covered: in a short window the middle gives way. No area that scrolls lies inside of another one, and
   `MainWindowTest` checks it: the wheel then moves what is under the pointer and nothing around it.
+* `arrange`: arranging designs without JavaFX nodes. `Outlines` keeps the shape of every design and publishes where
+  they are, `Arranger` is what the mouse and the keys do, `Picking` which design a click means, `FrameBox` the frame
+  and handles of a picked design, and `Announcement` what a screen reader hears. See "Arranging on the hoop".
 * `hoop`: the hoop canvas without its nodes, so it is tested without a display. `HoopView` is the position and scale
   math, `HoopModel` what the canvas shows, `TileScheduler` which tiles to draw and keep, `HoopContent` the highlight.
   `WheelSettings` is what the person chose for the wheel, and `WheelGesture` what one scroll event does.
-  `HoopArea` paints them and reads the gestures.
+  `DragLayers` draws the pictures of a drag. `HoopArea` paints them and reads the gestures, with `DragOverlay` for
+  the pictures and `FrameLayer` for the frames, handles and snap lines.
 * `timeline`: `TimelineLayout`, the math of the timeline without JavaFX nodes: where each part lies, and which part
   and stitch is at a place. `Contrast` picks black or white for a number on a thread.
 * `print`: the printed template without JavaFX nodes. `TemplateLayout` places everything on the page,
@@ -41,27 +52,83 @@ One word for each thing, in everything a person reads:
 
 | Word | What it is |
 |---|---|
-| design | what is sewn. A file is the design on a disk |
-| part | a stretch of the design that is sewn with one thread, numbered in sewing order (in the code: block) |
+| design | one design in the hoop, from one file. A copy is a design of its own. What a file or the machine holds is also a design |
+| layout | everything in the hoop: the designs, where they sit and their order. It is what is checked, saved, sent and printed |
+| part | a stretch of the layout that is sewn with one thread, numbered in sewing order (in the code: block) |
 | thread | the spool that goes on the machine, with its name and number |
 | color | how a thread looks |
 | timeline | the bar along the bottom with the parts in sewing order |
+| add | puts a design into what is open |
+| open | replaces what is open |
+| duplicate | adds a design of the layout a second time (the undo step is named "Copy design") |
+| take out | removes a design from the layout, never a file |
 | thread change | where the machine stops for another thread |
 | thread chart | the threads to choose from: Brother's, or one's own list |
 | USB drive | what is plugged into the machine |
 | Save or send… | opens the dialog that saves to a drive or a folder, and sends to the machine |
-| project | the file that keeps a design editable, ending in `.stitchwren`. See [project-format.md](project-format.md) |
+| project | the file that keeps a layout editable, ending in `.stitchwren`. See [project-format.md](project-format.md) |
 | saved | a file was written, read back and compared. Never said of a transfer |
 | accepted | the machine said that it took a design that was sent |
 
+## Open and add
+**Open** replaces what is open: it asks about unsaved changes, and the history starts again. **Add** puts design files
+into what is open, as one step that can be undone, and asks nothing. A project can only be opened.
+
+A design is added with the button "Add design…", the File menu, a card of the library (its + button, Shift+Enter, or
+dragged onto the hoop) or files dropped onto the hoop. A drop elsewhere opens, and while the files are over the window
+it says which of the two will happen. While a fix has fitted the plan into the field, adding, copying and taking out
+take it back, and `DesignViewModel.keepPlaces` keeps the other designs where they are shown, in the same step.
+
+Added designs are sewn in the order in which they were asked for. A layout holds at most as many designs as a project
+keeps (`Document.MOST_OBJECTS`), which adding and copying say before it is reached.
+
+A file that is opened is read again when a question was answered or the app wrote it since, so that what is shown is
+what it holds. A yes to `mayDiscard` is the decision to close, and nothing that is still being read is shown after it.
+
+The name of a layout with one design is its file. With several it is the first file and how many more there are, and
+the suggested file name ends in "combined", so that saving doesn't lead onto an original. Saving over the file of any
+of the designs asks first, and says that it is one.
+
+## Arranging on the hoop
+
+* A click picks the design under the pointer. Where several lie on each other, one with a stitch there comes first,
+  and of those the one that is sewn last. Another click at the same place goes to the next one below. Shift, or Ctrl
+  (Command on a Mac), adds and takes away.
+* Only a picked design moves when it is dragged, and only after a few pixels. Every other drag moves the view, as do
+  the middle button and a drag with the space bar held.
+* One picked design has eight handles and a turning handle. Shift keeps a move straight and turns in steps of 15
+  degrees, Alt resizes around the middle, and Ctrl (Command) turns off snapping. Escape gives up a drag.
+* With the keyboard on the hoop, the arrows move picked designs by 1 mm, with Shift by 10 mm and with Alt by 0.1 mm.
+  N and Page Down go to the next design, with Shift and with Page Up to the one before. Delete and Backspace take
+  out, Escape picks nothing. With nothing picked the arrows move the view.
+* The document doesn't change while a drag lasts or arrow keys are held. The end is one step of the history. During a
+  mouse drag no key reaches a command, so nothing saves or sends the stitches from before the drag.
+* The view fits itself only when a design is opened, the field changes or "Whole hoop" is chosen.
+
+During a drag, `DragLayers` draws the dragged designs apart from those that stay, in sewing order of the designs, and
+`DragOverlay` shows them until the tiles show the same. They differ from the tiles in this: parts that were put into another order to save thread changes are stacked design by design, designs that
+alternate more than five times between moving and staying are stacked as below, moving and above, and a moving design
+that is very large on screen is drawn with less detail.
+
+In the tab "Designs" nothing that can be clicked moves because a value was taken: the line about the size and the lines
+below the buttons have their room. A button that is off keeps its place in the order of the keyboard and says why.
+`ListAndRest` lets the list scroll by itself only while it and all below it fit, and else the tab scrolls as one.
+
+A number that is typed and not confirmed is taken before anything acts on the layout: a button, a menu entry, the keys
+of a menu, a drop and closing the window (`NumberField.takeTyped`). Undo and redo are about the typing itself.
+
 ## Changes that aren't saved
 `DesignViewModel` asks before another design replaces the open one, and `MainWindow` before the window closes or the
-app quits, when something would be lost. `unsavedProperty` says the same for the mark in the title.
+app quits, when something would be lost. `unsavedProperty` says the same for the mark in the title. Designs that are
+added while the question is open wait for the answer.
 
 * A design that belongs to a project file loses nothing only when the file holds the document (`markSaved`). A save for
   the machine doesn't count. `ProjectViewModel` takes `markSaved` back when a save over the project file didn't succeed
   and the file no longer holds what it did.
-* Without a project file nothing is lost when the plan is the one that was last saved for the machine, or the design as
+* Without a project file a layout of two or more designs is always unsaved, because a file for the machine holds the
+  stitches and can't bring back designs that can be moved one by one. The question has a line that says so, and "Save
+  or send" says it after a save or a send. Undoing back to the opened design leaves nothing to lose.
+* Without a project file, a layout of one design loses nothing when the plan is the one that was last saved for the machine, or the design as
   read while the opened file still holds that. `ExportViewModel` tells it about each save that succeeded, and never
   about a send. Once a save replaced the opened file, only the last save counts. A DST file holds no colors, so a DST
   save counts for applied fixes and not for changed threads.
@@ -99,6 +166,7 @@ or when the outline of the sewing field fits one page and not the other. The new
 Where new features fit:
 
 * Timeline: `Timeline` reads `planProperty` and `selectedBlockProperty`, and picks with `select`.
+* Tab "Designs": `ArrangeViewModel.Panel` is everything it shows.
 * Hoop canvas: `HoopArea` reads `planProperty` and `selectedBlockProperty`, keeps `drawnPlanProperty`, which `--smoke`
   waits for, and returns its zoom commands from `viewItems`. Another plan of the same design keeps the view.
 * Library: `LibraryArea` shows the folders (behind one button) and a grid of cards, opens a design with `DesignViewModel.open` and keeps

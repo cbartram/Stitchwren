@@ -558,7 +558,7 @@ final class ExportDialog extends Dialog<Void> {
     /** Says by the buttons why saving is off, wherever the list of checks is scrolled to. */
     private Node blockedPart() {
         Label blocked = new Label();
-        watch(() -> blocked.setText("This design has an error, so it can't be " + (toMachine() ? "sent" : "saved")
+        watch(() -> blocked.setText("This layout has an error, so it can't be " + (toMachine() ? "sent" : "saved")
                 + ". See Checks above."), model.destinationProperty());
         blocked.setWrapText(true);
         blocked.setMinHeight(Region.USE_PREF_SIZE);

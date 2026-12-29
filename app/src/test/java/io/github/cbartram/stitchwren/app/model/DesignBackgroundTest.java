@@ -121,6 +121,8 @@ class DesignBackgroundTest {
         designs.open(file);
         Runnable ofTheFirst = waiting.remove();
         waiting.remove().run();
+        // After the answer the file is read again.
+        waiting.remove().run();
 
         ofTheFirst.run();
 

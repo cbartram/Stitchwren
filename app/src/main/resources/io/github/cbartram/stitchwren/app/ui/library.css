@@ -110,3 +110,17 @@
 .folder-reason:focused {
     -fx-border-color: -color-accent-emphasis;
 }
+
+/* On a plate of its own, so that it is seen on any picture. */
+.add-tile {
+    -fx-padding: 2;
+    -fx-background-color: -color-bg-default;
+    -fx-background-radius: 4;
+    -fx-border-color: -color-fg-default;
+    -fx-border-radius: 4;
+}
+
+.add-tile .drawn {
+    -fx-scale-x: 0.8;
+    -fx-scale-y: 0.8;
+}

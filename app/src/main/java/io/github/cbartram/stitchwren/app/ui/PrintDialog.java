@@ -126,7 +126,7 @@ final class PrintDialog extends Dialog<Void> {
             print.setAccessibleHelp(said);
             close.setAccessibleHelp(said);
         }, model.messageProperty());
-        Label real = hint("Measure both rulers on the printed page before you use it. The design is printed in its "
+        Label real = hint("Measure both rulers on the printed page before you use it. The layout is printed in its "
                 + "real size. If the print dialog offers a scale, keep it at 100% and leave \"fit to page\" off.");
         VBox choices = new VBox(16, paperPart(), colorPart(), real, message);
         choices.setPrefWidth(260);

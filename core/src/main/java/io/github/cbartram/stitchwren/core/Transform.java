@@ -8,6 +8,11 @@ package io.github.cbartram.stitchwren.core;
  * <p>All values are absolute, so no rounding piles up. The move is kept in whole micrometers and the angle in whole
  * thousandths of a degree, so that taking a change back gives exactly the value from before.
  *
+ * <p>A changed point is put together in whole nanometers: the middle, the way from it to the point after scaling,
+ * mirroring and turning, and the move. The way doesn't depend on the move, so a move by whole steps of 0.1 mm moves
+ * every point of a file by exactly as much. Where the way ends half a step between two, the noise of floating point
+ * numbers is gone, and the file rounds it up wherever the object is.
+ *
  * @param xMicrons     how far to the right
  * @param yMicrons     how far down
  * @param milliDegrees the angle, clockwise on screen, from 0 up to 360,000
@@ -22,6 +27,7 @@ public record Transform(long xMicrons, long yMicrons, int milliDegrees, boolean 
     public static final double FARTHEST_MOVE_MM = 10_000;
 
     private static final long FARTHEST_MOVE_MICRONS = (long) (FARTHEST_MOVE_MM * 1000);
+    private static final double NANOMETERS_PER_MM = 1e6;
     private static final int FULL_TURN = 360_000;
     private static final int RIGHT_ANGLE = FULL_TURN / 4;
 
@@ -101,7 +107,7 @@ public record Transform(long xMicrons, long yMicrons, int milliDegrees, boolean 
             return point;
         }
         if (milliDegrees == 0 && !mirrored && scale == 1) {
-            return place(point.x() + x(), point.y() + y());
+            return new Point(sum(point.x(), 0, xMicrons), sum(point.y(), 0, yMicrons));
         }
         double dx = (point.x() - center.x()) * scale;
         double dy = (point.y() - center.y()) * scale;
@@ -119,12 +125,17 @@ public record Transform(long xMicrons, long yMicrons, int milliDegrees, boolean 
             cos = StrictMath.cos(radians);
             sin = StrictMath.sin(radians);
         }
-        return place(center.x() + (cos * dx - sin * dy) + x(), center.y() + (sin * dx + cos * dy) + y());
+        return new Point(sum(center.x(), cos * dx - sin * dy, xMicrons),
+                sum(center.y(), sin * dx + cos * dy, yMicrons));
     }
 
-    /** Adding 0 turns -0.0 into 0.0, which would else count as another position. */
-    private static Point place(double x, double y) {
-        return new Point(x + 0.0, y + 0.0);
+    /**
+     * A position in millimeters, added up in whole nanometers. Adding 0 turns -0.0 into 0.0, which would else count as
+     * another position.
+     */
+    private static double sum(double from, double way, long moveMicrons) {
+        return (Math.rint(from * NANOMETERS_PER_MM) + Math.rint(way * NANOMETERS_PER_MM) + moveMicrons * 1000.0)
+                / NANOMETERS_PER_MM + 0.0;
     }
 
     private static int angle(double degrees) {

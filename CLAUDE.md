@@ -22,7 +22,8 @@ Machine embroidery app, Java 25 and JavaFX 25. See README.md for commands and mo
 - Everything that shows a design draws it with `PlanRenderer`. When a golden image test fails, look at the pictures in
   `render/build/reports/tests/golden`. Only write new ones with `-PupdateGoldenImages` when the change is intended.
 - JUnit stays on 5.x until jqwik supports 6.
-- `app --measure` moves a 100,000 stitch design on the hoop canvas and prints the frame times. It opens a window.
+- `app --measure` moves a 100,000 stitch design on the hoop canvas, then drags a design, and prints the frame times.
+  It opens a window.
 
 ## Project board
 Open work is on https://github.com/users/cbartram/projects/4. Issue #1 is the epic for phase 1, with the order of its

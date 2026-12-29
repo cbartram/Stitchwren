@@ -206,7 +206,7 @@ public final class PrintViewModel {
             message.set("There are no stitches to print.");
             return;
         }
-        content = TemplateContent.of(designs.design().orElseThrow().name(), plan, machines.field(), machines.unit());
+        content = TemplateContent.of(designs.name(), plan, machines.field(), machines.unit());
         show();
         drawnFor = plan;
         boolean faded = pale.get();
@@ -239,11 +239,11 @@ public final class PrintViewModel {
         template.set(null);
         canPrint.set(false);
         if (!designs.planIsCurrent()) {
-            message.set("Working out the design…");
+            message.set("Working out the layout…");
             return;
         }
         if (failed) {
-            message.set("Stitchwren couldn't draw this design for printing. Close this window and try again.");
+            message.set("Stitchwren couldn't draw this layout for printing. Close this window and try again.");
             return;
         }
         if (content == null) {
@@ -254,7 +254,7 @@ public final class PrintViewModel {
             case TemplateLayout.TooSmall tooSmall -> message.set(tooSmall(tooSmall, content.unit()));
             case TemplateLayout.Fits fits -> {
                 if (!fits.fieldShown()) {
-                    message.set("The outline of the sewing field doesn't fit this paper and is left out. The design "
+                    message.set("The outline of the sewing field doesn't fit this paper and is left out. The layout "
                             + "is still in its real size.");
                 }
                 if (picture != null) {
@@ -267,7 +267,7 @@ public final class PrintViewModel {
 
     private static String tooSmall(TemplateLayout.TooSmall sizes, LengthUnit unit) {
         double mm = 1 / PageSize.POINTS_PER_MM;
-        return "This page is too small. The design with its rulers needs "
+        return "This page is too small. The layout with its rulers needs "
                 + unit.format(sizes.neededWidth() * mm, sizes.neededHeight() * mm) + ", but only "
                 + unit.format(sizes.width() * mm, sizes.height() * mm)
                 + " of the paper can be printed on. Choose larger paper.";

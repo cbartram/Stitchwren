@@ -71,6 +71,8 @@ public final class DesignFactsViewModel {
                 check();
             }
         });
+        // A project that was just saved gives the layout another name.
+        designs.nameProperty().addListener((_, _, _) -> showFacts());
         machines.machineProperty().addListener(_ -> {
             showFacts();
             check();
@@ -157,7 +159,7 @@ public final class DesignFactsViewModel {
         }
         int stitches = plan.stitchCount();
         facts.set(List.of(
-                new Fact("Name", designs.design().orElseThrow().name()),
+                new Fact("Name", designs.name()),
                 new Fact("Size", plan.bounds().map(bounds -> size(bounds, unit)).orElse("No stitches")),
                 new Fact("Stitches", number(stitches)),
                 new Fact("Thread changes", number(plan.threadChanges())),
@@ -195,7 +197,7 @@ public final class DesignFactsViewModel {
             checkStatus.set("");
             return;
         }
-        checkStatus.set("Checking the design…");
+        checkStatus.set("Checking the layout…");
         // A newer plan is on its way, and it gets checked when it is there.
         if (!designs.planIsCurrent()) {
             return;
@@ -203,8 +205,8 @@ public final class DesignFactsViewModel {
         checking = plan;
         MachineProfile machine = machines.machine();
         LengthUnit unit = machines.unit();
-        String name = DesignFiles.baseName(designs.design().orElseThrow().file());
-        List<Finding> read = designs.design().orElseThrow().warningFindings();
+        String name = designs.baseName();
+        List<Finding> read = designs.layoutFindings();
         background.execute(() -> {
             if (request != latestCheck) {
                 return;
@@ -230,7 +232,7 @@ public final class DesignFactsViewModel {
             System.getLogger(DesignFactsViewModel.class.getName())
                     .log(System.Logger.Level.ERROR, "Checking the design failed", e);
             return List.of(new Finding(Severity.ERROR, "CHECK_FAILED",
-                    "Stitchwren couldn't check this design, so it may not sew as shown."));
+                    "Stitchwren couldn't check this layout, so it may not sew as shown."));
         }
     }
 

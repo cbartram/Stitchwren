@@ -15,6 +15,7 @@ import io.github.cbartram.stitchwren.formats.DecodedDesign;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.Executor;
@@ -87,6 +88,17 @@ final class TestWindow {
         next = plan;
         warnings = read;
         run(() -> designs.open(file));
+        layout();
+    }
+
+    /** Adds a design this many times to the open one, from a file of this name. */
+    void add(StitchPlan plan, String name, int times) throws Exception {
+        Path folder = Files.createTempDirectory("added");
+        folder.toFile().deleteOnExit();
+        Path added = Files.writeString(folder.resolve(name), name);
+        added.toFile().deleteOnExit();
+        next = plan;
+        run(() -> designs.add(Collections.nCopies(times, added)));
         layout();
     }
 

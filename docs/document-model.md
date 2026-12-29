@@ -106,7 +106,8 @@ made, so many small moves add up right. A move is therefore shown up to 0.05 mm 
 odd width turns around a point 0.05 mm beside its middle.
 
 For other angles and for other scales, rounding each point is unavoidable. A stitch can then differ by 0.1 mm from the
-exact shape.
+exact shape. It differs the same way wherever the object is: `Transform` adds up the middle, the way from it and the
+move in whole nanometers, so a move never changes the written shape or size, and half a step rounds up.
 
 ### Limits
 
@@ -115,29 +116,60 @@ A document holds a scale from 0.1 to 10 and a move of up to 10 m, and `Transform
 `StartingValues`: the smallest and the largest scale, with a warning about the density, and how far an object may be
 dragged or typed. It has to keep handles and number fields inside them, so that the exception is never reached.
 
+## Several objects
+
+An object is a design in the hoop. `Document.add` and `copy` put one at the end of the sewing order, `without` takes
+one out, `moved` gives it another place, and `withTransforms` moves, turns, mirrors and scales several at once. A copy
+shares its file and its stitches in memory, and a project stores the bytes once.
+
+Changed threads belong to a block of one object, so they stay with it. Fixes are about the whole plan:
+
+| Fix | Goes when |
+|---|---|
+| `FitInField` | a transform changes, or an object is added or taken out. It would put everything back into the middle, and hide the finding "outside of the field". After a turn or another scale its name could be wrong too |
+| `JoinSameThread` | an object is added, taken out or changes its place in the order. It would join parts across places that nobody saw, and could take away a stop that a new object needs |
+| the others | never. Each changes parts or stitches on their own, also those of a new object, and the list of fixes says so |
+
 ## In the app
 
 `DesignViewModel` holds the document and publishes the plan. A plan that needs no work on its points, or has at most
 `QUICK_STITCHES` stitches, is worked out at once. A plan with fewer thread changes is worked out at once only for a small design, see below. A larger one is worked out in the background:
 `workingProperty` is true, the old plan stays on screen, and nothing can be saved, sent or fixed until the new one is
-there. An older result never replaces a newer one. A change whose plan can't be worked out is taken back, and the
+there. While one plan is worked out, no other one starts, and after it only the newest, so the changes of a drag don't
+pile up work. An older result never replaces a newer one. A change whose plan can't be worked out is taken back, and the
 changes before it stay.
+
+### Designs stay where they are shown
+
+"Fit into the field" moves and shrinks what the transforms make. Changing a transform, or adding or taking out a design,
+takes that fix back, so the same step gives every design the transform that keeps it where it is shown
+(`Arrangement.keeping` and `DesignViewModel.keepPlaces`). For that the places have to be known: while the fix is applied,
+the plan and the outlines are worked out at once, also for large designs. With "Fewer thread changes" and 100,000
+stitches that can hold the window for about 0.2 s.
+
+A design that was not named by a change stays within 0.2 mm. The rounding after "shrink to fit" can shift one by up to
+0.17 mm, which is accepted. `NothingJumpsTest` checks it in random order, with a background that it runs when it likes.
 
 ## Undo and redo
 
 * Every change goes through `DesignViewModel.change` with a name, which the Edit menu shows. A document that equals the
-  one that is there is no step. Opening a design empties the history.
+  one that is there is no step. Opening a design empties the history. `add` puts design files into the open document
+  as one step, and keeps the history and the project file.
 * `History` keeps documents, never plans. A step that is undone or redone goes through the same path as a change, with
   `backTo`, so its plan is worked out again.
 * Each change that waits for its plan holds the history that belongs to it. When a plan fails, document and history go
   back together, so a failed change, undo or redo leaves everything as it was.
-* A drag is one step through `beginGesture(name)`, which gives a `Gesture` with `change`, `end` and `cancel`. Any other
+* A drag is one step through `beginGesture(name)`, which gives a `Gesture` with `transform`, `change`, `end` and
+  `cancel`. `transform` counts from the state before the gesture, so a drag back to the start leaves no step. Any other
   change, undo, redo or another design ends it, and from then on it does nothing. When the change it
   began with is taken back, it starts from what is left.
 * `History.bytes` estimates what only the history holds: thread maps, fixes, and the sources and file bytes of objects
   that the shown document no longer has. Above 64 MB the oldest steps go, and the newest always stays.
 * The selected block follows its `Stitched.origins` to the new plan. When no block has the same ones, nothing is
   selected.
+* Beside the selected block there is a set of picked objects. Selecting a block picks its objects, and picking objects
+  lets go a selected block that belongs to none of them. An object that is gone isn't picked anymore. Undo and redo
+  never pick anything.
 * `markSaved(document)` takes note of a save of the whole document. `saved` takes note of a design file, which holds a
   plan.
 
@@ -145,23 +177,13 @@ changes before it stay.
 
 ### Arranging (#22)
 
-* Objects are added with `Document.add` and changed with `Document.with`.
-* A `FitInField` correction puts everything back into the middle, so it hides a move and also the finding "outside of
-  the field". After a turn or another scale its name can be wrong too: "Center it" then shrinks, or does nothing at
-  all. It has to be removed on every change of a transform, not only on a move.
-* `unsavedChanges` lists threads and fixes, and knows nothing of moves. A move alone gives the line "The changes that
-  you made".
-* The facts, the suggested name, the question about a save that replaced the opened file and the note about DST all
-  expect one file.
-* A calculation that was overtaken is skipped if it hasn't started, but one that runs isn't cancelled. That matters
-  while somebody drags.
-* The limits for a person, see "Limits" above.
-* `isQuick` counts a document with a transform and many stitches as slow, so a drag of a large design goes through the
-  background.
-* With `fewerThreadChanges`, the optimize step orders the parts across all objects, so it overrides an order of
-  objects that somebody made by dragging them in a list, though only between objects that lie apart. Each step of a
-  drag works the order out again. Above `QUICK_ORDER_PARTS` parts or `QUICK_ORDER_STITCHES` stitches that
-  happens in the background.
+Number fields have to stay inside the limits for a person, see "Limits" above, so that `Transform` never refuses a
+value. The hoop moves a picture during a drag and calls `Gesture.transform` once, when the drag ends.
+
+`app.arrange.Outlines` publishes the designs as `Placed`. While the fix "fit into the field" is applied, the plan lies
+elsewhere than the transforms say. `Outlines` then publishes the transforms that match the picture, and
+`Arrangement.keeping` adds them to a change, because every change of a transform takes back that fix. So the other
+designs stay where they are.
 
 ### Lock stitches and trims (#24)
 
@@ -169,8 +191,11 @@ changes before it stay.
 * `isQuick` takes a document that wasn't moved, has no fixes and keeps its order for instant.
 * The sewing field has to get into the chain, which so far only has the document.
 * A join, by the `JoinSameThread` correction or by the optimize step, makes one block of several, which has
-  `ObjectId.NONE` when the objects differ. Which object a joined block came from is in `Stitched.origins`, which
-  `DesignViewModel` doesn't publish.
+  `ObjectId.NONE` when the objects differ. Which objects a joined block came from is in `Stitched.origins`, and
+  `DesignViewModel.designsOf` gives them for a block of the shown plan.
+* Between two objects there is no trim. The way from one to the next is a jump behind the color change of the file,
+  in PES and in DST, also when both have the same thread. A trim is there only when the source of the earlier object
+  ends with one, or when the optimize step cut there.
 * The optimize step adds trims and jumps also inside of blocks that it joins, so the start of a part is not always the
   start of a block. Only a jump that `Travel` adds is sure to end where the next stitch is. A part that begins with a
   jump of its own, or with none, can sew from somewhere else.
@@ -199,3 +224,27 @@ under 1 ms, which is why plans of that size are worked out at once.
 With `fewerThreadChanges`, 255 parts and 100,000 stitches took 0.1 to 0.17 s on four processors, and 1,000 parts about
 the same. An order is found at once for up to `QUICK_ORDER_PARTS` parts and `QUICK_ORDER_STITCHES` stitches, and in the
 background for anything larger.
+
+## Arranging: the math
+
+The package `engine.arrange` works out everything about placing designs without a window. Its functions take designs
+as `Placed` (an `Outline` and a `Transform`) and return new transforms.
+
+* **Outline.** The convex hull of the stitches as read, and a second one with the jumps, are worked out once. A
+  transform moves only their corners, the same way the generate step does. Whether a design fits the field asks the
+  hull with the jumps, as the check before saving does.
+* **Written and typed values.** Aligning, snapping, fitting and the field check measure the written design in whole
+  steps of 0.1 mm. The numbers that are shown and typed (`Values`) are not rounded to steps, so that a typed value
+  reads back as typed. The file can differ from them by up to 0.1 mm.
+* **Little drift.** Moves are made in whole steps, and scales are kept in millionths. Each scaling rounds the move to
+  a micrometer to keep its fixed point. These can add up: after some hundred scalings a point that should have stayed
+  can be a few hundredths of a millimeter away.
+* **A click changes nothing.** A drag that ends where it began gives back the transform from its start.
+* **Distribute** spaces designs side by side between the outer two. When they don't fit there, nothing changes, and
+  `Align.canDistribute` says so beforehand.
+* **Fit to the hoop** scales several designs like one picture. Each is then rounded to steps on its own, so designs
+  that touched can overlap by up to 0.2 mm.
+* **Limits.** A person may set a scale from 0.2 to 5 and move 2 m. The values and the two warning levels for the
+  density are in `StartingValues`, well inside what `Transform` takes.
+* **Typed edges.** An edge that is typed in whole steps is written at that step. A value between two steps, as most
+  values in inches are, reads back as typed while the file holds it to within 0.1 mm.

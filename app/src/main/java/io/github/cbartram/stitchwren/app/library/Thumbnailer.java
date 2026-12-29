@@ -99,6 +99,11 @@ public final class Thumbnailer {
         return new Thumbnail.Broken(reason, false);
     }
 
+    /** A small picture of a plan on the fabric that shows it best, or nothing when there is nothing to draw. */
+    public static Optional<Thumbnail.Picture> small(StitchPlan plan, int pixels) {
+        return plan.bounds().map(bounds -> picture(plan, area(bounds, pixels), fabric(plan.blocks())));
+    }
+
     /** The design in the middle of a square picture, with a margin of fabric around it. */
     static PixelArea area(Bounds design, int pixels) {
         int inner = Math.max(1, pixels - 2 * Math.round(pixels * MARGIN));

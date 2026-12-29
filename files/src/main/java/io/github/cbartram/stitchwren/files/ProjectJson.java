@@ -44,10 +44,10 @@ import tools.jackson.databind.node.ObjectNode;
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class ProjectJson {
     static final String FORMAT = "stitchwren-project";
-    static final int MAX_OBJECTS = 500;
+    static final int MAX_OBJECTS = Document.MOST_OBJECTS;
     static final int MAX_FIXES = 100;
     /** Of all objects together. Each object has a copy of its stitches in the plan. */
-    static final long MAX_STITCHES = 10_000_000;
+    static final long MAX_STITCHES = Document.MOST_STITCHES;
 
     private static final int MAX_NAME = 1000;
     private static final int MAX_TEXT = 10_000;

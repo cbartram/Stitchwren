@@ -50,6 +50,8 @@ import javafx.beans.property.StringProperty;
  * interface thread, and every property changes on it.
  */
 public final class ExportViewModel {
+    private static final String ONLY_A_PROJECT = "Only a project keeps your designs apart, so choose Save project "
+            + "if you want to move them again.";
     private static final System.Logger LOG = System.getLogger(ExportViewModel.class.getName());
 
     /** The kinds of file, the one for Brother machines first. */
@@ -256,6 +258,7 @@ public final class ExportViewModel {
             }
         });
         designs.designProperty().addListener(_ -> suggestName());
+        designs.baseNameProperty().addListener((_, _, _) -> suggestName());
         designs.designProperty().addListener(_ -> forgetQuestionOfAnotherDesign());
         designs.designProperty().addListener(_ -> letGoOfTheMachine());
         machines.unitProperty().addListener(_ -> check());
@@ -658,8 +661,11 @@ public final class ExportViewModel {
     }
 
     private void suggestName() {
-        designs.design().ifPresent(design -> name.set(
-                SafeNames.clean(DesignFiles.baseName(design.file()), machines.machine(), List.of())));
+        if (designs.design().isPresent()) {
+            MachineProfile machine = machines.machine();
+            String base = designs.baseName(first -> SafeNames.clean(first, machine, List.of()));
+            name.set(SafeNames.clean(base, machine, List.of()));
+        }
     }
 
     private void check() {
@@ -687,7 +693,7 @@ public final class ExportViewModel {
             update();
             return;
         }
-        checkStatus.set("Checking the design…");
+        checkStatus.set("Checking the layout…");
         update();
         // A newer plan is on its way, and it gets checked when it is there.
         if (!designs.planIsCurrent()) {
@@ -711,10 +717,11 @@ public final class ExportViewModel {
                 }
                 prepared = result;
                 if (result == null) {
-                    checkStatus.set("Stitchwren ran into a fault while checking the design, so it can't be saved or sent.");
+                    checkStatus.set("Stitchwren ran into a fault while checking the layout, so it can't be saved "
+                            + "or sent.");
                 } else {
                     List<Finding> all = new ArrayList<>(result.findings());
-                    designs.design().ifPresent(design -> all.addAll(design.warningFindings()));
+                    all.addAll(designs.layoutFindings());
                     findings.set(List.copyOf(all));
                     checkStatus.set(status(type, machine, all.isEmpty()));
                 }
@@ -745,9 +752,11 @@ public final class ExportViewModel {
             ejectable.set(null);
         }
         update();
-        Path opened = designs.design().map(OpenDesign::file).orElse(null);
+        Path opened = designs.openedFile().orElse(null);
+        List<Path> added = designs.addedFiles();
         saving.execute(() -> {
-            Runnable finish = attempt(() -> saveNow(work, replace, opened), () -> () -> saved.set(new Outcome(false,
+            Runnable finish = attempt(() -> saveNow(work, replace, opened, added),
+                    () -> () -> saved.set(new Outcome(false,
                     "Stitchwren ran into a fault while saving. Don't count on " + work.prepared().fileName()
                             + " being there. Look before you use the drive.")));
             userInterface.execute(() -> {
@@ -763,7 +772,7 @@ public final class ExportViewModel {
     }
 
     /** Runs where saving runs, and returns what to show. */
-    private Runnable saveNow(Pending work, boolean replace, Path opened) {
+    private Runnable saveNow(Pending work, boolean replace, Path opened, List<Path> added) {
         String file = work.prepared().fileName();
         Destination.OnDisk place = work.destination();
         if (place instanceof Destination.Drive(Volume volume)) {
@@ -781,15 +790,21 @@ public final class ExportViewModel {
         return switch (work.prepared().save(disk, place.path(), replace)) {
             case SaveResult.Failed(String message) -> failed(message);
             case SaveResult.Exists(Path there) -> {
-                String asked = isOpened(there, opened)
-                        ? there.getFileName() + " is the file you opened. Saving over it replaces your original. "
-                                + "Replace it?"
-                        : "There is already a file called " + there.getFileName() + " in " + place.title()
-                                + ". Replace it?";
+                String asked;
+                if (isOpened(there, opened)) {
+                    asked = there.getFileName() + " is the file you opened. Saving over it replaces your original. "
+                            + "Replace it?";
+                } else if (added.stream().anyMatch(original -> isOpened(there, original))) {
+                    asked = there.getFileName() + " is a file that you added. Saving over it replaces your original. "
+                            + "Replace it?";
+                } else {
+                    asked = "There is already a file called " + there.getFileName() + " in " + place.title()
+                            + ". Replace it?";
+                }
                 yield () -> {
                     if (work.prepared() != prepared) {
                         saved.set(new Outcome(false,
-                                "Nothing was saved, because the design changed in the meantime. Save again."));
+                                "Nothing was saved, because the layout changed in the meantime. Save again."));
                         return;
                     }
                     pending = work;
@@ -806,12 +821,21 @@ public final class ExportViewModel {
                 Volume drive = place instanceof Destination.Drive(Volume volume) ? volume : null;
                 Path replaced = isOpened(written, opened) ? opened : null;
                 yield () -> {
+                    if (keepsNoArrangement()) {
+                        message.append(' ').append(ONLY_A_PROJECT);
+                    }
+                    designs.wrote(written);
                     designs.saved(work.prepared().plan(), !file.toLowerCase(Locale.ROOT).endsWith(".dst"), replaced);
                     ejectable.set(drive);
                     saved.set(new Outcome(true, message + (drive == null ? "" : ADVICE)));
                 };
             }
         };
+    }
+
+    /** Whether the layout has several designs that no project file keeps. */
+    private boolean keepsNoArrangement() {
+        return designs.projectProperty().get() == null && designs.documentProperty().get().objects().size() > 1;
     }
 
     private Runnable failed(String message) {
@@ -901,9 +925,12 @@ public final class ExportViewModel {
         followMemory();
         // Another design may be open by now, and then its changes are none of this message.
         boolean unsaved = designs.planProperty().get() == done.design().plan() && designs.unsavedChanges().isPresent();
+        boolean arranged = unsaved && keepsNoArrangement();
         Sent result = switch (end.kind()) {
-            case ACCEPTED -> new Sent(Sent.Kind.ACCEPTED, MachineText.accepted(file, end.storedAs(), unsaved,
-                    designs.projectProperty().get() != null), false);
+            case ACCEPTED -> new Sent(Sent.Kind.ACCEPTED, arranged
+                    ? MachineText.accepted(file, end.storedAs(), false, false) + " " + ONLY_A_PROJECT
+                    : MachineText.accepted(file, end.storedAs(), unsaved, designs.projectProperty().get() != null),
+                    false);
             case NOT_SENT -> new Sent(Sent.Kind.NOT_SENT, MachineText.notSent(file,
                     FailureText.ofSend(end.failure().failure(), machines.unit())), end.searchAgain());
             case STOPPED -> new Sent(Sent.Kind.NOT_SENT, MachineText.stopped(file), false);
@@ -1044,13 +1071,15 @@ public final class ExportViewModel {
     }
 
     private String summarize(StitchPlan plan, LengthUnit unit) {
-        String name = designs.design().map(OpenDesign::name).orElse("");
+        String name = designs.name();
         String size = plan.bounds().map(bounds -> unit.format(bounds.width(), bounds.height())).orElse("nothing");
         List<String> fixes = designs.fixedProperty().get();
         return String.join("\n", name,
                 "Size: " + size,
                 "Thread changes: " + plan.threadChanges(),
-                designs.recoloredProperty().get() ? "Threads: changed by you" : "Threads: as in the file",
+                designs.recoloredProperty().get() ? "Threads: changed by you"
+                        : designs.documentProperty().get().objects().size() > 1 ? "Threads: as in the files"
+                                : "Threads: as in the file",
                 fixes.isEmpty() ? "Fixes: none" : "Fixes: " + String.join(", ", fixes));
     }
 

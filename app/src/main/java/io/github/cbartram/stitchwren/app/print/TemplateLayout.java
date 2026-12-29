@@ -181,7 +181,7 @@ public final class TemplateLayout {
         Bounds field = content.field();
         String fieldSize = content.unit().format(field.width(), field.height());
         if (outsideField()) {
-            column.wrapped("Parts of the design are outside the sewing field of " + fieldSize
+            column.wrapped("Parts of the layout are outside the sewing field of " + fieldSize
                     + ". The machine can't sew it like this.", width);
         }
         column.wrapped(withField ? "The dashed line is the sewing field, " + fieldSize + "."
@@ -207,8 +207,8 @@ public final class TemplateLayout {
         if (Math.abs(center.y()) >= CENTERED_MM) {
             off.add(content.unit().format(Math.abs(center.y())) + (center.y() < 0 ? " above" : " below"));
         }
-        return off.isEmpty() ? "The design is in the middle of the sewing field, where the cross is."
-                : "The design is not in the middle: its center is " + String.join(" and ", off)
+        return off.isEmpty() ? "The layout is in the middle of the sewing field, where the cross is."
+                : "The layout is not in the middle: its center is " + String.join(" and ", off)
                         + " the cross, which is the middle of the sewing field.";
     }
 
@@ -216,11 +216,11 @@ public final class TemplateLayout {
         Column column = new Column();
         String cut;
         if (!withField) {
-            cut = "Cut out around the design, keeping the cross and the word TOP above them. ";
+            cut = "Cut out around the layout, keeping the cross and the word TOP above them. ";
         } else {
             String write = mark != null ? "" : "Write TOP near the upper edge inside the dashed line. ";
             cut = write + (outsideField()
-                    ? "Cut out around both, so that nothing of the design or the dashed line is cut off. "
+                    ? "Cut out around both, so that nothing of the layout or the dashed line is cut off. "
                     : "Cut out along the dashed line. ");
         }
         column.wrapped(cut

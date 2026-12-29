@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package io.github.cbartram.stitchwren.app.ui;
 
+import io.github.cbartram.stitchwren.app.arrange.ArrangeViewModel;
+import io.github.cbartram.stitchwren.app.arrange.Outlines;
 import io.github.cbartram.stitchwren.app.model.DesignViewModel;
 import io.github.cbartram.stitchwren.app.model.DesignViewModel.ProjectOnDisk;
 import io.github.cbartram.stitchwren.files.ProjectFiles;
@@ -18,17 +20,18 @@ import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.Executor;
 import java.util.function.Consumer;
+import javafx.scene.control.MenuBar;
+import javafx.event.ActionEvent;
 import javafx.application.Platform;
 import javafx.beans.property.ReadOnlyBooleanProperty;
 import javafx.beans.property.ReadOnlyObjectProperty;
 import javafx.geometry.Rectangle2D;
 import javafx.geometry.Side;
 import javafx.scene.Scene;
-import javafx.scene.input.Dragboard;
 import javafx.scene.control.Button;
-import javafx.scene.input.TransferMode;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Region;
+import javafx.scene.layout.StackPane;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.VBox;
 import javafx.stage.FileChooser;
@@ -52,6 +55,7 @@ public final class MainWindow {
     private final SidePanel properties;
     private final HoopArea hoop;
     private final Exporter exporter;
+    private final AddDesigns adding;
     private final ProjectActions projects;
     private WindowBounds lastBounds;
     private Path lastFolder;
@@ -75,12 +79,17 @@ public final class MainWindow {
         WindowSettings settings = WindowSettings.load(store);
         BorderPane content = new BorderPane();
         LibraryArea libraryArea = new LibraryArea(store, background, designs, this::chooseFile, this::revealLibrary);
-        PropertiesArea propertiesArea = new PropertiesArea(designs, machines, store, background);
+        // The one place where the shapes of the designs come from.
+        Outlines outlines = new Outlines(designs, background, Platform::runLater);
+        hoop = new HoopArea(designs, machines, store, dark, outlines);
+        PropertiesArea propertiesArea = new PropertiesArea(designs, machines, store, background, outlines);
+        ArrangeViewModel arrange = propertiesArea.arrange();
+        adding = new AddDesigns(stage, designs, arrange);
+        libraryArea.onAdd(adding::add, designs.designProperty().isNotNull());
         library = new SidePanel(Side.LEFT, "library", libraryArea, settings.library().width(),
                 settings.library().shown(), content.widthProperty());
         properties = new SidePanel(Side.RIGHT, "properties", propertiesArea,
                 settings.properties().width(), settings.properties().shown(), content.widthProperty());
-        hoop = new HoopArea(designs, machines, store, dark);
         content.setLeft(library);
         content.setCenter(hoop);
         content.setRight(properties);
@@ -94,21 +103,29 @@ public final class MainWindow {
         exporter = new Exporter(stage, designs, machines, remembered, finding, background);
         TemplatePrinting printing = new TemplatePrinting(stage, designs, machines, background);
         projects = new ProjectActions(stage, designs, store);
-        List<MenuSource> menuSources = List.of(projects, exporter, printing, finding, libraryArea, hoop);
+        List<MenuSource> menuSources = List.of(adding, projects, exporter, printing, finding, libraryArea, hoop);
         Button saveOrSend = exporter.button();
         // The words about a saved project wrap, and never squeeze the button.
         saveOrSend.setMinWidth(Region.USE_PREF_SIZE);
-        HBox toolBar = new HBox(12, saveOrSend, projects.status());
+        HBox toolBar = new HBox(12, saveOrSend, adding.button(), projects.status());
         toolBar.getStyleClass().add("tool-bar-row");
         BorderPane root = new BorderPane(content);
-        root.setTop(new VBox(MainMenu.create(stage, this::chooseFile, this::close, this::quit,
-                EditMenu.create(stage, designs), library.shownProperty(), properties.shownProperty(), machines, menuSources), toolBar,
+        MenuBar menus = MainMenu.create(stage, this::chooseFile, this::close, this::quit,
+                EditMenu.create(stage, designs, arrange), library.shownProperty(), properties.shownProperty(), machines,
+                menuSources);
+        MainMenu.beforeEach(menus.getMenus(), this::takeTyped);
+        root.setTop(new VBox(menus,
+                toolBar,
                 new NoticeBar(designs, root.heightProperty())));
-        Scene scene = new Scene(root, width, height);
+        FileDrops drops = new FileDrops(designs, arrange, hoop);
+        Scene scene = new Scene(new StackPane(root, drops.overlay()), width, height);
         scene.getStylesheets().add(MainWindow.class.getResource("main-window.css").toExternalForm());
-        acceptDrops(scene);
+        drops.accept(scene);
+        // Every button, also one that takes no focus, acts on what the person sees in a number field.
+        scene.addEventFilter(ActionEvent.ACTION, _ -> takeTyped());
         // Closing the window, and Quit in the app menu of a Mac.
         stage.setOnCloseRequest(event -> {
+            takeTyped();
             if (!mayLeave()) {
                 event.consume();
             }
@@ -119,6 +136,7 @@ public final class MainWindow {
         stage.setTitle("Stitchwren");
         designs.designProperty().addListener(_ -> title());
         designs.projectProperty().addListener(_ -> title());
+        designs.nameProperty().addListener((_, _, _) -> title());
         designs.unsavedProperty().addListener((_, _, _) -> title());
         place(settings);
     }
@@ -135,7 +153,7 @@ public final class MainWindow {
     private void title() {
         designs.design().ifPresent(design -> {
             ProjectOnDisk project = designs.projectProperty().get();
-            String name = project == null ? design.name() : String.valueOf(project.file().getFileName());
+            String name = project == null ? designs.name() : String.valueOf(project.file().getFileName());
             boolean mac = System.getProperty("os.name").startsWith("Mac");
             stage.setTitle(windowTitle(name, designs.unsavedProperty().get(), mac));
         });
@@ -150,6 +168,10 @@ public final class MainWindow {
             return name + " (Stitchwren)";
         }
         return mac ? name + ", edited (Stitchwren)" : "*" + name + " (Stitchwren)";
+    }
+
+    private void takeTyped() {
+        NumberField.takeTyped(stage.getScene());
     }
 
     private boolean mayLeave() {
@@ -237,24 +259,6 @@ public final class MainWindow {
 
     private static WindowBounds bounds(Rectangle2D screen) {
         return new WindowBounds(screen.getMinX(), screen.getMinY(), screen.getWidth(), screen.getHeight());
-    }
-
-    private void acceptDrops(Scene scene) {
-        scene.setOnDragOver(event -> {
-            if (event.getDragboard().hasFiles()) {
-                event.acceptTransferModes(TransferMode.COPY);
-            }
-            event.consume();
-        });
-        scene.setOnDragDropped(event -> {
-            Dragboard dragboard = event.getDragboard();
-            boolean files = dragboard.hasFiles();
-            if (files) {
-                designs.open(dragboard.getFiles().stream().map(File::toPath).toList());
-            }
-            event.setDropCompleted(files);
-            event.consume();
-        });
     }
 
     private void chooseFile() {

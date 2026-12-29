@@ -11,11 +11,11 @@ import io.github.cbartram.stitchwren.app.recolor.ThreadListException;
 import io.github.cbartram.stitchwren.app.recolor.ThreadListStore;
 import io.github.cbartram.stitchwren.app.settings.SettingsStore;
 import io.github.cbartram.stitchwren.core.StitchPlan;
+import io.github.cbartram.stitchwren.engine.document.ImportedDesign;
 import io.github.cbartram.stitchwren.core.ThreadColor;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import javafx.beans.InvalidationListener;
 import javafx.application.Platform;
@@ -129,9 +129,10 @@ final class RecolorSection {
             picked.getChildren().addAll(buttons, selected);
             notes.getChildren().addAll(status, noColors);
         }
-        boolean dst = designs.design()
-                .map(design -> design.name().toLowerCase(Locale.ROOT).endsWith(".dst"))
-                .orElse(false);
+        boolean dst = designs.documentProperty().get().objects().stream()
+                .anyMatch(object -> switch (object) {
+                    case ImportedDesign design -> design.file().format().equals("dst");
+                });
         noColors.setVisible(dst);
         noColors.setManaged(dst);
         showSelected();
@@ -163,7 +164,7 @@ final class RecolorSection {
         Map<ThreadColor, ThreadColor> shown = MachineScreen.of(plan).orElse(null);
         List<ThreadColor> used = ChartMatch.different(plan);
         if (shown == null) {
-            machine.getChildren().add(ThreadViews.wrapped("This design uses " + used.size() + " different threads. "
+            machine.getChildren().add(ThreadViews.wrapped("This layout uses " + used.size() + " different threads. "
                     + "A PES file can tell only 64 apart, so give some parts the same thread before saving.", "hint"));
             return;
         }
@@ -243,7 +244,7 @@ final class RecolorSection {
             if (accepted(dialog, plan)) {
                 designs.applyMatch(suggestion);
             }
-        }, () -> alert("This chart has too few threads", "The design uses " + ChartMatch.different(plan).size()
+        }, () -> alert("This chart has too few threads", "The layout uses " + ChartMatch.different(plan).size()
                 + " different threads and " + chart.name() + " has " + chart.threads().size()
                 + ". Matching would turn different threads into one, so nothing changed. "
                 + "Add threads to your list, or first give some parts the same thread."));
@@ -298,7 +299,7 @@ final class RecolorSection {
                 .orElse(false);
         designs.planProperty().removeListener(gone);
         if (designs.planProperty().get() != about) {
-            status.setText("The dialog closed because the design changed. Nothing was done with it.");
+            status.setText("The dialog closed because the layout changed. Nothing was done with it.");
             return false;
         }
         return accepted;

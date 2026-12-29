@@ -76,7 +76,8 @@ class MainWindowTest {
     private static ScrollPane pane(TestWindow window, Class<? extends SideTab> holding) {
         return window.only(ScrollPane.class, pane -> {
             boolean check = "Check".equals(pane.getAccessibleText());
-            boolean below = pane.getStyleClass().contains("when-short");
+            boolean below = pane.getStyleClass().contains("when-short")
+                    && pane.getParent().getStyleClass().contains("threads-tab");
             return holding == CheckTab.class ? check : below;
         });
     }
@@ -100,6 +101,9 @@ class MainWindowTest {
         // The designs of the library, the parts, what is below them, the check and the warnings.
         assertThat(areas).hasSizeGreaterThanOrEqualTo(5);
         assertThat(FxToolkit.run(() -> areas.stream()
+                // The list of designs shows all its rows where it lies inside of one that scrolls, see ListAndRest.
+                // DesignsTabTest checks that only one of the two scrolls.
+                .filter(area -> !(area instanceof DesignList))
                 .filter(area -> inside(area, ScrollPane.class) || inside(area, ListView.class))
                 .toList())).isEmpty();
     }

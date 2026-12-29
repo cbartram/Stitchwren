@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package io.github.cbartram.stitchwren.app.ui;
 
+import io.github.cbartram.stitchwren.app.arrange.Announcement;
+import io.github.cbartram.stitchwren.app.arrange.Arranger;
+import io.github.cbartram.stitchwren.app.arrange.Outlines;
+import io.github.cbartram.stitchwren.app.hoop.DragLayers;
 import io.github.cbartram.stitchwren.app.hoop.HoopModel;
 import io.github.cbartram.stitchwren.app.hoop.HoopView;
 import io.github.cbartram.stitchwren.app.hoop.TileScheduler;
@@ -9,22 +13,33 @@ import io.github.cbartram.stitchwren.app.hoop.WheelSettings;
 import io.github.cbartram.stitchwren.app.model.DesignViewModel;
 import io.github.cbartram.stitchwren.app.model.MachineViewModel;
 import io.github.cbartram.stitchwren.app.settings.SettingsStore;
+import io.github.cbartram.stitchwren.core.ObjectId;
 import io.github.cbartram.stitchwren.core.StitchPlan;
+import io.github.cbartram.stitchwren.core.Transform;
+import io.github.cbartram.stitchwren.engine.document.Document;
 import java.awt.image.BufferedImage;
 import java.awt.image.DataBufferInt;
 import java.io.IOException;
 import java.nio.IntBuffer;
 import java.util.Comparator;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
 import javafx.animation.AnimationTimer;
 import javafx.animation.PauseTransition;
 import javafx.application.Platform;
 import javafx.beans.property.ReadOnlyBooleanProperty;
+import javafx.beans.property.ReadOnlyBooleanWrapper;
 import javafx.beans.property.ReadOnlyObjectProperty;
 import javafx.beans.property.ReadOnlyObjectWrapper;
+import javafx.beans.value.ChangeListener;
 import javafx.beans.value.ObservableValue;
+import javafx.event.EventHandler;
 import javafx.geometry.Rectangle2D;
+import javafx.scene.AccessibleAttribute;
+import javafx.scene.Cursor;
 import javafx.scene.Group;
 import javafx.scene.Node;
 import javafx.scene.Scene;
@@ -54,9 +69,11 @@ import javafx.stage.Window;
 import javafx.util.Duration;
 
 /**
- * The middle of the window: the hoop with the design in it. A drag moves it, and a pinch or the wheel with Ctrl or
- * Command zooms. Whether the wheel and two fingers move or zoom it by themselves is chosen in the View menu. With the
- * keyboard focus, the arrow keys move it.
+ * The middle of the window: the hoop with the designs in it. A click picks a design, and a drag on a picked one moves,
+ * turns or resizes it, see {@link Arranger}. Every other drag moves the view, as do the middle button and a drag with
+ * the space bar held. A pinch or the wheel with Ctrl or Command zooms. Whether the wheel and two fingers move or zoom
+ * the view by themselves is chosen in the View menu. With the keyboard focus, the arrow keys move the picked designs,
+ * or the view while nothing is picked.
  *
  * <p>Each tile is an image of its own on top of the fabric color. A {@code Canvas} would draw at the next whole screen
  * scale and shrink the result, which blurs the picture at scales such as 150%.
@@ -79,6 +96,20 @@ final class HoopArea extends Region implements MenuSource {
     /** Holds one {@link ImageView} for each tile on screen. */
     private final Group tileViews = new Group();
     private final Rectangle clip = new Rectangle();
+    private final Outlines outlines;
+    private final Arranger arranger;
+    private final DragOverlay overlay = new DragOverlay(this::invalidate);
+    private final FrameLayer frames = new FrameLayer();
+    /** Says in words what a drag does wrong. */
+    private final Label warning = new Label();
+    private final Set<KeyCode> heldArrows = EnumSet.noneOf(KeyCode.class);
+    private final ReadOnlyBooleanWrapper settled = new ReadOnlyBooleanWrapper(this, "settled", true);
+    private boolean spaceHeld;
+    /** The button that began what the mouse does, or null. */
+    private MouseButton held;
+    /** Where the pointer was last, from the middle of the canvas. */
+    private double pointerX;
+    private double pointerY;
     private final Region focusRing = new Region();
     private final Label message = new Label();
     private final WheelGesture wheel = new WheelGesture();
@@ -98,6 +129,7 @@ final class HoopArea extends Region implements MenuSource {
     /** Held here, so that they aren't collected while the area is in use. */
     private final ObservableValue<Boolean> windowShowing;
     private final ObservableValue<Number> outputScale;
+    private final ObservableValue<Boolean> windowFocused;
     private TileScheduler<Image> tiles;
     private HoopModel<Image> model;
     private boolean dirty;
@@ -105,10 +137,17 @@ final class HoopArea extends Region implements MenuSource {
     private boolean pinching;
     /** Whether a part of the open design couldn't be drawn. */
     private boolean cantDraw;
-    private double dragX;
-    private double dragY;
+    private final EventHandler<KeyEvent> sceneKeys = this::onKeyWhileChanging;
+    private final EventHandler<KeyEvent> sceneReleases = this::onReleaseWhileChanging;
+    private final EventHandler<MouseEvent> scenePresses = _ -> commitKeys();
+    private final ChangeListener<Boolean> windowFocus = (_, _, focused) -> {
+        if (!focused) {
+            letGo();
+        }
+    };
 
-    HoopArea(DesignViewModel designs, MachineViewModel machines, SettingsStore store, ReadOnlyBooleanProperty dark) {
+    HoopArea(DesignViewModel designs, MachineViewModel machines, SettingsStore store, ReadOnlyBooleanProperty dark,
+             Outlines outlines) {
         this.wheelSettings = WheelSettings.load(store);
         this.designs = designs;
         this.machines = machines;
@@ -127,11 +166,41 @@ final class HoopArea extends Region implements MenuSource {
         tileViews.setClip(clip);
         fabric.setMouseTransparent(true);
         tileViews.setMouseTransparent(true);
-        getChildren().addAll(fabric, tileViews, focusRing, message);
+        this.outlines = outlines;
+        arranger = new Arranger(designs, outlines, machines);
+        overlay.setClip(new Rectangle());
+        warning.getStyleClass().add("hoop-warning");
+        warning.setMouseTransparent(true);
+        warning.setManaged(false);
+        warning.setVisible(false);
+        frames.setClip(new Rectangle());
+        getChildren().addAll(fabric, tileViews, overlay, frames, focusRing, message, warning);
         setMinSize(0, 0);
         setFocusTraversable(true);
-        setAccessibleText("Hoop");
         start();
+        arranger.onChange(this::invalidate);
+        outlines.arrangementProperty().addListener(_ -> {
+            announce();
+            invalidate();
+        });
+        designs.pickedDesignsProperty().addListener(_ -> {
+            announce();
+            invalidate();
+            if (designs.pickedDesignsProperty().get().isEmpty()) {
+                overlay.forget();
+            }
+            // Drawn ahead, so that the picture is there when the drag begins.
+            Platform.runLater(this::prepareDrag);
+        });
+        designs.workingProperty().addListener((_, _, _) -> invalidate());
+        machines.unitProperty().addListener(_ -> announce());
+        machines.machineProperty().addListener(_ -> announce());
+        focusedProperty().addListener((_, _, focused) -> {
+            if (!focused) {
+                letGo();
+            }
+        });
+        announce();
 
         designs.planProperty().addListener(_ -> {
             cantDraw = false;
@@ -157,17 +226,49 @@ final class HoopArea extends Region implements MenuSource {
         sceneProperty().addListener((_, before, scene) -> {
             if (before != null) {
                 before.removeEventHandler(KeyEvent.KEY_PRESSED, this::onShortcut);
+                before.removeEventFilter(KeyEvent.KEY_PRESSED, sceneKeys);
+                before.removeEventFilter(KeyEvent.KEY_RELEASED, sceneReleases);
+                before.removeEventFilter(MouseEvent.MOUSE_PRESSED, scenePresses);
             }
             if (scene != null) {
                 scene.addEventHandler(KeyEvent.KEY_PRESSED, this::onShortcut);
+                scene.addEventFilter(KeyEvent.KEY_PRESSED, sceneKeys);
+                scene.addEventFilter(KeyEvent.KEY_RELEASED, sceneReleases);
+                scene.addEventFilter(MouseEvent.MOUSE_PRESSED, scenePresses);
             }
         });
+        windowFocused = sceneProperty().flatMap(Scene::windowProperty).flatMap(Window::focusedProperty);
+        windowFocused.addListener(windowFocus);
         updateMessage();
     }
 
     /** The plan in the picture on screen, or null when it shows no design. */
     ReadOnlyObjectProperty<StitchPlan> drawnPlanProperty() {
         return drawnPlan.getReadOnlyProperty();
+    }
+
+    /** Where the designs are, for the other parts of the window that arrange them. */
+    Outlines outlines() {
+        return outlines;
+    }
+
+    DesignViewModel designs() {
+        return designs;
+    }
+
+    /** False from the start of a drag until the tiles show what it changed. */
+    ReadOnlyBooleanProperty settledProperty() {
+        return settled.getReadOnlyProperty();
+    }
+
+    /** Whether the dragged designs are shown as pictures that move. */
+    boolean showsDragPictures() {
+        return overlay.showsPictures();
+    }
+
+    /** The frames of the picked designs, as they are on screen. */
+    List<Arranger.Framed> pickedFrames() {
+        return model == null ? List.of() : arranger.frames(model.view());
     }
 
     @Override
@@ -229,7 +330,13 @@ final class HoopArea extends Region implements MenuSource {
         boolean centered = designs.planProperty().get() == null;
         message.resizeRelocate((getWidth() - width) / 2, centered ? getHeight() * 0.7 - height / 2 : 12, width,
                 height);
+        warning.autosize();
+        warning.relocate(Math.rint((getWidth() - warning.getWidth()) / 2), 12);
         if (fabric.getWidth() != getWidth() || fabric.getHeight() != getHeight()) {
+            for (Node clipped : new Node[] {overlay, frames}) {
+                ((Rectangle) clipped.getClip()).setWidth(getWidth());
+                ((Rectangle) clipped.getClip()).setHeight(getHeight());
+            }
             fabric.setWidth(getWidth());
             fabric.setHeight(getHeight());
             clip.setWidth(getWidth());
@@ -264,6 +371,8 @@ final class HoopArea extends Region implements MenuSource {
         tiles = null;
         model = null;
         tileViews.getChildren().clear();
+        arranger.cancel();
+        overlay.close();
     }
 
     private void showDesign() {
@@ -284,11 +393,11 @@ final class HoopArea extends Region implements MenuSource {
         if (designs.loadingProperty().get()) {
             text = "Opening…";
         } else if (cantDraw) {
-            text = "This design can't be shown. It may lie too far from the hoop center.";
+            text = "This layout can't be shown. It may lie too far from the hoop center.";
         } else if (plan == null) {
             text = "Drop a .pes, .dst or .stitchwren file here";
         } else if (plan.stitchCount() == 0) {
-            text = "This design has no stitches.";
+            text = "This layout has no stitches.";
         }
         message.setText(text);
         message.setVisible(text != null);
@@ -320,6 +429,7 @@ final class HoopArea extends Region implements MenuSource {
             updateMessage();
         }
         drawnPlan.set(model.drawnPlan());
+        showArranging(picture.complete() || picture.failed());
         return picture.sharp();
     }
 
@@ -347,9 +457,70 @@ final class HoopArea extends Region implements MenuSource {
         return getScene() == null || getScene().getWindow() == null ? 1 : getScene().getWindow().getOutputScaleX();
     }
 
-    private static Image toImage(BufferedImage picture) {
+    /**
+     * Brings the frames, the warning and the pictures of a drag up to date.
+     *
+     * @param complete whether the tiles of the shown plan are all there
+     */
+    private void showArranging(boolean complete) {
+        HoopView view = model.view();
+        Arranger.Live live = arranger.live().orElse(null);
+        frames.show(pickedFrames(), arranger.hasHandles(), live == null ? List.of() : live.guides(), view,
+                getWidth(), getHeight());
+        String outside = live == null ? ""
+                : Announcement.outside(live.outside().stream().map(designs::nameOf).toList());
+        if (!outside.equals(warning.getText())) {
+            warning.setText(outside);
+            warning.setVisible(!outside.isEmpty());
+            requestLayout();
+        }
+        if (live != null) {
+            DragLayers.Request request = dragRequest(live.document(), live.ids());
+            overlay.prepare(request);
+            if (overlay.show(request, pixelRatio())) {
+                overlay.move(live.motion());
+            }
+        } else if (overlay.showsPictures() && designs.planIsCurrent()
+                && (cantDraw || complete && model.drawnPlan() == designs.planProperty().get())) {
+            // The tiles show the same now, so the pictures go in the same frame.
+            overlay.hide();
+        }
+        overlay.follow(view);
+        settled.set(live == null && !overlay.showsPictures());
+    }
+
+    private DragLayers.Request dragRequest(Document document, Set<ObjectId> moving) {
+        HoopView view = model.view();
+        double ratio = pixelRatio();
+        Map<ObjectId, Transform> refit = outlines.arrangement().refit();
+        return new DragLayers.Request(refit.isEmpty() ? document : document.withTransforms(refit), moving,
+                view.centerX(), view.centerY(), view.scale() * ratio, (int) Math.ceil(getWidth() * ratio),
+                (int) Math.ceil(getHeight() * ratio), dark.get() ? DARK_FABRIC : LIGHT_FABRIC, machines.field(),
+                designs.selectedBlockProperty().get());
+    }
+
+    /** Draws the pictures of a drag of the picked designs ahead. */
+    private void prepareDrag() {
+        Set<ObjectId> picked = designs.pickedDesignsProperty().get();
+        if (model != null && !picked.isEmpty() && designs.planIsCurrent() && getWidth() > 0 && getHeight() > 0
+                && arranger.live().isEmpty()) {
+            overlay.prepare(dragRequest(designs.documentProperty().get(), Set.copyOf(picked)));
+        }
+    }
+
+    private void announce() {
+        List<Outlines.Item> picked = outlines.arrangement().among(designs.pickedDesignsProperty().get());
+        String text = Announcement.of(picked.stream().map(item -> designs.nameOf(item.id())).toList(),
+                picked.stream().map(Outlines.Item::placed).toList(), arranger.field(), machines.unit());
+        if (!text.equals(getAccessibleText())) {
+            setAccessibleText(text);
+            notifyAccessibleAttributeChanged(AccessibleAttribute.TEXT);
+        }
+    }
+
+    static Image toImage(BufferedImage picture) {
         int[] pixels = ((DataBufferInt) picture.getRaster().getDataBuffer()).getData();
-        // The pictures of the renderer are opaque, so their pixels are also valid with premultiplied alpha.
+        // The pictures of the renderer are opaque, and those of a drag have their colors multiplied already.
         return new WritableImage(new PixelBuffer<>(picture.getWidth(), picture.getHeight(), IntBuffer.wrap(pixels),
                 PixelFormat.getIntArgbPreInstance()));
     }
@@ -383,23 +554,132 @@ final class HoopArea extends Region implements MenuSource {
         addEventHandler(MouseEvent.MOUSE_PRESSED, event -> {
             requestFocus();
             pinching = false;
-            dragX = event.getX();
-            dragY = event.getY();
+            boolean middle = event.getButton() == MouseButton.MIDDLE;
+            // Another button during a drag changes nothing.
+            if ((middle || event.getButton() == MouseButton.PRIMARY)
+                    && !(event.isPrimaryButtonDown() && event.isMiddleButtonDown())) {
+                held = event.getButton();
+                press(event.getX(), event.getY(), middle ? Arranger.Button.MIDDLE : Arranger.Button.PRIMARY);
+            }
         });
         addEventHandler(MouseEvent.MOUSE_DRAGGED, event -> {
             // A touch screen already scrolls.
-            if (event.getButton() == MouseButton.PRIMARY && !event.isSynthesized()) {
-                pan(event.getX() - dragX, event.getY() - dragY);
+            if (!event.isSynthesized() && (event.isPrimaryButtonDown() || event.isMiddleButtonDown())) {
+                drag(event.getX(), event.getY(), modifiers(event));
             }
-            dragX = event.getX();
-            dragY = event.getY();
         });
-        addEventHandler(KeyEvent.KEY_PRESSED, this::onArrow);
+        addEventHandler(MouseEvent.MOUSE_RELEASED, event -> {
+            if (event.getButton() == held) {
+                held = null;
+                release(event.getX(), event.getY(), modifiers(event));
+            }
+        });
+        addEventHandler(MouseEvent.MOUSE_MOVED, event -> {
+            // The pointer moves with no button down, so a release was lost. A drag changes nothing then.
+            if (!arranger.live().map(Arranger.Live::keys).orElse(false)) {
+                arranger.cancel();
+            }
+            point(event.getX(), event.getY());
+        });
+        addEventHandler(KeyEvent.KEY_PRESSED, this::onKey);
+        addEventHandler(KeyEvent.KEY_RELEASED, this::onKeyReleased);
     }
 
-    private void onArrow(KeyEvent event) {
-        if (event.isShortcutDown() || event.isAltDown()) {
+    /** The button of the mouse goes down at a place of this area. */
+    void press(double x, double y, Arranger.Button button) {
+        if (model == null) {
             return;
+        }
+        pointerX = x - getWidth() / 2;
+        pointerY = y - getHeight() / 2;
+        arranger.press(pointerX, pointerY, model.view(), button, spaceHeld);
+        if (arranger.holdsDesigns()) {
+            prepareDrag();
+        }
+        showCursor();
+    }
+
+    /** The mouse moves with a button down. */
+    void drag(double x, double y, Arranger.Modifiers modifiers) {
+        if (model == null) {
+            return;
+        }
+        pointerX = x - getWidth() / 2;
+        pointerY = y - getHeight() / 2;
+        arranger.drag(pointerX, pointerY, model.view(), modifiers).ifPresent(by -> pan(by.dx(), by.dy()));
+        showCursor();
+        invalidate();
+    }
+
+    /** The button of the mouse comes up. */
+    void release(double x, double y, Arranger.Modifiers modifiers) {
+        if (model == null) {
+            return;
+        }
+        arranger.release(x - getWidth() / 2, y - getHeight() / 2, model.view(), modifiers);
+        point(x, y);
+        invalidate();
+    }
+
+    private void point(double x, double y) {
+        pointerX = x - getWidth() / 2;
+        pointerY = y - getHeight() / 2;
+        showCursor();
+    }
+
+    private void showCursor() {
+        if (model == null) {
+            return;
+        }
+        setCursor(switch (arranger.cursor(pointerX, pointerY, model.view(), spaceHeld)) {
+            case DEFAULT -> Cursor.DEFAULT;
+            case MOVE -> Cursor.MOVE;
+            case TURN -> Cursor.CROSSHAIR;
+            case PAN_READY -> Cursor.OPEN_HAND;
+            case PANNING -> Cursor.CLOSED_HAND;
+            case RESIZE_ACROSS -> Cursor.H_RESIZE;
+            case RESIZE_DOWN -> Cursor.V_RESIZE;
+            case RESIZE_FALLING -> Cursor.NW_RESIZE;
+            case RESIZE_RISING -> Cursor.NE_RESIZE;
+        });
+    }
+
+    private static Arranger.Modifiers modifiers(MouseEvent event) {
+        return new Arranger.Modifiers(event.isShiftDown(), event.isShortcutDown(), event.isAltDown());
+    }
+
+    private static Arranger.Modifiers modifiers(KeyEvent event) {
+        return new Arranger.Modifiers(event.isShiftDown(), event.isShortcutDown(), event.isAltDown());
+    }
+
+    private void onKey(KeyEvent event) {
+        KeyCode key = event.getCode();
+        if (key == KeyCode.SPACE) {
+            spaceHeld = true;
+            showCursor();
+        } else if (arranger.key(key, modifiers(event))) {
+            if (key.isArrowKey()) {
+                heldArrows.add(key);
+            }
+        } else if (!pans(event)) {
+            return;
+        }
+        event.consume();
+    }
+
+    private void onKeyReleased(KeyEvent event) {
+        if (event.getCode() == KeyCode.SPACE) {
+            spaceHeld = false;
+            showCursor();
+        } else if (heldArrows.remove(event.getCode()) && heldArrows.isEmpty()) {
+            commitKeys();
+        }
+    }
+
+    /** Moves the view with an arrow key, and says whether it did. */
+    private boolean pans(KeyEvent event) {
+        if (event.isShortcutDown() || event.isAltDown() || !designs.pickedDesignsProperty().get().isEmpty()) {
+            return false;
         }
         // The arrow says where to look, so the picture moves the other way.
         switch (event.getCode()) {
@@ -408,10 +688,54 @@ final class HoopArea extends Region implements MenuSource {
             case UP -> pan(0, ARROW_PIXELS);
             case DOWN -> pan(0, -ARROW_PIXELS);
             default -> {
-                return;
+                return false;
             }
         }
-        event.consume();
+        return true;
+    }
+
+    /**
+     * From the press on a design until the button is up, no key reaches a command, so that the drag stays with what was
+     * pressed, and nothing can save or send the stitches from before it. A key that isn't an arrow ends a move with the arrow keys first.
+     */
+    private void onKeyWhileChanging(KeyEvent event) {
+        Arranger.Live live = arranger.live().orElse(null);
+        if (live == null && !arranger.holdsDesigns()) {
+            return;
+        }
+        KeyCode key = event.getCode();
+        if (key == KeyCode.ESCAPE) {
+            arranger.cancel();
+            heldArrows.clear();
+            event.consume();
+        } else if (live == null || !live.keys()) {
+            if (key.isModifierKey() && model != null) {
+                arranger.modifiers(model.view(), modifiers(event));
+            }
+            event.consume();
+        } else if (!key.isArrowKey() && key != KeyCode.SHIFT && key != KeyCode.ALT) {
+            commitKeys();
+        }
+    }
+
+    private void onReleaseWhileChanging(KeyEvent event) {
+        if (event.getCode().isModifierKey() && model != null) {
+            arranger.modifiers(model.view(), modifiers(event));
+        }
+    }
+
+    private void commitKeys() {
+        heldArrows.clear();
+        if (arranger.live().map(Arranger.Live::keys).orElse(false)) {
+            arranger.commit();
+        }
+    }
+
+    /** The focus went elsewhere, so no release will come. A drag changes nothing then. */
+    private void letGo() {
+        spaceHeld = false;
+        commitKeys();
+        arranger.cancel();
     }
 
     /** The other keys that people use for the commands of the View menu. */

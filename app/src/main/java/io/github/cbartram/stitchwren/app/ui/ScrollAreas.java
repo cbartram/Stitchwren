@@ -83,9 +83,19 @@ final class ScrollAreas {
             return;
         }
         Bounds shown = content.sceneToLocal(node.localToScene(node.getBoundsInLocal()));
+        reveal(pane, shown.getMinY(), shown.getMaxY());
+    }
+
+    /** Scrolls as little as needed to have this stretch of the content in sight. */
+    static void reveal(ScrollPane pane, double from, double to) {
+        pane.layout();
+        double viewport = pane.getViewportBounds().getHeight();
+        double range = pane.getContent().getLayoutBounds().getHeight() - viewport;
+        if (viewport <= 0 || range <= 0) {
+            return;
+        }
         double top = pane.getVvalue() * range;
-        double wanted = Math.clamp(top, Math.min(shown.getMinY(), shown.getMaxY() - viewport),
-                Math.max(shown.getMinY(), shown.getMaxY() - viewport));
+        double wanted = Math.clamp(top, Math.min(from, to - viewport), Math.max(from, to - viewport));
         if (wanted != top) {
             pane.setVvalue(Math.clamp(wanted / range, 0, 1));
         }

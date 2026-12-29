@@ -23,8 +23,8 @@ import lombok.NoArgsConstructor;
 
 /**
  * Measures how fast the hoop canvas draws: it opens a design with as many stitches as the machine takes, moves it
- * around, first in a window of a fixed size and then maximized, prints the frame times and exits. A design file named
- * on the command line is measured instead.
+ * around, first in a window of a fixed size and then maximized, prints the frame times and exits. Each time it also
+ * drags the design with a copy beside it. A design file named on the command line is measured instead.
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class MeasureRun {

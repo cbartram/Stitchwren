@@ -30,15 +30,15 @@ final class DiscardQuestion {
     }
 
     static Alert create(Window owner, Unsaved unsaved, ButtonType discard, ButtonType project) {
-        ButtonType keep = new ButtonType("Keep this design", ButtonBar.ButtonData.CANCEL_CLOSE);
+        ButtonType keep = new ButtonType("Keep this layout", ButtonBar.ButtonData.CANCEL_CLOSE);
         Alert alert = new Alert(Alert.AlertType.WARNING, "", project, discard, keep);
         alert.initOwner(owner);
         alert.setTitle("Changes aren't saved");
         alert.setHeaderText("Changes to " + unsaved.design() + " aren't saved");
         Label text = ThreadViews.wrapped("These are lost if you go on:\n\u2022 "
                 + String.join("\n\u2022 ", unsaved.changes())
-                + "\n\nSave project keeps the design so that you can go on with it later. To get a file for the "
-                + "machine, keep the design and choose Save or send\u2026 in the File menu. Sending to the machine "
+                + "\n\nSave project keeps the layout so that you can go on with it later. To get a file for the "
+                + "machine, keep the layout and choose Save or send\u2026 in the File menu. Sending to the machine "
                 + "keeps nothing on this computer.");
         text.setPrefWidth(420);
         alert.getDialogPane().setContent(text);

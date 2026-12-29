@@ -143,7 +143,8 @@ class FitTest {
                     ThreadList list = window.only(ThreadList.class);
                     CheckBox box = window.only(CheckBox.class);
                     ScrollPane below = window.only(ScrollPane.class,
-                            pane -> pane.getStyleClass().contains("when-short"));
+                            pane -> pane.getStyleClass().contains("when-short")
+                                    && pane.getParent().getStyleClass().contains("threads-tab"));
                     assertThat(box.getParent().isVisible()).isTrue();
                     assertThat(list.getHeight()).as("%s %s", size[0], notice).isGreaterThanOrEqualTo(108);
                     assertThat(in(box).getMaxY()).isLessThanOrEqualTo(in(below).getMaxY());

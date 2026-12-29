@@ -5,6 +5,13 @@ import io.github.cbartram.stitchwren.app.library.DesignFile;
 import io.github.cbartram.stitchwren.app.library.Thumbnail;
 import io.github.cbartram.stitchwren.app.library.ThumbnailLoader;
 import io.github.cbartram.stitchwren.files.ProjectFiles;
+import java.nio.file.Path;
+import java.util.function.Consumer;
+import javafx.event.Event;
+import javafx.scene.control.Button;
+import javafx.scene.input.ClipboardContent;
+import javafx.scene.input.Dragboard;
+import javafx.scene.input.TransferMode;
 import javafx.css.PseudoClass;
 import javafx.geometry.Pos;
 import javafx.scene.AccessibleRole;
@@ -39,11 +46,37 @@ final class DesignTile extends VBox {
     private final Label badge = new Label("Project");
     private final Tooltip tooltip = new Tooltip();
     private DesignFile design;
+    private final Button addButton = new Button();
+    private boolean adding;
+    private boolean broken;
     private int pixels;
+    private String why = "";
     private ThumbnailLoader.Request request;
 
-    DesignTile(ThumbnailLoader thumbnails) {
+    /** @param add adds the design of a file to what is open */
+    DesignTile(ThumbnailLoader thumbnails, Consumer<Path> add) {
         this.thumbnails = thumbnails;
+        addButton.setGraphic(Icons.of(Icons.PLUS));
+        addButton.getStyleClass().add("add-tile");
+        // Shift and Enter does the same with the keyboard.
+        addButton.setFocusTraversable(false);
+        addButton.setAccessibleText("Add to the hoop");
+        addButton.setTooltip(new Tooltip("Add to the hoop (Shift+Enter)"));
+        addButton.setOnAction(_ -> add.accept(design.file()));
+        // Or two quick clicks would also open the design, in place of what it was added to.
+        addButton.setOnMouseClicked(Event::consume);
+        setOnDragDetected(event -> {
+            if (design != null && !broken && !ProjectFiles.isProject(design.name())) {
+                ClipboardContent content = new ClipboardContent();
+                content.put(FileDrops.CARD, design.file().toString());
+                Dragboard dragboard = startDragAndDrop(TransferMode.COPY);
+                dragboard.setContent(content);
+                if (picture.getImage() != null) {
+                    dragboard.setDragView(picture.getImage(), 8, 8);
+                }
+                event.consume();
+            }
+        });
         getStyleClass().add("design-tile");
         setAccessibleRole(AccessibleRole.LIST_ITEM);
         setAlignment(Pos.TOP_CENTER);
@@ -59,7 +92,8 @@ final class DesignTile extends VBox {
         badge.getStyleClass().add("project-badge");
         badge.setMinWidth(USE_PREF_SIZE);
         StackPane.setAlignment(badge, Pos.BOTTOM_CENTER);
-        StackPane frame = new StackPane(picture, reason, badge);
+        StackPane.setAlignment(addButton, Pos.TOP_RIGHT);
+        StackPane frame = new StackPane(picture, reason, badge, addButton);
         frame.getStyleClass().add("design-picture");
         frame.setMinSize(PICTURE, PICTURE);
         frame.setMaxSize(PICTURE, PICTURE);
@@ -74,6 +108,19 @@ final class DesignTile extends VBox {
 
     DesignFile design() {
         return design;
+    }
+
+    /** Whether a design can be added now. */
+    void offerAdding(boolean possible) {
+        adding = possible;
+        showAdding();
+    }
+
+    private void showAdding() {
+        addButton.setVisible(adding && design != null && !broken && !ProjectFiles.isProject(design.name()));
+        if (design != null) {
+            describe(why);
+        }
     }
 
     /** Looks again at a file that couldn't be shown for now. */
@@ -101,11 +148,14 @@ final class DesignTile extends VBox {
             request = null;
         }
         design = next;
+        broken = false;
+        why = "";
         pixels = across;
         picture.setImage(null);
         reason.setText("");
         pseudoClassStateChanged(BROKEN, false);
         if (next == null) {
+            showAdding();
             return;
         }
         boolean project = ProjectFiles.isProject(next.name());
@@ -113,7 +163,7 @@ final class DesignTile extends VBox {
         pseudoClassStateChanged(PROJECT, project);
         // The label says what a project is, so its ending makes room for the end of its own name.
         name.setText(project ? next.name().substring(0, next.name().lastIndexOf('.')) : next.name());
-        describe("");
+        showAdding();
         request = thumbnails.request(next, across, this::receive);
     }
 
@@ -125,20 +175,27 @@ final class DesignTile extends VBox {
                 picture.setImage(image);
                 reason.setText("");
                 pseudoClassStateChanged(BROKEN, false);
-                describe("");
+                broken = false;
+                why = "";
+                showAdding();
             }
             case Thumbnail.Broken(String why, _) -> {
                 reason.setText(why);
                 pseudoClassStateChanged(BROKEN, true);
-                describe(why);
+                broken = true;
+                this.why = why;
+                showAdding();
             }
         }
     }
 
     private void describe(String why) {
         String said = ProjectFiles.isProject(design.name()) ? design.name() + ", project" : design.name();
-        tooltip.setText(why.isEmpty() ? design.name() + "\n" + design.file().getParent()
-                : design.name() + "\n" + why + "\n" + design.file().getParent());
-        setAccessibleText(why.isEmpty() ? said : said + ". " + why);
+        boolean offered = addButton.isVisible();
+        tooltip.setText((why.isEmpty() ? design.name() : design.name() + "\n" + why) + "\n"
+                + design.file().getParent()
+                + (offered ? "\nDouble click to open it, or add it with + or Shift+Enter." : ""));
+        String spoken = why.isEmpty() ? said : said + ". " + why;
+        setAccessibleText(offered ? spoken + ". Shift and Enter adds it to the hoop." : spoken);
     }
 }

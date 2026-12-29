@@ -190,3 +190,26 @@
 .threads-tab:short .menu-button {
     -fx-font-size: 0.85em;
 }
+
+.drop-frame {
+    -fx-border-color: -color-accent-emphasis;
+    -fx-border-width: 3;
+    -fx-border-style: dashed;
+    -fx-border-radius: 8;
+}
+
+.drop-words {
+    -fx-background-color: -color-bg-default;
+    -fx-background-radius: 6;
+    -fx-border-color: -color-accent-emphasis;
+    -fx-border-width: 2;
+    -fx-border-radius: 6;
+    -fx-padding: 8 12 8 12;
+    -fx-text-alignment: center;
+    -fx-font-weight: bold;
+}
+
+/* Our own drawings on buttons. */
+.drawn {
+    -fx-fill: -color-fg-default;
+}

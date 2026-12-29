@@ -10,7 +10,8 @@ import java.util.function.Consumer;
 import javafx.animation.AnimationTimer;
 
 /**
- * Moves the hoop canvas along a fixed path, painting once in every frame, and reports the time between frames.
+ * Moves the hoop canvas along a fixed path, painting once in every frame, and reports the time between frames. A
+ * {@link DragMeasurement} follows.
  */
 final class DrawingMeasurement extends AnimationTimer {
     private static final double WARM_UP = 1;
@@ -76,7 +77,7 @@ final class DrawingMeasurement extends AnimationTimer {
             stopped = -1;
             if (++movement == Movement.values().length) {
                 stop();
-                done.accept(results);
+                new DragMeasurement(hoop, results, done).start();
             }
         }
     }

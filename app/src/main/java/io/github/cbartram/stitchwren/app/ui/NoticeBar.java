@@ -2,8 +2,9 @@
 package io.github.cbartram.stitchwren.app.ui;
 
 import io.github.cbartram.stitchwren.app.model.DesignViewModel;
-import io.github.cbartram.stitchwren.app.model.OpenDesign;
 import io.github.cbartram.stitchwren.app.model.Problem;
+import java.util.HashSet;
+import java.util.List;
 import javafx.beans.binding.Bindings;
 import javafx.beans.binding.BooleanBinding;
 import javafx.beans.property.ReadOnlyDoubleProperty;
@@ -31,10 +32,16 @@ final class NoticeBar extends VBox {
         this.designs = designs;
         this.shortWindow = windowHeight.lessThan(SHORT_WINDOW);
         designs.problemProperty().addListener(_ -> update());
+        // Another design, or one that was added with warnings of its own, shows them again.
         designs.designProperty().addListener(_ -> {
             warningsClosed = false;
             update();
         });
+        designs.warningsProperty().addListener((_, before, after) -> {
+            warningsClosed &= new HashSet<>(before).containsAll(after);
+            update();
+        });
+        designs.nameProperty().addListener((_, _, _) -> update());
         update();
     }
 
@@ -44,9 +51,9 @@ final class NoticeBar extends VBox {
         if (problem != null) {
             add("error", problem.title(), problem.detail(), designs::dismissProblem);
         }
-        OpenDesign design = designs.design().orElse(null);
-        if (design != null && !design.warnings().isEmpty() && !warningsClosed) {
-            add("warning", "Please check " + design.name(), String.join("\n", design.warnings()), () -> {
+        List<String> warnings = designs.warningsProperty().get();
+        if (!warnings.isEmpty() && !warningsClosed) {
+            add("warning", "Please check " + designs.name(), String.join("\n", warnings), () -> {
                 warningsClosed = true;
                 update();
             });

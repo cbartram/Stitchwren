@@ -2,7 +2,13 @@
 package io.github.cbartram.stitchwren.app.ui;
 
 import io.github.cbartram.stitchwren.app.model.DesignViewModel;
+import io.github.cbartram.stitchwren.app.arrange.ArrangeViewModel;
+import io.github.cbartram.stitchwren.app.arrange.ArrangeViewModel.Action;
 import java.util.Collections;
+import java.util.EnumMap;
+import java.util.Map;
+import java.util.stream.Stream;
+import javafx.scene.control.SeparatorMenuItem;
 import java.util.Set;
 import java.util.WeakHashMap;
 import javafx.application.Platform;
@@ -19,9 +25,10 @@ import javafx.stage.Stage;
 import javafx.stage.Window;
 
 /**
- * The Edit menu with undo and redo. Each item says what it does. While the text field that has the focus has something
- * to undo, that is the typing, and otherwise the named step of the design. While a dialog is open, the design stays as
- * it is. A press of a shortcut in a text field belongs to that field alone.
+ * The Edit menu with undo and redo, and with what is done to the picked designs. Undo and redo say what they do.
+ * While the text field that has the focus has something to undo, that is the typing, and otherwise the named step of
+ * the design. While a dialog is open, the design stays as it is. A press of a shortcut in a text field belongs to
+ * that field alone.
  */
 final class EditMenu {
     private final Stage stage;
@@ -32,6 +39,10 @@ final class EditMenu {
     private final MenuItem undo = new MenuItem();
     private final MenuItem redo = new MenuItem();
     private final InvalidationListener changed = _ -> show();
+    private final ArrangeViewModel arrange;
+    private final KeyCombination duplicateKeys = KeyCombination.valueOf("Shortcut+D");
+    private final KeyCombination pickAllKeys = KeyCombination.valueOf("Shortcut+A");
+    private final Map<Action, MenuItem> arranging = new EnumMap<>(Action.class);
     private final Set<Window> watched = Collections.newSetFromMap(new WeakHashMap<>());
     /** The text field whose history the items follow, or null. */
     private TextInputControl followed;
@@ -41,13 +52,14 @@ final class EditMenu {
      */
     private boolean textHasThePress;
 
-    private EditMenu(Stage stage, DesignViewModel designs) {
+    private EditMenu(Stage stage, DesignViewModel designs, ArrangeViewModel arrange) {
         this.stage = stage;
         this.designs = designs;
+        this.arrange = arrange;
     }
 
-    static Menu create(Stage stage, DesignViewModel designs) {
-        return new EditMenu(stage, designs).menu();
+    static Menu create(Stage stage, DesignViewModel designs, ArrangeViewModel arrange) {
+        return new EditMenu(stage, designs, arrange).menu();
     }
 
     private Menu menu() {
@@ -55,6 +67,8 @@ final class EditMenu {
         undo.setOnAction(_ -> undo());
         redo.setAccelerator(redoKeys);
         redo.setOnAction(_ -> redo());
+        undo.getProperties().put(NumberField.ABOUT_TYPING, true);
+        redo.getProperties().put(NumberField.ABOUT_TYPING, true);
         undo.setMnemonicParsing(false);
         redo.setMnemonicParsing(false);
         // A change listener, because an invalidation listener fires only once while nobody reads the property.
@@ -69,7 +83,44 @@ final class EditMenu {
             show();
         });
         show();
-        return new Menu("Edit", null, undo, redo);
+        Menu menu = new Menu("Edit", null, undo, redo, new SeparatorMenuItem(),
+                item(Action.DUPLICATE, duplicateKeys), item(Action.TAKE_OUT, null),
+                item(Action.PICK_ALL, pickAllKeys), new SeparatorMenuItem(),
+                item(Action.TURN, null), item(Action.MIRROR_ACROSS, null), item(Action.MIRROR_DOWN, null),
+                item(Action.CENTER, null), item(Action.FIT, null), new SeparatorMenuItem(),
+                item(Action.FIRST, null), item(Action.LAST, null));
+        arrange.panelProperty().addListener(_ -> showArranging());
+        showArranging();
+        return menu;
+    }
+
+    /**
+     * An entry about the designs. Taking out has no key here, because a system menu would take Delete away from every
+     * text field. The list of designs handles it.
+     */
+    private MenuItem item(Action action, KeyCombination keys) {
+        MenuItem item = new MenuItem(action.title());
+        item.setAccelerator(keys);
+        item.setOnAction(_ -> arrange(action));
+        arranging.put(action, item);
+        return item;
+    }
+
+    private void showArranging() {
+        ArrangeViewModel.Panel panel = arrange.panel();
+        arranging.forEach((action, item) -> item.setDisable(panel.off().containsKey(action)));
+    }
+
+    private void arrange(Action action) {
+        if (textHasThePress || dialogOpen()) {
+            return;
+        }
+        TextInputControl text = focusedText();
+        if (action == Action.PICK_ALL && text != null) {
+            text.selectAll();
+        } else {
+            arrange.run(action);
+        }
     }
 
     private void watch(Window window) {
@@ -77,7 +128,8 @@ final class EditMenu {
             return;
         }
         window.addEventFilter(KeyEvent.KEY_PRESSED, event -> {
-            if ((undoKeys.match(event) || redoKeys.match(event)) && focusOwner(window) instanceof TextInputControl) {
+            if (Stream.of(undoKeys, redoKeys, duplicateKeys, pickAllKeys).anyMatch(keys -> keys.match(event))
+                    && focusOwner(window) instanceof TextInputControl) {
                 textHasThePress = true;
                 Platform.runLater(() -> textHasThePress = false);
             }

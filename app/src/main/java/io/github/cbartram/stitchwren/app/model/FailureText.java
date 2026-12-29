@@ -22,7 +22,7 @@ public final class FailureText {
             case Failure.NotReached _ -> "Your machine didn't answer. Check that it is switched on and in the same "
                     + "network as this computer, or search for it with \"Find my machine…\".";
             case Failure.NotABrotherMachine _ -> "What answered doesn't behave like your machine. " + FIND;
-            case Failure.TooLarge _ -> of(failure, unit) + " Use a smaller design, or save it to a USB drive.";
+            case Failure.TooLarge _ -> of(failure, unit) + " Use a smaller layout, or save it to a USB drive.";
             case Failure.Refused refused when refused.message().equals(MachineSender.OTHER_MACHINE) ->
                     refused.message() + " " + FIND;
             case Failure.DesignHasErrors _ -> of(failure, unit) + " Fix what is listed under Checks.";
@@ -63,7 +63,7 @@ public final class FailureText {
         OptionalDouble height = large.fieldHeight();
         String field = width.isPresent() && height.isPresent()
                 ? " of " + unit.format(width.getAsDouble(), height.getAsDouble()) : "";
-        return "The design is " + unit.format(large.width(), large.height()) + " and doesn't fit the sewing field"
-                + field + " that the machine reports. Shrink the design, or check that this is the right machine.";
+        return "The layout is " + unit.format(large.width(), large.height()) + " and doesn't fit the sewing field"
+                + field + " that the machine reports. Shrink the layout, or check that this is the right machine.";
     }
 }

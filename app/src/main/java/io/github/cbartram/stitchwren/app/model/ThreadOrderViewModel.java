@@ -1,13 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package io.github.cbartram.stitchwren.app.model;
 
+import io.github.cbartram.stitchwren.core.ObjectId;
+import io.github.cbartram.stitchwren.engine.document.DesignObject;
 import io.github.cbartram.stitchwren.engine.document.Document;
 import io.github.cbartram.stitchwren.engine.document.PlanChain;
 import io.github.cbartram.stitchwren.engine.document.Stops;
 import java.util.concurrent.Executor;
+import java.util.List;
 import javafx.beans.InvalidationListener;
 import javafx.beans.property.ReadOnlyBooleanProperty;
 import javafx.beans.property.ReadOnlyBooleanWrapper;
+import javafx.beans.property.ReadOnlyIntegerProperty;
+import javafx.beans.property.ReadOnlyIntegerWrapper;
 import javafx.beans.property.ReadOnlyStringProperty;
 import javafx.beans.property.ReadOnlyStringWrapper;
 
@@ -21,8 +26,10 @@ public final class ThreadOrderViewModel {
     private final ReadOnlyStringWrapper savings = new ReadOnlyStringWrapper(this, "savings", "");
     private final ReadOnlyBooleanWrapper on = new ReadOnlyBooleanWrapper(this, "on");
     private final ReadOnlyBooleanWrapper keepsStops = new ReadOnlyBooleanWrapper(this, "keepsStops");
-    /** What the order was counted to save, such as "3 of 9": empty when nothing, and null while that isn't known. */
-    private String counted;
+    private final ReadOnlyIntegerWrapper wouldSave = new ReadOnlyIntegerWrapper(this, "wouldSave");
+    private final ReadOnlyBooleanWrapper reordersDesigns = new ReadOnlyBooleanWrapper(this, "reordersDesigns");
+    /** What the order was counted to save, or null while that isn't known. */
+    private Savings counted;
     /** The document that the savings are about, or are being worked out for. */
     private Document asked;
     /** Read in the background to skip a count that nobody waits for anymore. */
@@ -69,6 +76,18 @@ public final class ThreadOrderViewModel {
         return keepsStops.getReadOnlyProperty();
     }
 
+    /**
+     * How many thread changes the order would save now. 0 while it is in use, and while that isn't known yet.
+     */
+    public ReadOnlyIntegerProperty wouldSaveProperty() {
+        return wouldSave.getReadOnlyProperty();
+    }
+
+    /** Whether the designs of the shown plan are sewn in another order than the one of the document. */
+    public ReadOnlyBooleanProperty reordersDesignsProperty() {
+        return reordersDesigns.getReadOnlyProperty();
+    }
+
     public void set(boolean fewer) {
         designs.setFewerThreadChanges(fewer);
     }
@@ -78,6 +97,11 @@ public final class ThreadOrderViewModel {
         on.set(document.fewerThreadChanges());
         keepsStops.set(Stops.kept(document));
         tell(counted);
+        if (designs.planIsCurrent()) {
+            reordersDesigns.set(document.fewerThreadChanges() && reorders(document));
+        } else if (!document.fewerThreadChanges()) {
+            reordersDesigns.set(false);
+        }
         designs.planProperty().get();
         designs.workingProperty().get();
         Document other = document.withFewerThreadChanges(false);
@@ -95,33 +119,55 @@ public final class ThreadOrderViewModel {
             if (request != latest) {
                 return;
             }
-            String text = describe(other);
+            Savings found = count(other);
             userInterface.execute(() -> {
                 if (request == latest) {
-                    tell(text);
+                    tell(found);
                 }
             });
         });
     }
 
-    private void tell(String next) {
-        counted = next;
-        boolean nothing = next != null && next.isEmpty() && on.get();
-        String verb = on.get() ? "Saves " : "Would save ";
-        savings.set(nothing ? "Saves no thread changes right now"
-                : next == null || next.isEmpty() ? "" : verb + next);
+    /** Whether a part of a design is sewn after one of a design that comes later in the document. */
+    private boolean reorders(Document document) {
+        List<ObjectId> order = document.objects().stream().map(DesignObject::id).toList();
+        int latestPlace = 0;
+        for (int block = 0; block < designs.planProperty().get().blocks().size(); block++) {
+            for (ObjectId design : designs.designsOf(block)) {
+                int place = order.indexOf(design);
+                if (place < latestPlace) {
+                    return true;
+                }
+                latestPlace = place;
+            }
+        }
+        return false;
     }
 
-    private static String describe(Document first) {
+    private void tell(Savings next) {
+        counted = next;
+        int saved = next == null ? 0 : next.saved();
+        wouldSave.set(on.get() ? 0 : saved);
+        if (next == null || saved == 0) {
+            savings.set(next != null && on.get() ? "Saves no thread changes right now" : "");
+        } else {
+            savings.set((on.get() ? "Saves " : "Would save ") + saved + " of " + next.changes()
+                    + (next.changes() == 1 ? " thread change" : " thread changes"));
+        }
+    }
+
+    private static Savings count(Document first) {
         try {
             int changes = PlanChain.run(first).plan().threadChanges();
             int saved = changes - PlanChain.run(first.withFewerThreadChanges(true)).plan().threadChanges();
-            return saved <= 0 ? "" : saved + " of " + changes
-                    + (changes == 1 ? " thread change" : " thread changes");
+            return new Savings(Math.max(0, saved), changes);
         } catch (RuntimeException | Error e) {
             System.getLogger(ThreadOrderViewModel.class.getName())
                     .log(System.Logger.Level.ERROR, "Counting the thread changes failed", e);
-            return "";
+            return new Savings(0, 0);
         }
+    }
+
+    private record Savings(int saved, int changes) {
     }
 }

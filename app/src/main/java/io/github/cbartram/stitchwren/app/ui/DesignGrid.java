@@ -3,10 +3,12 @@ package io.github.cbartram.stitchwren.app.ui;
 
 import io.github.cbartram.stitchwren.app.library.DesignFile;
 import io.github.cbartram.stitchwren.app.library.ThumbnailLoader;
+import io.github.cbartram.stitchwren.files.ProjectFiles;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
+import javafx.beans.value.ObservableBooleanValue;
 import java.util.stream.IntStream;
 import javafx.application.Platform;
 import javafx.scene.AccessibleAttribute;
@@ -20,7 +22,7 @@ import javafx.stage.Window;
 
 /**
  * The cards in columns. It is a list of rows, so only the rows in view exist. The arrow keys move the selection, and
- * Enter or a double click opens it.
+ * Enter or a double click opens it. Shift and Enter adds it to what is open.
  */
 final class DesignGrid extends ListView<Integer> {
     private static final double TILE_WIDTH = 80;
@@ -31,6 +33,10 @@ final class DesignGrid extends ListView<Integer> {
     private final Consumer<Path> open;
     private final List<Row> rows = new ArrayList<>();
     private List<DesignFile> designs = List.of();
+    private Consumer<Path> add = _ -> { };
+    private boolean canAdd;
+    /** Held here, because what it is made from only holds it weakly. */
+    private ObservableBooleanValue adding;
     private Path selected;
     private int columns = 1;
 
@@ -48,6 +54,17 @@ final class DesignGrid extends ListView<Integer> {
                 select(0);
             }
         });
+    }
+
+    void onAdd(Consumer<Path> action, ObservableBooleanValue possible) {
+        add = action;
+        adding = possible;
+        adding.addListener((_, _, now) -> {
+            canAdd = now;
+            rows.forEach(row -> row.tiles.forEach(tile -> tile.offerAdding(now)));
+        });
+        canAdd = possible.getValue();
+        rows.forEach(row -> row.tiles.forEach(tile -> tile.offerAdding(canAdd)));
     }
 
     void show(List<DesignFile> next) {
@@ -146,8 +163,10 @@ final class DesignGrid extends ListView<Integer> {
         int to;
         switch (event.getCode()) {
             case ENTER -> {
-                if (from >= 0) {
+                if (from >= 0 && !event.isShiftDown()) {
                     open.accept(selected);
+                } else if (from >= 0 && canAdd && !ProjectFiles.isProject(designs.get(from).name())) {
+                    add.accept(selected);
                 }
                 event.consume();
                 return;
@@ -189,7 +208,8 @@ final class DesignGrid extends ListView<Integer> {
                 return;
             }
             while (tiles.size() < columns) {
-                DesignTile tile = new DesignTile(thumbnails);
+                DesignTile tile = new DesignTile(thumbnails, file -> add.accept(file));
+                tile.offerAdding(canAdd);
                 tile.setOnMouseClicked(event -> {
                     if (event.getButton() == MouseButton.PRIMARY && tile.design() != null) {
                         DesignGrid.this.requestFocus();

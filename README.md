@@ -39,7 +39,7 @@ yet. **Try every design on scrap fabric first.**
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/app-dark.png">
-  <img src="docs/images/app-light.png" alt="The Stitchwren window with a library of designs, a wren in the hoop, and its threads">
+  <img src="docs/images/app-light.png" alt="The Stitchwren window with a library of designs, a wren and a star in the hoop, and the list of both designs">
 </picture>
 
 ## Quick Start
@@ -50,6 +50,10 @@ yet. **Try every design on scrap fabric first.**
 
 **2. Pick a design.** Add a folder to the library and double click a picture, or open a `.pes` or `.dst` file. Zoom in
 until you see every single stitch.
+
+**Combine designs.** With a design open, **Add design…** puts another one into the hoop. Drag a design to move it,
+turn or resize it with its handles, or type its place and size in the tab **Designs**, where you also line designs up
+and choose which one is sewn first.
 
 **3. Check it.** The tab **Check** on the right says what would go wrong on the machine, and offers a fix where there is
 one. A design with an error can't be saved or sent.

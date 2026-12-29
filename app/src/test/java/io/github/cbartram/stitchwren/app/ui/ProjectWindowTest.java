@@ -40,7 +40,7 @@ class ProjectWindowTest {
         assertThat(found).allSatisfy(buttons -> assertThat(buttons).containsExactly("Cancel"));
         assertThat(FxToolkit.run(() -> defaults(DiscardQuestion.create(null,
                 new DesignViewModel.Unsaved("a", List.of("b")), action("Discard"), action("Save project")))))
-                .containsExactly("Keep this design");
+                .containsExactly("Keep this layout");
     }
 
     @Test

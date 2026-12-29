@@ -229,11 +229,11 @@ class DesignUnsavedTest {
     @Test
     void nothingChangedAsksNothing() {
         assertThat(designs.unsavedChanges()).isEmpty();
-        assertThat(designs.mayDiscard()).isTrue();
 
         designs.open(leaf);
 
         assertThat(openName()).isEqualTo("leaf.pes");
+        assertThat(designs.mayDiscard()).isTrue();
         assertThat(questions).isEmpty();
     }
 

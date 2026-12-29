@@ -4,6 +4,8 @@ package io.github.cbartram.stitchwren.app.ui;
 import io.github.cbartram.stitchwren.app.model.LengthUnit;
 import io.github.cbartram.stitchwren.app.model.MachineViewModel;
 import java.util.List;
+import javafx.collections.ListChangeListener;
+import javafx.event.ActionEvent;
 import javafx.beans.property.BooleanProperty;
 import javafx.scene.control.CheckMenuItem;
 import javafx.scene.control.Menu;
@@ -56,6 +58,28 @@ final class MainMenu {
         MenuBar bar = new MenuBar(file, edit, view, window);
         bar.setUseSystemMenuBar(true);
         return bar;
+    }
+
+    /**
+     * Runs the action before whatever any entry of the menus does, also entries that are added later. An entry that is
+     * about typing is left out.
+     */
+    static void beforeEach(List<? extends MenuItem> items, Runnable action) {
+        items.forEach(item -> before(item, action));
+    }
+
+    private static void before(MenuItem item, Runnable action) {
+        if (item instanceof Menu menu) {
+            beforeEach(menu.getItems(), action);
+            menu.getItems().addListener((ListChangeListener<MenuItem>) change -> {
+                while (change.next()) {
+                    beforeEach(change.getAddedSubList(), action);
+                }
+            });
+        } else if (!item.getProperties().containsKey(NumberField.ABOUT_TYPING)) {
+            // A handler that was added runs before the one that is set with setOnAction.
+            item.addEventHandler(ActionEvent.ACTION, _ -> action.run());
+        }
     }
 
     /** Adds a separator and the items, or nothing when there are none. */

@@ -17,6 +17,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.Executor;
+import java.util.function.Consumer;
+import javafx.beans.value.ObservableBooleanValue;
 import javafx.animation.Animation;
 import javafx.animation.PauseTransition;
 import javafx.application.Platform;
@@ -62,6 +64,7 @@ final class LibraryArea extends VBox implements MenuSource {
 
     private final LibraryViewModel library;
     private final Runnable reveal;
+    private final DesignGrid grid;
     /** Opens the folders of the library, so that they take one row however many there are. */
     private final MenuButton folders = new MenuButton();
     /** Says how many folders can't be read, and opens the reasons. */
@@ -171,7 +174,7 @@ final class LibraryArea extends VBox implements MenuSource {
         hint.setWrapText(true);
         hint.setMinHeight(USE_PREF_SIZE);
 
-        DesignGrid grid = new DesignGrid(thumbnails, opened::open);
+        grid = new DesignGrid(thumbnails, opened::open);
         VBox.setVgrow(grid, Priority.ALWAYS);
         // It gets what the rest leaves, and scrolls, also when that is less than a row.
         grid.setMinHeight(0);
@@ -229,6 +232,15 @@ final class LibraryArea extends VBox implements MenuSource {
         grid.show(library.designsProperty().get());
         listFolders(grid);
         library.restart();
+    }
+
+    /**
+     * Gives the cards their own way to add a design, which only shows while one can be added.
+     *
+     * @param add adds the design of a file to what is open
+     */
+    void onAdd(Consumer<Path> add, ObservableBooleanValue possible) {
+        grid.onAdd(add, possible);
     }
 
     @Override

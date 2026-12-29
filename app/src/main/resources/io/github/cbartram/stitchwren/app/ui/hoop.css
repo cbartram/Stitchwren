@@ -2,3 +2,42 @@
     -fx-border-width: 2;
     -fx-border-color: -color-accent-emphasis;
 }
+
+/* The fabric is light in both themes, so these colors are the same in both. */
+.hoop-halo {
+    -fx-fill: null;
+    -fx-stroke: rgba(255, 255, 255, 0.9);
+    -fx-stroke-width: 4;
+}
+
+.hoop-frame {
+    -fx-fill: null;
+    -fx-stroke: #0b57d0;
+    -fx-stroke-width: 1.5;
+}
+
+.hoop-frame:outside {
+    -fx-stroke: #c5221f;
+    -fx-stroke-width: 2.5;
+    -fx-stroke-dash-array: 7 4;
+}
+
+.hoop-handle {
+    -fx-fill: white;
+    -fx-stroke: #0b57d0;
+    -fx-stroke-width: 2;
+}
+
+.hoop-guide {
+    -fx-fill: null;
+    -fx-stroke: #c2185b;
+    -fx-stroke-width: 1.5;
+}
+
+.hoop-warning {
+    -fx-background-color: #b3261e;
+    -fx-background-radius: 6;
+    -fx-padding: 6 12;
+    -fx-text-fill: white;
+    -fx-font-weight: bold;
+}
