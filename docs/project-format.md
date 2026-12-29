@@ -155,6 +155,53 @@ The preview isn't needed to open a project. The library reads only the preview a
 picture that is larger than 1024 pixels on a side or isn't a PNG is not unpacked, and the library shows the project as
 broken. The next save draws a new one.
 
+## How a file is saved
+
+This is the same for a project and for a design for the machine (`SafeWrite`). Nothing guesses from the content whose
+a file is or whether a design is whole.
+
+1. What is under the name is read into memory. A file that can't be read, or is larger than 64 MB, is left alone.
+2. The new file is written to `stitchwren-<8 hex digits>.tmp` beside it, flushed, read back and compared. If it differs,
+   that temporary file is deleted and the old file was never touched.
+3. Right before the rename the file under the name is read again. If it isn't the one that the person agreed to
+   replace, nothing is renamed and the person is asked.
+4. The temporary file is renamed.
+5. The file is read back under its name, and tried again for about a second and a half if it can't be read. The same
+   bytes mean saved.
+
+Anything else after step 4, or a rename that failed and left neither the old nor the new bytes, counts as not saved, and
+earlier saved states of that file don't count any more:
+
+| What is there | What happens |
+|---|---|
+| A design that isn't what was written | It is moved to `<name>.unchecked`, whoever wrote it. The old design is not put back under the name, so nobody sews it for the new one. |
+| A project that isn't what was written, and is a whole project | It stays, and ours is written beside it as `<name>-mine.stitchwren`. |
+| A project that isn't whole | It is moved to `<name>.unchecked`. |
+| Nothing | Nothing is moved. |
+| A file that can't be read, or a drive that is gone | Nobody knows. The file stays where it is. |
+
+The bytes from step 1 are then written from memory to `<name>.before`, unless they are what was found. A name that is
+taken gets a number. The app never removes `.before` or `.unchecked` files and never writes over them, and no machine
+shows them as designs. The message names each file.
+
+What isn't guaranteed:
+
+* No copy of the old file is made before the rename. If `.before` can't be written afterwards, because the drive is full
+  or gone, or if the app or the computer stops between steps 4 and 5 on a drive that breaks files while renaming, the
+  old bytes are lost. The message says so where the app still runs.
+* Between the look in step 3 and the rename, another program or a second start of Stitchwren can still change the file,
+  and that change is then replaced without a word. The gap is one rename. Nothing locks the file.
+* A second start that saves the same design between steps 4 and 5 is told that it was saved, and its file is then moved
+  to `.unchecked` by the first one.
+* FAT32 and exFAT, and some network folders, can't replace a file in one step. A drive that is pulled out during the
+  rename can be left without a file under the name.
+* Flushing asks the system to put the bytes on the drive. A drive or a server may still hold them in memory, and reading
+  back may be answered from memory. Windows can't flush a folder.
+* On a Mac the hidden `._` files of the written files are removed.
+
+A successful save also removes `stitchwren-<8 hex digits>.tmp` files in that folder that are older than seven days.
+Such a file is only ever an unfinished new one, which a killed save left behind.
+
 ## Versions
 
 A reader opens only the versions it knows. It reads `schemaVersion` before anything else, with only those limits that

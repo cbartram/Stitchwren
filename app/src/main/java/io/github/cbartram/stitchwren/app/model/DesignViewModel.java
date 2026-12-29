@@ -44,6 +44,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
@@ -123,10 +124,19 @@ public final class DesignViewModel {
     private long latestRequest;
     /** Read in the background to skip a plan that nobody waits for anymore. */
     private volatile long latestPlan;
+    /** What a save that still runs puts into the project file, or null. */
+    private Document writingDocument;
+    /** What a save for the machine that still runs writes, or null. */
+    private StitchPlan writingPlan;
+    /** The real place of each file that was looked at in the background, so that comparing needs no drive. */
+    private final Map<Path, Path> realPlaces = new ConcurrentHashMap<>();
     /** The plan that was last saved with its threads, or null when this design wasn't saved like that. */
     private StitchPlan savedPlan;
     /** The plan that was last saved to a file without threads, or null. */
     private StitchPlan savedWithoutThreads;
+    /** The files that hold those two, or null when not known. */
+    private Path savedPlanFile;
+    private Path savedWithoutThreadsFile;
     /** The opened file once a save replaced it, or null. It then doesn't hold the design as read anymore. */
     private Path replacedFile;
     private Predicate<Unsaved> discard = _ -> true;
@@ -546,13 +556,31 @@ public final class DesignViewModel {
      * @param replaced    the opened file when the save replaced it, or null
      */
     public void saved(StitchPlan written, boolean withThreads, Path replaced) {
+        saved(written, withThreads, replaced, null);
+    }
+
+    /** As {@link #saved(StitchPlan, boolean, Path)}, with the file that now holds the plan. */
+    void saved(StitchPlan written, boolean withThreads, Path replaced, Path file) {
         if (replaced != null) {
             replacedFile = replaced;
         }
         if (withThreads) {
             savedPlan = written;
+            savedPlanFile = file;
         } else {
             savedWithoutThreads = written;
+            savedWithoutThreadsFile = file;
+        }
+        mark();
+    }
+
+    /** Takes note that a file may not hold what was saved to it anymore. */
+    void forgetSaved(Path file) {
+        if (savedPlanFile != null && samePlace(savedPlanFile, file)) {
+            savedPlan = null;
+        }
+        if (savedWithoutThreadsFile != null && samePlace(savedWithoutThreadsFile, file)) {
+            savedWithoutThreads = null;
         }
         mark();
     }
@@ -565,6 +593,32 @@ public final class DesignViewModel {
     public void markSaved(Document saved) {
         savedDocument = saved;
         mark();
+    }
+
+    /**
+     * Takes note of what a running save puts into a project file. Until it ends, only that counts as saved.
+     *
+     * @param written the document, or null when the save ended
+     */
+    void writing(Document written) {
+        writingDocument = written;
+        mark();
+    }
+
+    /** As {@link #writing(Document)}, for a save for the machine. */
+    void writingForMachine(StitchPlan written) {
+        writingPlan = written;
+        mark();
+    }
+
+    /** Looks up where a file really is. It reads the drive, so it is called in the background. */
+    void learn(Path file) {
+        try {
+            realPlaces.put(file, file.toRealPath());
+        } catch (IOException e) {
+            System.getLogger(DesignViewModel.class.getName())
+                    .log(System.Logger.Level.DEBUG, "Couldn't look up " + file, e);
+        }
     }
 
     /** Takes note of the file that the open design was saved to as a project. */
@@ -592,19 +646,26 @@ public final class DesignViewModel {
      */
     public Optional<Unsaved> unsavedChanges() {
         OpenDesign open = design.get();
-        if (open == null || document.get().equals(savedDocument)) {
+        boolean held = document.get().equals(savedDocument);
+        boolean beingReplaced = writingDocument != null && !writingDocument.equals(document.get());
+        if (open == null || held && !beingReplaced) {
             return Optional.empty();
         }
         ProjectOnDisk file = project.get();
         if (file != null) {
-            return Optional.of(new Unsaved(String.valueOf(file.file().getFileName()), List.of(
-                    "What you changed since the project was last saved. The project doesn't have these changes")));
+            return Optional.of(new Unsaved(String.valueOf(file.file().getFileName()), List.of(held
+                    ? "What is on screen now. A save that still runs puts something else into the project"
+                    : "What you changed since the project was last saved. The project doesn't have these changes")));
         }
         boolean several = document.get().objects().size() > 1;
         Stitched latest = behind ? attempt(document.get()) : null;
         StitchPlan current = latest == null ? plan.get() : latest.plan();
         if (several) {
             return Optional.of(new Unsaved(name(), severalChanges(current)));
+        }
+        if (writingPlan != null && !writingPlan.equals(current)) {
+            return Optional.of(new Unsaved(name(), List.of(
+                    "What is on screen now. A save that still runs writes something else")));
         }
         if (current.equals(savedPlan)) {
             return Optional.empty();
@@ -1394,14 +1455,14 @@ public final class DesignViewModel {
         }
     }
 
-    private static boolean samePlace(Path one, Path other) {
-        try {
-            return Files.exists(one) && Files.exists(other)
-                    ? Files.isSameFile(one, other)
-                    : one.toAbsolutePath().equals(other.toAbsolutePath());
-        } catch (IOException e) {
-            return one.toAbsolutePath().equals(other.toAbsolutePath());
-        }
+    /** Whether two names stand for one file, as far as was looked up. Capital letters don't tell files apart. */
+    private boolean samePlace(Path one, Path other) {
+        return place(one).equalsIgnoreCase(place(other));
+    }
+
+    private String place(Path file) {
+        Path known = realPlaces.get(file);
+        return (known != null ? known : file.toAbsolutePath().normalize()).toString();
     }
 
     private void takeResult(long request, Result result) {
@@ -1569,6 +1630,8 @@ public final class DesignViewModel {
         savedPlan = null;
         savedWithoutThreads = null;
         replacedFile = null;
+        writingDocument = null;
+        writingPlan = null;
         // A project holds the very document that is shown, so it counts as saved.
         markSaved(fromFile == null ? null : opened);
         history = History.EMPTY;
@@ -1619,6 +1682,7 @@ public final class DesignViewModel {
         String name = file.getFileName() == null ? file.toString() : file.getFileName().toString();
         String title = name + " can't be " + how;
         boolean added = how.equals("added");
+        learn(file);
         try {
             if (Files.notExists(file)) {
                 return failed(title, "The file isn't there. It may have been moved, renamed or deleted.");

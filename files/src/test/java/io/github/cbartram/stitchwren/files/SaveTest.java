@@ -69,8 +69,13 @@ class SaveTest {
 
         SaveResult result = prepare(square(0), new PesCodec()).save(disk, drive, true);
 
-        assertThat(result).isInstanceOf(SaveResult.Failed.class);
         assertThat(Files.readAllBytes(drive.resolve("rose.pes"))).isEqualTo(OLD);
+        if (step == FaultyDisk.Step.RENAME && trouble == FaultyDisk.Trouble.PULLED) {
+            // Nothing can be looked at anymore, so nobody knows whether it was saved.
+            assertThat(((SaveResult.Unconfirmed) result).message()).contains("can't tell", "Don't sew");
+            return;
+        }
+        assertThat(result).isInstanceOf(SaveResult.Failed.class);
         // A drive that was pulled out keeps the unfinished file, and the message has to say so.
         List<String> unfinished = names().stream().filter(name -> name.endsWith(".tmp")).toList();
         String message = ((SaveResult.Failed) result).message();
@@ -80,7 +85,7 @@ class SaveTest {
             assertThat(message).contains("rose.pes");
         } else {
             assertThat(trouble).isEqualTo(FaultyDisk.Trouble.PULLED);
-            assertThat(message).contains(unfinished.getFirst()).contains("may");
+            assertThat(message).contains(unfinished).contains("may");
         }
     }
 
@@ -129,8 +134,9 @@ class SaveTest {
 
         SaveResult result = prepare(square(0), new PesCodec()).save(disk, drive, false);
 
-        assertThat(((SaveResult.Failed) result).message()).contains("damaged file was deleted");
-        assertThat(names()).isEmpty();
+        // A byte that differs may be somebody else's, so the file is kept under a name that no machine shows.
+        assertThat(((SaveResult.Unconfirmed) result).message()).contains("now called rose.pes.unchecked");
+        assertThat(names()).containsExactly("rose.pes.unchecked");
     }
 
     @ParameterizedTest
@@ -139,7 +145,7 @@ class SaveTest {
         SaveResult result = prepare(square(0), new PesCodec())
                 .save(new FaultyDisk(FaultyDisk.Step.READ_SAVED, trouble), drive, false);
 
-        assertThat(((SaveResult.Failed) result).message()).contains("couldn't be read back")
+        assertThat(((SaveResult.Unconfirmed) result).message()).contains("couldn't be read back")
                 .contains("Don't sew");
     }
 
@@ -151,11 +157,10 @@ class SaveTest {
 
         SaveResult result = prepare(square(0), new PesCodec()).save(disk, drive, true);
 
-        assertThat(names()).singleElement().asString().endsWith(".tmp");
-        assertThat(((SaveResult.Failed) result).message()).contains("There is no file called rose.pes there now")
-                .contains(names().getFirst());
-        assertThat(Files.readAllBytes(drive.resolve(names().getFirst())))
-                .isEqualTo(new PesCodec().write(square(0), new WriteOptions("rose")));
+        assertThat(names()).containsExactly("rose.pes.before");
+        assertThat(((SaveResult.Unconfirmed) result).message())
+                .contains("There is no file called rose.pes there now", "rose.pes.before", "Don't sew");
+        assertThat(Files.readAllBytes(drive.resolve("rose.pes.before"))).isEqualTo(OLD);
     }
 
     @Test
@@ -171,17 +176,15 @@ class SaveTest {
     }
 
     @Test
-    void keepsTheNewFileWhenAFailedRenameLeavesSomethingElseUnderTheName() throws Exception {
+    void movesAsideWhatAFailedRenameLeftUnderTheName() throws Exception {
         Files.write(drive.resolve("rose.pes"), OLD);
         FaultyDisk disk = FaultyDisk.working();
         disk.damagesTargetOnRename = true;
 
         SaveResult result = prepare(square(0), new PesCodec()).save(disk, drive, true);
 
-        String unfinished = names().stream().filter(name -> name.endsWith(".tmp")).findFirst().orElseThrow();
-        assertThat(((SaveResult.Failed) result).message()).contains("Check the file called rose.pes", unfinished);
-        assertThat(Files.readAllBytes(drive.resolve(unfinished)))
-                .isEqualTo(new PesCodec().write(square(0), new WriteOptions("rose")));
+        assertThat(((SaveResult.Unconfirmed) result).message()).contains("rose.pes.unchecked", "rose.pes.before");
+        assertThat(names()).containsExactlyInAnyOrder("rose.pes.unchecked", "rose.pes.before");
     }
 
     @Test
@@ -194,7 +197,7 @@ class SaveTest {
             }
         };
 
-        SaveResult result = SafeWrite.toExactly(listing, drive, "out.pes", OLD);
+        SaveResult result = SafeWrite.toExactly(listing, drive, "out.pes", OLD, SafeWrite.Agreement.ANY);
 
         assertThat(result).isEqualTo(new SaveResult.Saved(drive.resolve("out.pes"), List.of()));
         assertThat(names()).containsExactly("out.pes");

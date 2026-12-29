@@ -21,6 +21,10 @@ import io.github.cbartram.stitchwren.formats.pes.PecPalette;
 import io.github.cbartram.stitchwren.formats.dst.DstCodec;
 import io.github.cbartram.stitchwren.formats.pes.PesCodec;
 import java.io.IOException;
+import java.lang.reflect.InvocationHandler;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Proxy;
+import java.nio.file.AccessDeniedException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -492,6 +496,48 @@ class ExportViewModelTest {
         assertThat(Files.readAllBytes(opened)).isEqualTo(original);
         export.replace();
         assertThat(Files.readAllBytes(opened)).isNotEqualTo(original);
+    }
+
+    @Test
+    void aPlanWhoseFileCantBeReadBackDoesntCountAsSaved() throws Exception {
+        open("rose.pes", square(0));
+        designs.recolorBlock(0, PecPalette.threads().get(7));
+        Disk real = Disk.system();
+        boolean[] holding = new boolean[1];
+        boolean[] renamed = new boolean[1];
+        Path target = stick.resolve("rose.pes");
+        Disk disk = (Disk) Proxy.newProxyInstance(Disk.class.getClassLoader(), new Class<?>[] {Disk.class},
+                (proxy, method, arguments) -> {
+                    renamed[0] |= holding[0] && method.getName().equals("rename") && arguments[1].equals(target);
+                    if (renamed[0] && method.getName().equals("read") && arguments[0].equals(target)) {
+                        throw new AccessDeniedException(target.toString());
+                    }
+                    if (method.isDefault()) {
+                        return InvocationHandler.invokeDefault(proxy, method, arguments);
+                    }
+                    try {
+                        return method.invoke(real, arguments);
+                    } catch (InvocationTargetException e) {
+                        throw e.getCause();
+                    }
+                });
+        ExportViewModel again = new ExportViewModel(designs, machines, drives, disk, background, saving,
+                Runnable::run);
+        again.start();
+        again.select(new Destination.Folder(stick));
+        again.save();
+        assertThat(designs.unsavedChanges()).isEmpty();
+
+        designs.recolorBlock(0, PecPalette.threads().get(9));
+        holding[0] = true;
+        again.save();
+        again.replace();
+
+        assertThat(again.savedProperty().get().message()).contains("couldn't be read back");
+        // Neither the plan of this save counts, nor the one that was saved to the same file before.
+        assertThat(designs.unsavedChanges()).isPresent();
+        designs.undo();
+        assertThat(designs.unsavedChanges()).isPresent();
     }
 
     @Test

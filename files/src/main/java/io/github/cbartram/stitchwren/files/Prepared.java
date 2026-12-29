@@ -5,8 +5,10 @@ import io.github.cbartram.stitchwren.core.StitchPlan;
 import io.github.cbartram.stitchwren.engine.validate.Finding;
 import io.github.cbartram.stitchwren.engine.validate.PlanValidator;
 import io.github.cbartram.stitchwren.formats.DesignCodec;
+import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * A plan that was checked and encoded. What gets saved is exactly these bytes, so it is what was checked, even when
@@ -73,9 +75,35 @@ public final class Prepared {
      * @throws IllegalStateException if the check found an error
      */
     public SaveResult save(Disk disk, Path folder, boolean replace) {
+        return save(disk, folder, replace, null);
+    }
+
+    /**
+     * As {@link #save(Disk, Path, boolean)}, replacing only the file that the person saw when they agreed.
+     *
+     * @param seen the {@link ProjectFiles#digest digest} of that file, or null when it couldn't be read
+     * @return {@link SaveResult.Exists} when the file is another one now
+     */
+    public SaveResult save(Disk disk, Path folder, boolean replace, String seen) {
         if (!canBeSaved()) {
-            throw new IllegalStateException("A design with an error is never written");
+            throw new IllegalStateException("A design with an error is never saved");
         }
-        return SafeWrite.into(disk, folder, fileName(), bytes, replace);
+        SaveResult result = SafeWrite.into(disk, folder, fileName(), bytes, replace, there -> {
+            boolean another = seen != null && there != null && !seen.equals(ProjectFiles.digest(there));
+            return another ? Optional.of(new SaveResult.Changed(folder.resolve(fileName()))) : Optional.empty();
+        });
+        if (result instanceof SaveResult.Changed(Path file)) {
+            try {
+                if (disk.kind(file) == Disk.Kind.FILE) {
+                    return new SaveResult.Exists(file);
+                }
+            } catch (IOException e) {
+                System.getLogger(Prepared.class.getName())
+                        .log(System.Logger.Level.DEBUG, "Couldn't look at " + file, e);
+            }
+            return new SaveResult.Failed("Nothing was saved. " + file.getFileName()
+                    + " changed while it was being saved. Save again.");
+        }
+        return result;
     }
 }

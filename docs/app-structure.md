@@ -168,6 +168,8 @@ added while the question is open wait for the answer.
 * A design that belongs to a project file loses nothing only when the file holds the document (`markSaved`). A save for
   the machine doesn't count. `ProjectViewModel` takes `markSaved` back when a save over the project file didn't succeed
   and the file no longer holds what it did.
+* While a save runs, only what it writes counts as saved. Undoing to an earlier state and opening another design asks
+  first, because the save may be replacing the file that holds that state.
 * Without a project file a layout of two or more designs is always unsaved, because a file for the machine holds the
   stitches and can't bring back designs that can be moved one by one. The question has a line that says so, and "Save
   or send" says it after a save or a send. Undoing back to the opened design leaves nothing to lose.

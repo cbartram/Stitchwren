@@ -84,9 +84,15 @@ public final class DesignFiles {
         if (result.bytes() != null) {
             Path target = file.toAbsolutePath();
             SaveResult saved = SafeWrite.toExactly(Disk.system(), target.getParent(),
-                    target.getFileName().toString(), result.bytes());
-            if (saved instanceof SaveResult.Failed(String message)) {
-                throw new IOException(message);
+                    target.getFileName().toString(), result.bytes(),
+                    SafeWrite.Agreement.ANY);
+            switch (saved) {
+                case SaveResult.Failed(String message) -> throw new IOException(message);
+                case SaveResult.Unconfirmed(_, String message) -> throw new IOException(message);
+                case SaveResult.Changed _ -> throw new IOException("Nothing was saved. " + target.getFileName()
+                        + " changed while it was being saved.");
+                case SaveResult.Saved _, SaveResult.Exists _ -> {
+                }
             }
         }
         return result.findings();

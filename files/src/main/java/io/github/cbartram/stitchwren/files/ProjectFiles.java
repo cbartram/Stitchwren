@@ -15,6 +15,7 @@ import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
@@ -141,36 +142,73 @@ public final class ProjectFiles {
         return save(disk, file, content, false);
     }
 
+    /** As {@link #save(Disk, Path, byte[], boolean, Set)}, whatever the file holds now. */
+    public static SaveResult save(Disk disk, Path file, byte[] content, boolean replaceUnreadable) {
+        return save(disk, file, content, replaceUnreadable, Set.of());
+    }
+
     /**
      * Saves a project under this name, without ever leaving half a file. A file that is marked read only and a project
-     * of a newer version stay as they are.
+     * of a newer version stay as they are. The file is looked at once more right before it is replaced.
      *
      * @param content           from {@link #encode}
      * @param replaceUnreadable whether the person said that a file may be replaced although its version can't be told
-     * @return {@link SaveResult.Exists} for such a file when nobody said so
+     * @param expected          the {@link #digest digests} that the file may have, or none when it may hold anything
+     * @return {@link SaveResult.Exists} for an unreadable file when nobody said so, and {@link SaveResult.Changed}
+     *         when the file has none of the expected digests or is gone
      */
-    public static SaveResult save(Disk disk, Path file, byte[] content, boolean replaceUnreadable) {
+    public static SaveResult save(Disk disk, Path file, byte[] content, boolean replaceUnreadable,
+                                  Set<String> expected) {
         Path target = file.toAbsolutePath();
         String name = String.valueOf(target.getFileName());
+        boolean wasThere;
         try {
-            if (disk.kind(target) == Disk.Kind.FILE) {
-                if (!Files.isWritable(target)) {
-                    return new SaveResult.Failed("Nothing was saved. " + name
-                            + " can only be read. Save under another name.");
-                }
-                ProjectVersion there = versionOf(target);
-                if (there == ProjectVersion.NEWER) {
-                    return new SaveResult.Failed("Nothing was saved. " + name + " was made by a newer version of "
-                            + "Stitchwren, and it was left as it is. Save under another name.");
-                }
-                if (there == ProjectVersion.UNKNOWN && !replaceUnreadable) {
-                    return new SaveResult.Exists(target);
-                }
+            wasThere = disk.kind(target) == Disk.Kind.FILE;
+            if (wasThere && !disk.writable(target)) {
+                return new SaveResult.Failed("Nothing was saved. " + name
+                        + " can only be read. Save under another name.");
             }
         } catch (IOException e) {
             return new SaveResult.Failed("Nothing was saved, because " + name + " couldn't be looked at. "
                     + "The drive may be gone, or another program is using the file.");
         }
-        return SafeWrite.toExactly(disk, target.getParent(), name, content);
+        return SafeWrite.toExactly(disk, target.getParent(), name, content,
+                there -> {
+                    // A file that turns up after the first look was never agreed to.
+                    return !wasThere && there != null
+                            ? Optional.of(new SaveResult.Changed(target))
+                            : refusal(target, there, replaceUnreadable, expected);
+                });
+    }
+
+    private static Optional<SaveResult> refusal(Path target, byte[] there, boolean replaceUnreadable,
+                                                Set<String> expected) throws IOException {
+        if (there == null) {
+            return expected.isEmpty() ? Optional.empty() : Optional.of(new SaveResult.Changed(target));
+        }
+        ProjectVersion version = ProjectVersion.of(new ByteArrayInputStream(there));
+        if (version == ProjectVersion.NEWER) {
+            return Optional.of(new SaveResult.Failed("Nothing was saved. " + target.getFileName()
+                    + " was made by a newer version of Stitchwren, and it was left as it is. Save under another name."));
+        }
+        if (!expected.isEmpty() && !expected.contains(digest(there))) {
+            return Optional.of(new SaveResult.Changed(target));
+        }
+        if (version == ProjectVersion.UNKNOWN && !replaceUnreadable) {
+            return Optional.of(new SaveResult.Exists(target));
+        }
+        return Optional.empty();
+    }
+
+    /** Whether the bytes are a whole project. */
+    static boolean isWhole(byte[] content) {
+        try {
+            decode(content);
+            return true;
+        } catch (NewerProjectException e) {
+            return true;
+        } catch (DesignFormatException e) {
+            return false;
+        }
     }
 }

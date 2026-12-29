@@ -11,6 +11,7 @@ import io.github.cbartram.stitchwren.engine.validate.Finding;
 import io.github.cbartram.stitchwren.files.DesignFiles;
 import io.github.cbartram.stitchwren.files.Disk;
 import io.github.cbartram.stitchwren.files.Prepared;
+import io.github.cbartram.stitchwren.files.ProjectFiles;
 import io.github.cbartram.stitchwren.files.SaveResult;
 import io.github.cbartram.stitchwren.formats.DesignCodec;
 import io.github.cbartram.stitchwren.formats.dst.DstCodec;
@@ -153,7 +154,7 @@ public final class ExportViewModel {
     private static final String KEEP_IN = " Don't pull the drive out yet.";
     private static final String ADVICE = " Eject the drive before you pull it out.";
 
-    private record Pending(Prepared prepared, Destination.OnDisk destination) {
+    private record Pending(Prepared prepared, Destination.OnDisk destination, String seen) {
     }
 
     /**
@@ -420,7 +421,7 @@ public final class ExportViewModel {
             return;
         }
         switch (destination.get()) {
-            case Destination.OnDisk place -> run(new Pending(prepared, place), false);
+            case Destination.OnDisk place -> run(new Pending(prepared, place, null), false);
             case Destination.Machine(RememberedMachine machine) -> send(machine);
         }
     }
@@ -484,7 +485,7 @@ public final class ExportViewModel {
         forgetQuestion();
         if (answered.prepared() == prepared && samePlace(answered.destination(), destination.get())
                 && prepared.plan() == designs.planProperty().get()) {
-            run(new Pending(prepared, answered.destination()), true);
+            run(new Pending(prepared, answered.destination(), answered.seen()), true);
         } else {
             saved.set(new Outcome(false, "Nothing was saved, because something changed. Save again."));
             update();
@@ -754,7 +755,12 @@ public final class ExportViewModel {
         update();
         Path opened = designs.openedFile().orElse(null);
         List<Path> added = designs.addedFiles();
+        designs.writingForMachine(work.prepared().plan());
         saving.execute(() -> {
+            if (opened != null) {
+                designs.learn(opened);
+            }
+            added.forEach(designs::learn);
             Runnable finish = attempt(() -> saveNow(work, replace, opened, added),
                     () -> () -> saved.set(new Outcome(false,
                     "Stitchwren ran into a fault while saving. Don't count on " + work.prepared().fileName()
@@ -763,6 +769,7 @@ public final class ExportViewModel {
                 running.set(null);
                 busy.set(false);
                 stuck.set(false);
+                designs.writingForMachine(null);
                 finish.run();
                 unseen |= !shown;
                 reconcile();
@@ -787,8 +794,17 @@ public final class ExportViewModel {
                         + "one. Try again, or use \"A folder\" and choose the drive there.");
             }
         }
-        return switch (work.prepared().save(disk, place.path(), replace)) {
+        return switch (work.prepared().save(disk, place.path(), replace, work.seen())) {
             case SaveResult.Failed(String message) -> failed(message);
+            case SaveResult.Unconfirmed(Path written, String message) -> {
+                designs.learn(written);
+                yield () -> {
+                    designs.wrote(written);
+                    designs.forgetSaved(written);
+                    saved.set(new Outcome(false, message));
+                };
+            }
+            case SaveResult.Changed _ -> throw new IllegalStateException("A design save asks instead");
             case SaveResult.Exists(Path there) -> {
                 String asked;
                 if (isOpened(there, opened)) {
@@ -801,13 +817,14 @@ public final class ExportViewModel {
                     asked = "There is already a file called " + there.getFileName() + " in " + place.title()
                             + ". Replace it?";
                 }
+                Pending next = new Pending(work.prepared(), work.destination(), digest(there));
                 yield () -> {
                     if (work.prepared() != prepared) {
                         saved.set(new Outcome(false,
                                 "Nothing was saved, because the layout changed in the meantime. Save again."));
                         return;
                     }
-                    pending = work;
+                    pending = next;
                     question.set(asked);
                 };
             }
@@ -820,17 +837,29 @@ public final class ExportViewModel {
                 }
                 Volume drive = place instanceof Destination.Drive(Volume volume) ? volume : null;
                 Path replaced = isOpened(written, opened) ? opened : null;
+                designs.learn(written);
                 yield () -> {
                     if (keepsNoArrangement()) {
                         message.append(' ').append(ONLY_A_PROJECT);
                     }
                     designs.wrote(written);
-                    designs.saved(work.prepared().plan(), !file.toLowerCase(Locale.ROOT).endsWith(".dst"), replaced);
+                    designs.saved(work.prepared().plan(), !file.toLowerCase(Locale.ROOT).endsWith(".dst"), replaced,
+                            written);
                     ejectable.set(drive);
                     saved.set(new Outcome(true, message + (drive == null ? "" : ADVICE)));
                 };
             }
         };
+    }
+
+    /** The digest of the file that the person is asked about, or null when it can't be read. */
+    private String digest(Path file) {
+        try {
+            return ProjectFiles.digest(disk.read(file, (int) DesignFiles.MAX_FILE_SIZE + 1));
+        } catch (IOException e) {
+            LOG.log(System.Logger.Level.DEBUG, "Couldn't read " + file, e);
+            return null;
+        }
     }
 
     /** Whether the layout has several designs that no project file keeps. */

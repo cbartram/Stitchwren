@@ -3,6 +3,7 @@ package io.github.cbartram.stitchwren.files;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InterruptedIOException;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
 import java.nio.file.AtomicMoveNotSupportedException;
@@ -13,6 +14,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.BasicFileAttributes;
+import java.time.Instant;
 import java.util.List;
 import java.util.stream.Stream;
 
@@ -56,6 +58,26 @@ public interface Disk {
 
     /** Deletes a file. Nothing happens when there is none. */
     void delete(Path file) throws IOException;
+
+    /** Whether a file isn't marked read only. */
+    default boolean writable(Path file) {
+        return Files.isWritable(file);
+    }
+
+    /** Waits a moment before something is tried again. */
+    default void pause(long millis) throws IOException {
+        try {
+            Thread.sleep(millis);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new InterruptedIOException("Saving was interrupted");
+        }
+    }
+
+    /** When a file was last written. */
+    default Instant modified(Path file) throws IOException {
+        return Files.getLastModifiedTime(file, LinkOption.NOFOLLOW_LINKS).toInstant();
+    }
 
     /** The drives and folders of this computer. */
     static Disk system() {

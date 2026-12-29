@@ -19,10 +19,14 @@ import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.EnumSet;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Properties;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Stream;
 import java.util.concurrent.Executor;
 import java.util.function.Consumer;
 import javafx.beans.property.ReadOnlyBooleanProperty;
@@ -53,6 +57,13 @@ public final class ProjectViewModel {
     private final ReadOnlyBooleanWrapper busy = new ReadOnlyBooleanWrapper(this, "busy");
     private final ReadOnlyObjectWrapper<List<Path>> recent = new ReadOnlyObjectWrapper<>(this, "recent", List.of());
     private final ReadOnlyObjectWrapper<Notice> notice = new ReadOnlyObjectWrapper<>(this, "notice");
+
+    /** For projects that were written and couldn't be read back, the digest of what was written. */
+    private final Map<Path, String> unconfirmed = new ConcurrentHashMap<>();
+    /** The folder of the open or last project when it was there at the latest look, or null. */
+    private Path folderThere;
+    /** The name for a copy that was worked out when the latest save stopped at a file, or null. */
+    private String copy;
 
     /** What the person said may be done. Without it, the save stops and says what it found. */
     public enum Consent {
@@ -119,6 +130,7 @@ public final class ProjectViewModel {
                 remember(project.file().toAbsolutePath());
             }
         });
+        lookForFolder();
     }
 
     /** True while a project is saved. */
@@ -148,11 +160,32 @@ public final class ProjectViewModel {
                 + "." + ProjectFiles.EXTENSION;
     }
 
-    /** The folder of the open project, or else of the project that was used last, if it is there. */
+    /**
+     * The folder of the open project, or else of the project that was used last, if it was there at the latest look.
+     * The drive is looked at in the background, so that a slow one doesn't stop the window.
+     */
     public Optional<Path> lastFolder() {
-        return file().or(() -> recent.get().stream().findFirst())
+        lookForFolder();
+        return Optional.ofNullable(folderThere);
+    }
+
+    private void lookForFolder() {
+        Path folder = file().or(() -> recent.get().stream().findFirst())
                 .map(file -> file.toAbsolutePath().getParent())
-                .filter(Files::isDirectory);
+                .orElse(null);
+        if (folder == null) {
+            folderThere = null;
+            return;
+        }
+        background.execute(() -> {
+            Path there = Files.isDirectory(folder) ? folder : null;
+            userInterface.execute(() -> folderThere = there);
+        });
+    }
+
+    /** The name to suggest for a copy of a project that a save just stopped at. It doesn't look at the drive. */
+    public String suggestedCopyName(Path project) {
+        return copy != null ? copy : DesignFiles.baseName(project) + " copy." + ProjectFiles.EXTENSION;
     }
 
     /** A name for a copy beside a project, that no file in its folder has. */
@@ -170,7 +203,7 @@ public final class ProjectViewModel {
         return switch (outcome) {
             case Outcome.Saved(Path file, _) -> file.getFileName() + " was saved.";
             case Outcome.ChangedSince(Path file) -> file.getFileName()
-                    + " was changed by another program since you opened it, so nothing was saved.";
+                    + " isn't as you opened or last saved it, so nothing was saved.";
             case Outcome.Missing(Path file) -> file.getFileName()
                     + " was moved or deleted, so nothing was saved.";
             case Outcome.Unreadable(Path file) -> file.getFileName()
@@ -202,14 +235,31 @@ public final class ProjectViewModel {
         ProjectOnDisk opened = designs.projectProperty().get();
         Path target = file.toAbsolutePath();
         Set<Consent> agreed = consent.isEmpty() ? EnumSet.noneOf(Consent.class) : EnumSet.copyOf(consent);
+        Path openedFile = designs.openedFile().orElse(null);
         busy.set(true);
+        copy = null;
+        designs.writing(document);
         notice.set(new Notice("Saving " + name(target) + "\u2026", true, false));
         background.execute(() -> {
             boolean own = opened != null && samePlace(target, opened.file().toAbsolutePath());
             Written written = write(document, target, own ? opened : null, agreed);
             boolean lost = !(written.outcome() instanceof Outcome.Saved) && own && !stillHolds(opened);
+            boolean stopped = written.outcome() instanceof Outcome.ChangedSince
+                    || written.outcome() instanceof Outcome.Unreadable;
+            String beside = stopped ? copyName(target) : null;
+            if (written.outcome() instanceof Outcome.Saved(Path saved, _)) {
+                designs.learn(saved);
+            }
+            if (openedFile != null) {
+                designs.learn(openedFile);
+            }
             userInterface.execute(() -> {
                 busy.set(false);
+                copy = beside;
+                designs.writing(null);
+                if (written.uncertain()) {
+                    designs.projectOverwritten(target);
+                }
                 // What the project file held isn't known to be there anymore.
                 if (lost && designs.design().orElse(null) == open) {
                     designs.markSaved(null);
@@ -244,9 +294,10 @@ public final class ProjectViewModel {
         return new Notice(first ? text + MACHINE_NOTE : text, false, first);
     }
 
-    private record Written(Outcome outcome, String digest) {
+    /** @param uncertain whether the file was written and couldn't be read back */
+    private record Written(Outcome outcome, String digest, boolean uncertain) {
         static Written not(Outcome outcome) {
-            return new Written(outcome, "");
+            return new Written(outcome, "", false);
         }
 
         static Written failed(String message) {
@@ -260,11 +311,14 @@ public final class ProjectViewModel {
         String unreachable = "Nothing was saved. " + name
                 + " couldn't be read or written. Another program may be using it, or the drive is gone.";
         try {
+            Set<String> expected = new HashSet<>();
             if (own != null && !consent.contains(Consent.REPLACE_CHANGED)) {
+                expected.add(own.digest());
+                Optional.ofNullable(unconfirmed.get(target)).ifPresent(expected::add);
                 if (!Files.exists(target)) {
                     return Written.not(new Outcome.Missing(target));
                 }
-                if (!ProjectFiles.digest(ProjectFiles.load(target)).equals(own.digest())) {
+                if (!expected.contains(ProjectFiles.digest(ProjectFiles.load(target)))) {
                     return Written.not(new Outcome.ChangedSince(target));
                 }
             }
@@ -273,9 +327,20 @@ public final class ProjectViewModel {
             }
             byte[] content = ProjectFiles.encode(document,
                     ProjectPreview.png(PlanChain.run(document).plan()));
-            return switch (ProjectFiles.save(disk, target, content, consent.contains(Consent.REPLACE_UNREADABLE))) {
-                case SaveResult.Saved(Path file, List<String> notes) ->
-                        new Written(new Outcome.Saved(file, notes), ProjectFiles.digest(content));
+            return switch (ProjectFiles.save(disk, target, content, consent.contains(Consent.REPLACE_UNREADABLE),
+                    expected)) {
+                case SaveResult.Saved(Path file, List<String> notes) -> {
+                    unconfirmed.remove(target);
+                    yield new Written(new Outcome.Saved(file, notes), ProjectFiles.digest(content), false);
+                }
+                case SaveResult.Unconfirmed(_, String message) -> {
+                    unconfirmed.put(target, ProjectFiles.digest(content));
+                    yield new Written(new Outcome.Failed(message), "", true);
+                }
+                case SaveResult.Changed _ -> expected.isEmpty()
+                        ? Written.failed("Nothing was saved. " + name + " changed while it was being saved. Save again.")
+                        : Written.not(Files.exists(target)
+                                ? new Outcome.ChangedSince(target) : new Outcome.Missing(target));
                 case SaveResult.Failed(String message) -> Written.failed(message);
                 case SaveResult.Exists(Path file) -> Written.not(new Outcome.Unreadable(file));
             };
@@ -324,10 +389,12 @@ public final class ProjectViewModel {
     }
 
     private void remember(Path file) {
-        List<Path> next = new ArrayList<>(recent.get());
-        next.remove(file);
-        next.addFirst(file);
-        keep(next.subList(0, Math.min(next.size(), MOST_RECENT)));
+        // Another start of the app may have written the list since it was read.
+        keep(Stream.of(Stream.of(file), load().stream(), recent.get().stream())
+                .flatMap(files -> files)
+                .distinct()
+                .limit(MOST_RECENT)
+                .toList());
     }
 
     private void keep(List<Path> next) {
@@ -342,6 +409,7 @@ public final class ProjectViewModel {
             System.getLogger(ProjectViewModel.class.getName())
                     .log(System.Logger.Level.WARNING, "The list of the last projects wasn't kept", e);
         }
+        lookForFolder();
     }
 
     private List<Path> load() {

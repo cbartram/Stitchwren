@@ -277,9 +277,9 @@ final class ProjectActions implements MenuSource {
     }
 
     static Alert changedQuestion(Window owner, Path file, ButtonType replace, ButtonType copy) {
-        return question(owner, "The project was changed", file.getFileName() + " was changed since you opened it",
-                "Another program, or another computer, saved over this project. If you replace it, what was saved "
-                + "there is lost. With a copy under another name you keep both.", replace, copy);
+        return question(owner, "The project was changed", file.getFileName() + " isn't as you left it",
+                "Another program or computer may have saved over this project, or the drive damaged it. If you "
+                + "replace it, what is in it is lost. With a copy under another name you keep both.", replace, copy);
     }
 
     static Alert unreadableQuestion(Window owner, Path file, ButtonType replace, ButtonType copy) {
@@ -344,7 +344,7 @@ final class ProjectActions implements MenuSource {
     }
 
     private Optional<Path> chooseCopy(Path project) {
-        return choose(ProjectViewModel.copyName(project), Optional.ofNullable(project.toAbsolutePath().getParent()));
+        return choose(model.suggestedCopyName(project), Optional.ofNullable(project.toAbsolutePath().getParent()));
     }
 
     /**
@@ -362,11 +362,17 @@ final class ProjectActions implements MenuSource {
         // the documents folder is named, so that the system doesn't offer what some other dialog used.
         Path home = Path.of(System.getProperty("user.home"));
         folder.or(model::lastFolder)
-                .or(() -> Optional.of(home.resolve("Documents")))
+                .or(() -> Optional.of(home.resolve("Documents")).filter(Files::isDirectory))
                 .map(Path::toFile)
-                .filter(File::isDirectory)
                 .ifPresent(chooser::setInitialDirectory);
-        File chosen = SystemDialogs.of(owner).save(chooser, owner);
+        File chosen;
+        try {
+            chosen = SystemDialogs.of(owner).save(chooser, owner);
+        } catch (IllegalArgumentException e) {
+            // The folder went away since it was last looked at.
+            chooser.setInitialDirectory(null);
+            chosen = SystemDialogs.of(owner).save(chooser, owner);
+        }
         if (chosen == null) {
             return Optional.empty();
         }

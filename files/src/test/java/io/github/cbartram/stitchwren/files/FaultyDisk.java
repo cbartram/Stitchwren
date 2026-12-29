@@ -118,11 +118,13 @@ class FaultyDisk implements Disk {
     @Override
     public void rename(Path from, Path to) throws IOException {
         beforeRename.accept(to);
-        if (damagesTargetOnRename) {
+        if (damagesTargetOnRename && !to.toString().endsWith(".tmp")) {
+            damagesTargetOnRename = false;
             real.write(to, new byte[] {9, 9});
             throw new FileSystemException(to.toString(), null, "Rename failed halfway");
         }
-        if (losesTargetOnRename) {
+        if (losesTargetOnRename && !to.toString().endsWith(".tmp")) {
+            losesTargetOnRename = false;
             real.delete(to);
             throw new FileSystemException(to.toString(), null, "Rename refused");
         }
