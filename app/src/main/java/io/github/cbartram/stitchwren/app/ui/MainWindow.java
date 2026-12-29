@@ -36,7 +36,7 @@ import javafx.stage.Screen;
 import javafx.stage.Stage;
 
 /**
- * The window with its four areas: library, hoop, properties and thread strip. It only puts them together. Each area
+ * The window with its four areas: library, hoop, properties and timeline. It only puts them together. Each area
  * watches the view models itself.
  */
 public final class MainWindow {
@@ -63,6 +63,12 @@ public final class MainWindow {
      */
     public MainWindow(Stage stage, DesignViewModel designs, MachineViewModel machines, SettingsStore store,
                       ReadOnlyBooleanProperty dark, Executor background) {
+        this(stage, designs, machines, store, dark, background, WIDTH, HEIGHT);
+    }
+
+    /** For a test, which lays the window out at a size of its own without showing it. */
+    MainWindow(Stage stage, DesignViewModel designs, MachineViewModel machines, SettingsStore store,
+               ReadOnlyBooleanProperty dark, Executor background, double width, double height) {
         this.stage = stage;
         this.designs = designs;
         this.store = store;
@@ -70,17 +76,17 @@ public final class MainWindow {
         BorderPane content = new BorderPane();
         LibraryArea libraryArea = new LibraryArea(store, background, designs, this::chooseFile, this::revealLibrary);
         PropertiesArea propertiesArea = new PropertiesArea(designs, machines, store, background);
-        library = new SidePanel(Side.LEFT, "library", ScrollAreas.whenShort(libraryArea), settings.library().width(),
+        library = new SidePanel(Side.LEFT, "library", libraryArea, settings.library().width(),
                 settings.library().shown(), content.widthProperty());
         properties = new SidePanel(Side.RIGHT, "properties", propertiesArea,
                 settings.properties().width(), settings.properties().shown(), content.widthProperty());
-        hoop = new HoopArea(designs, machines, dark);
+        hoop = new HoopArea(designs, machines, store, dark);
         content.setLeft(library);
         content.setCenter(hoop);
         content.setRight(properties);
-        // A short window takes its height from the middle, so that the thread strip stays whole.
+        // A short window takes its height from the middle, so that the timeline stays whole.
         content.setMinHeight(0);
-        content.setBottom(new ThreadStripArea(designs));
+        content.setBottom(new Timeline(designs));
 
         // Everything that brings menu items of its own.
         RememberedMachines remembered = new RememberedMachines(store);
@@ -98,7 +104,7 @@ public final class MainWindow {
         root.setTop(new VBox(MainMenu.create(stage, this::chooseFile, this::close, this::quit,
                 EditMenu.create(stage, designs), library.shownProperty(), properties.shownProperty(), machines, menuSources), toolBar,
                 new NoticeBar(designs, root.heightProperty())));
-        Scene scene = new Scene(root, WIDTH, HEIGHT);
+        Scene scene = new Scene(root, width, height);
         scene.getStylesheets().add(MainWindow.class.getResource("main-window.css").toExternalForm());
         acceptDrops(scene);
         // Closing the window, and Quit in the app menu of a Mac.
@@ -193,6 +199,7 @@ public final class MainWindow {
 
     /** Remembers the window for the next start. */
     public void saveSettings() throws IOException {
+        hoop.saveSettings(store);
         new WindowSettings(Optional.ofNullable(lastBounds), stage.isMaximized(),
                 new WindowSettings.Side(library.wantedWidth(), library.shownProperty().get()),
                 new WindowSettings.Side(properties.wantedWidth(), properties.shownProperty().get())).save(store);

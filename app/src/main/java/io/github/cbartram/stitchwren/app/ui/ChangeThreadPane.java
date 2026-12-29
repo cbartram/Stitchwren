@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package io.github.cbartram.stitchwren.app.ui;
 
+import io.github.cbartram.stitchwren.app.model.DesignFactsViewModel;
 import io.github.cbartram.stitchwren.app.recolor.ColorDifference;
 import io.github.cbartram.stitchwren.app.recolor.Recolor;
 import io.github.cbartram.stitchwren.app.recolor.ThreadChart;
@@ -168,7 +169,7 @@ final class ChangeThreadPane extends VBox {
                 setAccessibleText(null);
                 return;
             }
-            setGraphic(ThreadViews.row(thread, ThreadStripArea.threadName(thread)));
+            setGraphic(ThreadViews.row(thread, DesignFactsViewModel.threadName(thread)));
             setAccessibleText(ThreadViews.spoken(thread));
         }
     }

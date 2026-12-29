@@ -9,16 +9,22 @@ without a person, `SmokeRun` (`--smoke`) and `MeasureRun` (`--measure`).
   whether there are changes that weren't saved, and asks before they are lost. `DesignFactsViewModel` is the facts,
   the check and the list of parts, `ExportViewModel` the dialog "Save or send", and `MachineViewModel` the machine and the unit
   of length. `ProjectViewModel` saves the open design as a project and keeps the list of the last ones.
-* `ui`: `MainWindow` puts together `LibraryArea`, `HoopArea`, `PropertiesArea` and `ThreadStripArea`. Each area watches
-  the view models itself. `PropertiesArea` puts the pieces of `DesignFacts` and `RecolorSection` in order: what is
-  done with the picked part, the checks, the list of parts, what concerns all threads, then the facts.
+* `ui`: `MainWindow` puts together `LibraryArea`, `HoopArea`, `PropertiesArea` and `Timeline`. Each area watches
+  the view models itself. `PropertiesArea` is the panel on the right and only puts its tabs together. Each tab is a
+  class of its own that is a `SideTab`: `ThreadsTab` (the list of parts, and below it what changes threads and their
+  order) and `CheckTab` (findings with their fixes, facts, machine). `SideTabs` shows them, and the sign of a tab.
+  A new tab is a new class and one more entry in the list in `PropertiesArea`.
   `EditMenu` is the Edit menu with undo and redo. `DesignViewModel` keeps the steps in `History`, see
   [document-model.md](document-model.md).
-  A `MenuSource` brings its own File and View menu items, so `MainMenu` doesn't change for a new one. The thread
-  strip is never covered: in a short window the middle gives way, and the library scrolls.
+  A `MenuSource` brings its own File and View menu items, so `MainMenu` doesn't change for a new one. The timeline is
+  never covered: in a short window the middle gives way. No area that scrolls lies inside of another one, and
+  `MainWindowTest` checks it: the wheel then moves what is under the pointer and nothing around it.
 * `hoop`: the hoop canvas without its nodes, so it is tested without a display. `HoopView` is the position and scale
   math, `HoopModel` what the canvas shows, `TileScheduler` which tiles to draw and keep, `HoopContent` the highlight.
+  `WheelSettings` is what the person chose for the wheel, and `WheelGesture` what one scroll event does.
   `HoopArea` paints them and reads the gestures.
+* `timeline`: `TimelineLayout`, the math of the timeline without JavaFX nodes: where each part lies, and which part
+  and stitch is at a place. `Contrast` picks black or white for a number on a thread.
 * `print`: the printed template without JavaFX nodes. `TemplateLayout` places everything on the page,
   `TemplatePicture` draws the design, `PrintViewModel` is the dialog, and `PrintDevice` is what talks to printers.
 * `window`: what the window remembers between starts.
@@ -39,6 +45,7 @@ One word for each thing, in everything a person reads:
 | part | a stretch of the design that is sewn with one thread, numbered in sewing order (in the code: block) |
 | thread | the spool that goes on the machine, with its name and number |
 | color | how a thread looks |
+| timeline | the bar along the bottom with the parts in sewing order |
 | thread change | where the machine stops for another thread |
 | thread chart | the threads to choose from: Brother's, or one's own list |
 | USB drive | what is plugged into the machine |
@@ -91,11 +98,12 @@ or when the outline of the sewing field fits one page and not the other. The new
 
 Where new features fit:
 
+* Timeline: `Timeline` reads `planProperty` and `selectedBlockProperty`, and picks with `select`.
 * Hoop canvas: `HoopArea` reads `planProperty` and `selectedBlockProperty`, keeps `drawnPlanProperty`, which `--smoke`
   waits for, and returns its zoom commands from `viewItems`. Another plan of the same design keeps the view.
-* Library: `LibraryArea` shows the folders and a grid of cards, opens a design with `DesignViewModel.open` and keeps
+* Library: `LibraryArea` shows the folders (behind one button) and a grid of cards, opens a design with `DesignViewModel.open` and keeps
   its folders in the `SettingsStore` that `MainWindow` has.
-* Design facts: fill `DesignFacts`.
+* Design facts: fill `DesignFacts`, which the tabs take their pieces from.
 * Recolor: controls in `RecolorSection`, and changed threads in the document of `DesignViewModel`.
   `design().plan()` stays as read.
 * Export: `Exporter` (a `MenuSource` and the button above the areas) opens `ExportDialog`, which shows

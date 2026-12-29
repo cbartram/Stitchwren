@@ -13,6 +13,7 @@ import io.github.cbartram.stitchwren.app.settings.SettingsStore;
 import io.github.cbartram.stitchwren.files.DesignFiles;
 import java.io.File;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.Executor;
@@ -20,14 +21,20 @@ import javafx.animation.Animation;
 import javafx.animation.PauseTransition;
 import javafx.application.Platform;
 import javafx.css.PseudoClass;
-import javafx.geometry.Orientation;
 import javafx.scene.Scene;
+import javafx.scene.control.ButtonType;
+import javafx.scene.control.Dialog;
+import javafx.scene.control.RadioMenuItem;
+import javafx.scene.control.ScrollPane;
+import javafx.scene.control.SeparatorMenuItem;
+import javafx.scene.control.ToggleGroup;
 import javafx.scene.control.Button;
 import javafx.scene.control.ChoiceBox;
 import javafx.scene.control.Label;
+import javafx.scene.control.Menu;
+import javafx.scene.control.MenuButton;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.OverrunStyle;
-import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TextField;
 import javafx.scene.control.Tooltip;
 import javafx.scene.input.KeyCode;
@@ -44,28 +51,26 @@ import javafx.util.StringConverter;
  * The area on the left, where designs are chosen: the folders of the library and a grid of what is in them.
  */
 final class LibraryArea extends VBox implements MenuSource {
-    private static final double FOLDERS_HEIGHT = 140;
     private static final double STATUS_HEIGHT = 32;
-    /** Below this height of the window the area leaves out its title and moves closer together. */
-    private static final double SHORT_WINDOW = 600;
+    /**
+     * Below this height the area moves closer together, and what says how the folders are read and in what order goes
+     * into the menu of the folders, so that the designs keep their room.
+     */
+    private static final double SHORT_AREA = 400;
     private static final PseudoClass SHORT = PseudoClass.getPseudoClass("short");
+    private static final PseudoClass BROKEN = PseudoClass.getPseudoClass("broken");
 
     private final LibraryViewModel library;
     private final Runnable reveal;
-    private final VBox folders = new VBox();
-    // A scroll pane asks for the height of its content without a width, which counts every wrapped text as one line.
-    private final ScrollPane folderPane = new ScrollPane(folders) {
-        @Override
-        public Orientation getContentBias() {
-            return Orientation.HORIZONTAL;
-        }
-
-        @Override
-        protected double computePrefHeight(double width) {
-            double inner = width < 0 ? -1 : width - snappedLeftInset() - snappedRightInset();
-            return snappedTopInset() + folders.prefHeight(inner) + snappedBottomInset();
-        }
-    };
+    /** Opens the folders of the library, so that they take one row however many there are. */
+    private final MenuButton folders = new MenuButton();
+    /** Says how many folders can't be read, and opens the reasons. */
+    private final Button folderProblems = new Button();
+    private final MenuItem showProblems = new MenuItem();
+    private final MenuItem scanItem = new MenuItem();
+    private final Menu orderItems = new Menu("Order of the designs");
+    private boolean compact;
+    private final Button add = new Button("Add folder…");
     private final TextField search = new TextField();
     private final Label status = new Label();
     private final Button scanButton = new Button();
@@ -92,19 +97,11 @@ final class LibraryArea extends VBox implements MenuSource {
         getStyleClass().addAll("area", "library");
         Label title = new Label("Library");
         title.getStyleClass().add("area-title");
-        // A row of designs stays in view in a small window.
-        sceneProperty().flatMap(Scene::heightProperty).addListener((_, _, height) -> {
-            boolean small = height.doubleValue() < SHORT_WINDOW;
-            title.setVisible(!small);
-            title.setManaged(!small);
-            pseudoClassStateChanged(SHORT, small);
-        });
         // Side by side, so that a small window still has room for the designs.
         Button openButton = new Button("Open…");
         openButton.setAccessibleText("Open a design");
         openButton.setTooltip(new Tooltip("Open a design"));
         openButton.setOnAction(_ -> openFile.run());
-        Button add = new Button("Add folder…");
         add.setAccessibleText("Add a folder to the library");
         add.setTooltip(new Tooltip("Add a folder to the library"));
         add.setOnAction(_ -> chooseFolder());
@@ -116,18 +113,25 @@ final class LibraryArea extends VBox implements MenuSource {
             HBox.setHgrow(button, Priority.ALWAYS);
         }
 
-        folderPane.setFitToWidth(true);
-        folderPane.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
-        folderPane.setMaxHeight(FOLDERS_HEIGHT);
-        // The skin of a scroll pane keeps a change of its content to itself, so the pane asks for its new height here.
-        folders.needsLayoutProperty().addListener((_, _, needed) -> {
-            if (needed) {
-                folderPane.requestLayout();
-            }
-        });
-        // Many folders give way to the designs in a small window.
-        folderPane.setMinHeight(26);
-        folderPane.getStyleClass().add("folders");
+        folders.setMaxWidth(Double.MAX_VALUE);
+        folders.setMinWidth(0);
+        folders.setMnemonicParsing(false);
+        folders.setTextOverrun(OverrunStyle.CENTER_ELLIPSIS);
+        folderProblems.getStyleClass().add("folder-problem");
+        folderProblems.setWrapText(true);
+        folderProblems.setMaxWidth(Double.MAX_VALUE);
+        folderProblems.setMinHeight(USE_PREF_SIZE);
+        folderProblems.setOnAction(_ -> showProblems());
+        showProblems.setOnAction(_ -> showProblems());
+        ToggleGroup orders = new ToggleGroup();
+        for (SortOrder value : SortOrder.values()) {
+            RadioMenuItem item = new RadioMenuItem(value.title());
+            item.setToggleGroup(orders);
+            item.setSelected(value == library.orderProperty().get());
+            item.setOnAction(_ -> library.orderProperty().set(value));
+            library.orderProperty().addListener((_, _, next) -> item.setSelected(value == next));
+            orderItems.getItems().add(item);
+        }
 
         search.setPromptText("Search by name");
         search.setAccessibleText("Search the library by name");
@@ -169,8 +173,8 @@ final class LibraryArea extends VBox implements MenuSource {
 
         DesignGrid grid = new DesignGrid(thumbnails, opened::open);
         VBox.setVgrow(grid, Priority.ALWAYS);
-        // One row of cards stays in view; the list of folders gives way first.
-        grid.setMinHeight(DesignTile.HEIGHT + 6);
+        // It gets what the rest leaves, and scrolls, also when that is less than a row.
+        grid.setMinHeight(0);
         // It takes what is left, and never asks the rest to shrink for it.
         grid.setPrefHeight(0);
         search.setOnKeyPressed(event -> {
@@ -182,8 +186,19 @@ final class LibraryArea extends VBox implements MenuSource {
                 event.consume();
             }
         });
-        getChildren().addAll(title, buttons, folderPane, search, order, statusRow, hint, grid);
-        for (var control : List.of(folderPane, search, order, statusRow, grid)) {
+        heightProperty().addListener((_, _, height) -> {
+            boolean small = height.doubleValue() < SHORT_AREA;
+            if (small != compact) {
+                compact = small;
+                title.setVisible(!small);
+                title.setManaged(!small);
+                pseudoClassStateChanged(SHORT, small);
+                // Later, because the area is being laid out.
+                Platform.runLater(() -> listFolders(grid));
+            }
+        });
+        getChildren().addAll(title, buttons, folders, folderProblems, search, order, statusRow, hint, grid);
+        for (var control : List.of(folders, folderProblems, search, order, statusRow, grid)) {
             control.managedProperty().bind(control.visibleProperty());
         }
 
@@ -247,35 +262,86 @@ final class LibraryArea extends VBox implements MenuSource {
     }
 
     private void listFolders(DesignGrid grid) {
-        folders.getChildren().clear();
-        for (Path folder : library.foldersProperty().get()) {
-            String shortName = folder.getFileName() == null ? folder.toString() : folder.getFileName().toString();
-            Label name = new Label(shortName);
-            name.setTextOverrun(OverrunStyle.CENTER_ELLIPSIS);
-            name.setTooltip(new Tooltip(folder.toString()));
-            name.setMinWidth(0);
-            name.setMaxWidth(Double.MAX_VALUE);
-            HBox.setHgrow(name, Priority.ALWAYS);
-            Button remove = new Button("✕");
-            remove.getStyleClass().addAll("small", "flat", "remove-folder");
-            remove.setMinWidth(USE_PREF_SIZE);
-            remove.setAccessibleText("Remove the folder " + shortName + " from the library");
-            remove.setTooltip(new Tooltip("Remove from the library. Nothing is deleted."));
-            remove.setOnAction(_ -> library.remove(folder));
-            HBox row = new HBox(name, remove);
-            row.getStyleClass().add("folder-row");
-            folders.getChildren().add(row);
-            for (FolderProblem problem : library.problemsProperty().get()) {
-                if (problem.folder().equals(folder)) {
-                    Label message = new Label(problem.message());
-                    message.getStyleClass().add("folder-problem");
-                    message.setWrapText(true);
-                    message.setMinHeight(USE_PREF_SIZE);
-                    folders.getChildren().add(message);
-                }
-            }
+        List<Path> all = library.foldersProperty().get();
+        folders.getItems().clear();
+        int unreadable = library.problemsProperty().get().size();
+        String problems = unreadable == 1 ? "1 folder can't be read" : unreadable + " folders can't be read";
+        if (unreadable > 0) {
+            showProblems.setText("Why " + problems + "…");
+            folders.getItems().addAll(showProblems, new SeparatorMenuItem());
         }
+        for (Path folder : all) {
+            boolean broken = library.problemsProperty().get().stream()
+                    .anyMatch(problem -> problem.folder().equals(folder));
+            Menu menu = new Menu(broken ? shortName(folder) + " (can't be read)" : shortName(folder));
+            menu.setMnemonicParsing(false);
+            menu.getItems().add(words(folder.toString()));
+            MenuItem remove = new MenuItem("Remove from the library (nothing is deleted)");
+            remove.setOnAction(_ -> {
+                // The button goes with the last folder, so the focus moves on to where the next one is added.
+                if (library.foldersProperty().get().size() == 1) {
+                    add.requestFocus();
+                }
+                library.remove(folder);
+            });
+            menu.getItems().add(remove);
+            folders.getItems().add(menu);
+        }
+        if (compact) {
+            folders.getItems().addAll(new SeparatorMenuItem(), orderItems, scanItem);
+        }
+        String text = all.size() == 1 ? shortName(all.getFirst()) : all.size() + " folders";
+        // In a short window the button is also the line that says what is wrong.
+        boolean says = compact && unreadable > 0;
+        folders.setText(says ? problems : text);
+        folders.setAccessibleText("Folders of the library: " + text + (unreadable > 0 ? ". " + problems : ""));
+        folders.pseudoClassStateChanged(BROKEN, says);
+        folderProblems.setText(problems + ". Show why…");
         describe(grid);
+    }
+
+    /** Shows the reasons in full, each of which the keyboard reaches. */
+    private void showProblems() {
+        Dialog<ButtonType> dialog = problemsDialog(library.problemsProperty().get());
+        dialog.initOwner(getScene().getWindow());
+        dialog.showAndWait();
+    }
+
+    static Dialog<ButtonType> problemsDialog(List<FolderProblem> problems) {
+        VBox list = new VBox(12);
+        for (FolderProblem problem : problems) {
+            Label reason = new Label(problem.folder() + "\n" + problem.message());
+            reason.setWrapText(true);
+            reason.setMinHeight(USE_PREF_SIZE);
+            reason.setFocusTraversable(true);
+            reason.setAccessibleText(problem.folder() + ": " + problem.message());
+            reason.getStyleClass().add("folder-reason");
+            list.getChildren().add(reason);
+        }
+        ScrollPane pane = new ScrollPane(list);
+        ScrollAreas.keyboard(pane, "Folders that can't be read");
+        ScrollAreas.followFocus(pane);
+        pane.setPrefViewportWidth(420);
+        pane.setPrefViewportHeight(240);
+        Dialog<ButtonType> dialog = new Dialog<>();
+        dialog.setTitle("Folders that can't be read");
+        dialog.setResizable(true);
+        dialog.getDialogPane().getStylesheets().add(LibraryArea.class.getResource("library.css").toExternalForm());
+        dialog.getDialogPane().setContent(pane);
+        dialog.getDialogPane().getButtonTypes().add(ButtonType.CLOSE);
+        return dialog;
+    }
+
+    private static String shortName(Path folder) {
+        return folder.getFileName() == null ? folder.toString() : folder.getFileName().toString();
+    }
+
+    /** A line of a menu that only says something. */
+    private static MenuItem words(String text) {
+        MenuItem item = new MenuItem(text);
+        item.setMnemonicParsing(false);
+        item.setDisable(true);
+        return item;
     }
 
     /**
@@ -311,11 +377,6 @@ final class LibraryArea extends VBox implements MenuSource {
             case STOPPED -> "Stopped at " + count;
             case DONE -> count;
         };
-        // Said here too, because a small window may have no room for the message under the folder.
-        int unreadable = library.problemsProperty().get().size();
-        if (unreadable > 0) {
-            text += unreadable == 1 ? ". 1 folder can't be read." : ". " + unreadable + " folders can't be read.";
-        }
         status.setText(text);
         boolean running = scan == LibraryViewModel.Scan.RUNNING;
         scanButton.setText(running ? "Stop" : "Scan again");
@@ -327,12 +388,15 @@ final class LibraryArea extends VBox implements MenuSource {
                 grid.retry();
             }
         });
+        scanItem.setText(scanButton.getText());
+        scanItem.setOnAction(scanButton.getOnAction());
         scanButton.setVisible(scan != LibraryViewModel.Scan.DONE);
         scanButton.setManaged(scanButton.isVisible());
-        folderPane.setVisible(!empty);
+        folders.setVisible(!empty);
+        folderProblems.setVisible(!empty && !compact && !library.problemsProperty().get().isEmpty());
         search.setVisible(!empty);
-        order.setVisible(!empty);
-        statusRow.setVisible(!empty);
+        order.setVisible(!empty && !compact);
+        statusRow.setVisible(!empty && !compact);
         grid.setVisible(!empty);
         hint.setText(empty
                 ? "Add a folder to see its designs as pictures. You can also drop a .pes, .dst or .stitchwren file on the window."

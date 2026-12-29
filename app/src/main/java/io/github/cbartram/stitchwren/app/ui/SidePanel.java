@@ -13,6 +13,7 @@ import javafx.scene.input.KeyCode;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
+import javafx.scene.shape.Rectangle;
 
 /**
  * A side area with an edge that changes its width, by dragging or with the arrow keys. It can be hidden.
@@ -57,6 +58,11 @@ final class SidePanel extends HBox {
             }
         });
 
+        // Nothing of a panel is ever painted over what lies below it.
+        Rectangle within = new Rectangle();
+        within.widthProperty().bind(widthProperty());
+        within.heightProperty().bind(heightProperty());
+        setClip(within);
         content.setMinWidth(0);
         content.setMinHeight(0);
         setMinHeight(0);

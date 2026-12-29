@@ -18,23 +18,15 @@ final class BlockList<T> {
     private boolean updating;
 
     BlockList(ListView<T> list, DesignViewModel designs) {
-        this(list, designs, () -> { });
-    }
-
-    /** @param moved runs when another block gets selected, after the list has scrolled to it */
-    BlockList(ListView<T> list, DesignViewModel designs, Runnable moved) {
         this.list = list;
         this.designs = designs;
-        list.addEventFilter(KeyEvent.KEY_PRESSED, this::onKey);
+        list.addEventFilter(KeyEvent.KEY_PRESSED, event -> onKey(event, designs, list.getItems().size()));
         list.getSelectionModel().selectedIndexProperty().addListener((_, _, index) -> {
             if (!updating) {
                 designs.select(index.intValue());
             }
         });
-        designs.selectedBlockProperty().addListener(_ -> {
-            showSelection();
-            moved.run();
-        });
+        designs.selectedBlockProperty().addListener(_ -> showSelection());
     }
 
     void show(List<T> items) {
@@ -74,7 +66,12 @@ final class BlockList<T> {
                         && node.getBoundsInParent().getMaxY() <= list.getHeight());
     }
 
-    private void onKey(KeyEvent event) {
+    /**
+     * The keys that pick a part, wherever the parts are shown.
+     *
+     * @param parts how many there are
+     */
+    static void onKey(KeyEvent event, DesignViewModel designs, int parts) {
         if (event.isShortcutDown() || event.isAltDown()) {
             return;
         }
@@ -86,7 +83,7 @@ final class BlockList<T> {
         } else if (key == KeyCode.HOME) {
             designs.select(0);
         } else if (key == KeyCode.END) {
-            designs.select(list.getItems().size() - 1);
+            designs.select(parts - 1);
         } else if (key == KeyCode.ESCAPE) {
             designs.select(DesignViewModel.NO_BLOCK);
         } else {

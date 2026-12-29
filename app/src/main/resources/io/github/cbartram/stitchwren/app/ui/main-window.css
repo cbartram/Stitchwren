@@ -71,32 +71,93 @@
     -fx-background-color: -color-accent-emphasis;
 }
 
-.thread-strip {
+.timeline {
+    -fx-alignment: center-left;
+    -fx-spacing: 12;
+    -fx-padding: 4 12 4 12;
     -fx-border-color: -color-border-default transparent transparent transparent;
 }
 
-.thread-strip .list-view:focused {
-    -fx-border-color: -color-accent-emphasis;
-    -fx-border-width: 2;
+.timeline-frame {
+    -fx-border-color: -color-fg-muted;
 }
 
-.thread-strip .list-cell {
-    -fx-padding: 4;
+/* The accent reaches over the bar, so the mark is seen on a thread of any color. */
+.timeline-picked {
+    -fx-border-color: -color-accent-emphasis, -color-bg-default;
+    -fx-border-width: 3, 1;
+    -fx-border-insets: 0, 3;
+    -fx-border-radius: 3, 0;
+}
+
+.timeline-focus {
+    -fx-border-color: -color-accent-emphasis;
+    -fx-border-radius: 4;
+}
+
+.side-tabs {
+    -fx-border-color: transparent transparent -color-border-default transparent;
+}
+
+.side-tab,
+.side-tab:selected,
+.side-tab:hover,
+.side-tab:armed {
     -fx-background-color: transparent;
+    -fx-background-radius: 0;
+    -fx-background-insets: 0;
+    -fx-text-fill: -color-fg-muted;
+    -fx-border-color: transparent transparent transparent transparent;
+    -fx-border-width: 0 0 3 0;
+    -fx-padding: 8 4 6 4;
+    -fx-graphic-text-gap: 5;
 }
 
-.chip {
-    -fx-alignment: center-left;
-    -fx-padding: 6;
-    -fx-background-radius: 8;
-    -fx-border-radius: 8;
-    -fx-border-width: 2;
-    -fx-border-color: -color-border-muted;
+.side-tab:selected {
+    -fx-text-fill: -color-fg-default;
+    -fx-font-weight: bold;
+    -fx-border-color: transparent transparent -color-accent-emphasis transparent;
 }
 
-.thread-strip .list-cell:selected .chip {
-    -fx-border-color: -color-accent-emphasis;
+.side-tab:focused {
     -fx-background-color: -color-accent-subtle;
+    -fx-effect: null;
+}
+
+.tab-sign {
+    -fx-scale-x: 0.8;
+    -fx-scale-y: 0.8;
+}
+
+.tab-sign.error {
+    -fx-fill: -color-danger-emphasis;
+}
+
+.tab-sign.warning {
+    -fx-fill: -color-warning-emphasis;
+}
+
+.tab-sign.hint-sign {
+    -fx-fill: -color-accent-emphasis;
+}
+
+.tab-sign.fine {
+    -fx-fill: -color-success-emphasis;
+}
+
+.thread-controls {
+    -fx-padding: 8 12 8 12;
+    -fx-spacing: 8;
+}
+
+.threads-tab > .hint {
+    -fx-padding: 12;
+}
+
+.threads-tab .thread-list {
+    -fx-background-insets: 0;
+    -fx-border-width: 2;
+    -fx-border-color: transparent transparent -color-border-default transparent;
 }
 
 .swatch {
@@ -111,4 +172,21 @@
 .tool-bar-row {
     -fx-padding: 6 10 6 10;
     -fx-border-color: transparent transparent -color-border-default transparent;
+}
+
+.tab-sign.checking {
+    -fx-fill: -color-fg-muted;
+}
+
+.timeline-words {
+    -fx-alignment: center-right;
+}
+
+.threads-tab:short .thread-controls {
+    -fx-padding: 4 6 4 6;
+    -fx-spacing: 4;
+}
+
+.threads-tab:short .menu-button {
+    -fx-font-size: 0.85em;
 }

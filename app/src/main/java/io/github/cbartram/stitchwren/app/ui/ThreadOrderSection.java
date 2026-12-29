@@ -23,8 +23,6 @@ final class ThreadOrderSection {
 
     ThreadOrderSection(DesignViewModel designs, Executor background) {
         model = new ThreadOrderViewModel(designs, background, Platform::runLater);
-        Label title = new Label("Thread order");
-        title.getStyleClass().add("part-title");
         Label savings = ThreadViews.wrapped("");
         savings.textProperty().bind(model.savingsProperty());
         Label hint = ThreadViews.wrapped("Only parts that lie well apart change places. Leave this off for "
@@ -36,7 +34,7 @@ final class ThreadOrderSection {
         fewer.setSelected(model.onProperty().get());
         model.onProperty().addListener((_, _, on) -> fewer.setSelected(on));
         fewer.setOnAction(_ -> model.set(fewer.isSelected()));
-        box = new VBox(title, savings, fewer, hint, stops);
+        box = new VBox(fewer, savings, hint, stops);
         box.getStyleClass().add("part");
         box.getStylesheets().add(ThreadOrderSection.class.getResource("design-facts.css").toExternalForm());
         box.visibleProperty().bind(model.onProperty()
@@ -52,10 +50,5 @@ final class ThreadOrderSection {
 
     Node node() {
         return box;
-    }
-
-    /** Whether the keyboard is on the switch. */
-    boolean onSwitch() {
-        return fewer.isFocused();
     }
 }

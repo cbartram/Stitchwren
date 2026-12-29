@@ -17,16 +17,8 @@
     -fx-font-size: 0.9em;
 }
 
-.folders,
-.folders > .viewport {
-    -fx-background-color: transparent;
-    -fx-background-insets: 0;
-    -fx-padding: 0;
-}
-
-.folder-row {
-    -fx-alignment: center-left;
-    -fx-spacing: 4;
+.library .menu-button {
+    -fx-font-size: 0.9em;
 }
 
 /* The text keeps the usual color, which is easy to read on this background in both themes. */
@@ -102,4 +94,19 @@
 .design-name {
     -fx-font-size: 0.85em;
     -fx-padding: 0 3 0 3;
+}
+
+.library .menu-button:broken {
+    -fx-background-color: -color-warning-subtle;
+    -fx-border-color: -color-warning-emphasis;
+}
+
+.folder-reason {
+    -fx-padding: 6;
+    -fx-border-width: 2;
+    -fx-border-color: transparent;
+}
+
+.folder-reason:focused {
+    -fx-border-color: -color-accent-emphasis;
 }

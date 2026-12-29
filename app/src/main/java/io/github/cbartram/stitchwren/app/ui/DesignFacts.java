@@ -14,8 +14,8 @@ import javafx.scene.control.Label;
 import javafx.scene.layout.VBox;
 
 /**
- * What the properties area says about the plan: its facts, what the check of it found, its parts and the machine.
- * {@link PropertiesArea} puts them in order.
+ * What the panel on the right says about the plan: its facts, what the check of it found, its parts and the machine.
+ * {@link ThreadsTab} shows the parts and {@link CheckTab} the rest.
  */
 final class DesignFacts {
     /** Held here, because the view models it watches only hold it through its listeners. */
@@ -23,7 +23,6 @@ final class DesignFacts {
     private final Label none = new Label("No design is open.");
     private final VBox facts = new VBox();
     private final VBox checks;
-    private final VBox parts;
     private final ThreadList list;
     private final VBox machine = new VBox();
 
@@ -44,15 +43,12 @@ final class DesignFacts {
         checks.getStyleClass().add("part");
 
         list = new ThreadList(designs);
-        parts = new VBox(heading("Parts"), list);
-        parts.getStyleClass().add("part");
 
         machine.getStyleClass().add("section");
 
         var open = Bindings.createBooleanBinding(() -> !model.factsProperty().get().isEmpty(), model.factsProperty());
         showWhen(facts, open);
         showWhen(checks, open);
-        showWhen(parts, open);
         showWhen(none, open.not());
 
         model.factsProperty().addListener((_, _, next) -> show(facts, next));
@@ -64,7 +60,7 @@ final class DesignFacts {
         findings.show(model.findingsProperty().get());
         list.show(model.threadsProperty().get());
         String stylesheet = DesignFacts.class.getResource("design-facts.css").toExternalForm();
-        for (VBox box : List.of(facts, checks, parts, machine)) {
+        for (VBox box : List.of(facts, checks, machine)) {
             box.getStylesheets().add(stylesheet);
         }
     }
@@ -81,13 +77,13 @@ final class DesignFacts {
         return checks;
     }
 
-    Node parts() {
-        return parts;
+    ThreadList parts() {
+        return list;
     }
 
-    /** Whether the keyboard is on the list of parts. */
-    boolean onPartList() {
-        return list.isFocused();
+    /** The view model behind the facts and the findings. */
+    DesignFactsViewModel model() {
+        return model;
     }
 
     Node machine() {

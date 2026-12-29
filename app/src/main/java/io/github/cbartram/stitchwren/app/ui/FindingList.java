@@ -58,7 +58,7 @@ final class FindingList extends VBox {
     }
 
     /** An eight cornered sign for an error, a triangle for a warning and a circle for a hint. */
-    private static SVGPath symbol(Severity severity) {
+    static SVGPath symbol(Severity severity) {
         SVGPath symbol = new SVGPath();
         symbol.setContent(switch (severity) {
             case ERROR -> "M5 0H11L16 5V11L11 16H5L0 11V5Z"

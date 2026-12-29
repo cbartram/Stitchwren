@@ -4,11 +4,15 @@ package io.github.cbartram.stitchwren.app.ui;
 import io.github.cbartram.stitchwren.app.hoop.HoopModel;
 import io.github.cbartram.stitchwren.app.hoop.HoopView;
 import io.github.cbartram.stitchwren.app.hoop.TileScheduler;
+import io.github.cbartram.stitchwren.app.hoop.WheelGesture;
+import io.github.cbartram.stitchwren.app.hoop.WheelSettings;
 import io.github.cbartram.stitchwren.app.model.DesignViewModel;
 import io.github.cbartram.stitchwren.app.model.MachineViewModel;
+import io.github.cbartram.stitchwren.app.settings.SettingsStore;
 import io.github.cbartram.stitchwren.core.StitchPlan;
 import java.awt.image.BufferedImage;
 import java.awt.image.DataBufferInt;
+import java.io.IOException;
 import java.nio.IntBuffer;
 import java.util.Comparator;
 import java.util.List;
@@ -25,7 +29,11 @@ import javafx.scene.Group;
 import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.Label;
+import javafx.scene.control.Menu;
 import javafx.scene.control.MenuItem;
+import javafx.scene.control.RadioMenuItem;
+import javafx.scene.control.SeparatorMenuItem;
+import javafx.scene.control.ToggleGroup;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
 import javafx.scene.image.PixelBuffer;
@@ -46,8 +54,9 @@ import javafx.stage.Window;
 import javafx.util.Duration;
 
 /**
- * The middle of the window: the hoop with the design in it. Two fingers or a drag move it, and a pinch or the wheel
- * with Ctrl or Command zooms. With the keyboard focus, the arrow keys move it.
+ * The middle of the window: the hoop with the design in it. A drag moves it, and a pinch or the wheel with Ctrl or
+ * Command zooms. Whether the wheel and two fingers move or zoom it by themselves is chosen in the View menu. With the
+ * keyboard focus, the arrow keys move it.
  *
  * <p>Each tile is an image of its own on top of the fabric color. A {@code Canvas} would draw at the next whole screen
  * scale and shrink the result, which blurs the picture at scales such as 150%.
@@ -72,6 +81,8 @@ final class HoopArea extends Region implements MenuSource {
     private final Rectangle clip = new Rectangle();
     private final Region focusRing = new Region();
     private final Label message = new Label();
+    private final WheelGesture wheel = new WheelGesture();
+    private WheelSettings wheelSettings;
     private final ReadOnlyObjectWrapper<StitchPlan> drawnPlan = new ReadOnlyObjectWrapper<>(this, "drawnPlan");
     private final PauseTransition settle = new PauseTransition(ZOOM_PAUSE);
     private final AnimationTimer painter = new AnimationTimer() {
@@ -97,7 +108,8 @@ final class HoopArea extends Region implements MenuSource {
     private double dragX;
     private double dragY;
 
-    HoopArea(DesignViewModel designs, MachineViewModel machines, ReadOnlyBooleanProperty dark) {
+    HoopArea(DesignViewModel designs, MachineViewModel machines, SettingsStore store, ReadOnlyBooleanProperty dark) {
+        this.wheelSettings = WheelSettings.load(store);
         this.designs = designs;
         this.machines = machines;
         this.dark = dark;
@@ -164,7 +176,42 @@ final class HoopArea extends Region implements MenuSource {
                 item("Zoom in", "Shortcut+Equals", () -> zoomStep(STEP)),
                 item("Zoom out", "Shortcut+Minus", () -> zoomStep(1 / STEP)),
                 item("Whole hoop", "Shortcut+0", this::showWholeHoop),
-                item("Real size", "Shortcut+1", this::showRealSize));
+                item("Real size", "Shortcut+1", this::showRealSize),
+                wheelMenu());
+    }
+
+    private Menu wheelMenu() {
+        Menu menu = new Menu("Mouse wheel over the hoop");
+        ToggleGroup use = new ToggleGroup();
+        for (WheelSettings.Use value : WheelSettings.Use.values()) {
+            menu.getItems().add(choice(value.title(), use, value == wheelSettings.use(),
+                    () -> wheelSettings = new WheelSettings(value, wheelSettings.speed())));
+        }
+        menu.getItems().add(new SeparatorMenuItem());
+        ToggleGroup speed = new ToggleGroup();
+        for (WheelSettings.Speed value : WheelSettings.Speed.values()) {
+            menu.getItems().add(choice(value.title(), speed, value == wheelSettings.speed(),
+                    () -> wheelSettings = new WheelSettings(wheelSettings.use(), value)));
+        }
+        return menu;
+    }
+
+    private static RadioMenuItem choice(String title, ToggleGroup group, boolean selected, Runnable action) {
+        RadioMenuItem item = new RadioMenuItem(title);
+        item.setToggleGroup(group);
+        item.setSelected(selected);
+        item.setOnAction(_ -> action.run());
+        return item;
+    }
+
+    /** Remembers what the wheel does for the next start. */
+    void saveSettings(SettingsStore store) throws IOException {
+        wheelSettings.save(store);
+    }
+
+    /** Where the view is, or null after the window closed. */
+    HoopView view() {
+        return model == null ? null : model.view();
     }
 
     private static MenuItem item(String title, String shortcut, Runnable action) {
@@ -194,7 +241,8 @@ final class HoopArea extends Region implements MenuSource {
         }
     }
 
-    private void start() {
+    /** Runs while the window shows. A test of a window that is never shown starts it. */
+    void start() {
         if (tiles != null) {
             return;
         }
@@ -317,11 +365,18 @@ final class HoopArea extends Region implements MenuSource {
             event.consume();
         });
         addEventHandler(ScrollEvent.SCROLL, event -> {
-            // A picture that still coasts doesn't turn into a zoom when the key goes down.
-            if (event.isShortcutDown() && !event.isInertia()) {
-                zoomGesture(Math.pow(WHEEL_ZOOM, event.getDeltaY()), event.getX(), event.getY());
-            } else if (!pinching) {
-                pan(event.getDeltaX(), event.getDeltaY());
+            double speed = wheelSettings.speed().factor();
+            switch (wheel.action(wheelSettings.use(), event.isShortcutDown(), event.isInertia(), pinching)) {
+                case ZOOM -> {
+                    // Sideways, also with Shift on a mouse wheel, there is nothing to zoom, so the design moves.
+                    if (Math.abs(event.getDeltaX()) > Math.abs(event.getDeltaY())) {
+                        pan(speed * event.getDeltaX(), 0);
+                    } else {
+                        zoomGesture(Math.pow(WHEEL_ZOOM, speed * event.getDeltaY()), event.getX(), event.getY());
+                    }
+                }
+                case MOVE -> pan(speed * event.getDeltaX(), speed * event.getDeltaY());
+                case NOTHING -> { }
             }
             event.consume();
         });

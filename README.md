@@ -51,12 +51,13 @@ yet. **Try every design on scrap fabric first.**
 **2. Pick a design.** Add a folder to the library and double click a picture, or open a `.pes` or `.dst` file. Zoom in
 until you see every single stitch.
 
-**3. Check it.** The right side says what would go wrong on the machine, and offers a fix where there is one. A design
-with an error can't be saved or sent.
+**3. Check it.** The tab **Check** on the right says what would go wrong on the machine, and offers a fix where there is
+one. A design with an error can't be saved or sent.
 
 ![A design that is 4 mm too wide, with the offer to shrink it to fit](docs/images/checks.png)
 
-**4. Change the threads.** Pick a part in the strip at the bottom and choose another thread for it, or match the whole
+**4. Change the threads.** Pick a part in the tab **Threads** or on the timeline at the bottom and choose another thread
+for it, or match the whole
 design to the threads that you own. Your own list can come from a spreadsheet, as a CSV file.
 
 ![Three stitched tulips with one of them picked, so that the others fade](docs/images/threads.png)

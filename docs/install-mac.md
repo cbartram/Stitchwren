@@ -92,7 +92,7 @@ about twenty minutes. Use a USB drive with nothing on it that you would miss.
 
 3. Is the whole hoop in view, with the design in it? **Pinch** with two fingers and **slide** with two fingers. Does it
    follow you smoothly, and get sharp when you stop?
-4. Click a part in the strip at the bottom. The other parts fade. Press the arrow keys to step through them.
+4. Click a part on the timeline at the bottom. The other parts fade. Press the arrow keys to step through them.
 5. In the **View** menu, try **Zoom in**, **Zoom out**, **Whole hoop** and **Real size**. With **Real size**, hold a
    ruler to the screen: the square around the hoop should be 100 mm wide and 100 mm tall.
 

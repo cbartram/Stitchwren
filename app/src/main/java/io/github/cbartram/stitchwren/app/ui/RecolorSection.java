@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package io.github.cbartram.stitchwren.app.ui;
 
+import io.github.cbartram.stitchwren.app.model.DesignFactsViewModel;
 import io.github.cbartram.stitchwren.app.model.DesignViewModel;
 import io.github.cbartram.stitchwren.app.recolor.ChartMatch;
 import io.github.cbartram.stitchwren.app.recolor.ColorDifference;
@@ -24,17 +25,22 @@ import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
-import javafx.scene.control.ChoiceBox;
+import javafx.scene.control.Control;
+import javafx.scene.control.Tooltip;
 import javafx.scene.control.Dialog;
 import javafx.scene.control.Label;
+import javafx.scene.control.MenuButton;
+import javafx.scene.control.MenuItem;
+import javafx.scene.control.SeparatorMenuItem;
+import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
 import javafx.stage.FileChooser;
 
 /**
- * The recolor controls in the properties area, in two parts: {@link #picked()} changes the thread of the selected part
- * of the design, and {@link #all()} matches all of it to a chart, imports one's own threads and resets. Neither takes
- * room while no design is open.
+ * The recolor controls, in two parts: {@link #controls()} changes the thread of the picked part and, in a menu, matches
+ * all of them to a chart, imports one's own threads and resets. {@link #machine()} lists what the machine shows
+ * differently. Neither takes room while no design is open.
  */
 final class RecolorSection {
     private final DesignViewModel designs;
@@ -42,81 +48,86 @@ final class RecolorSection {
     private List<ThreadColor> ownThreads;
 
     private final VBox picked = new VBox();
-    private final VBox all = new VBox();
-    private final Label pickedTitle = new Label("Picked part");
-    private final Label allTitle = new Label("All threads");
     private final Label noColors = ThreadViews.wrapped("DST files hold no colors, so choose the threads here. "
             + "A PES file keeps your choice as the nearest of 64 colors, and a DST file holds none.", "hint");
     private final VBox selected = new VBox();
     private final Button change = new Button("Change thread…");
-    private final ChoiceBox<ThreadChart> charts = new ChoiceBox<>();
-    private final Button match = new Button("Preview match…");
-    private final Button importList = new Button("Import my threads…");
-    private final Button reset = new Button("Reset threads");
+    private final MenuButton all = new MenuButton("All threads");
+    private final MenuItem importList = new MenuItem("Import my threads…");
+    private final MenuItem reset = new MenuItem("Reset threads");
     private final Label status = ThreadViews.wrapped("", "hint");
     private final VBox machine = new VBox();
+    private final FlowPane buttons = new FlowPane(6, 6, change, all);
+    /** What the last import said, and what a DST file leaves out. */
+    private final VBox notes = new VBox();
+    /** Whether the window is too short to say which part is picked, which the timeline does too. */
+    private boolean compact;
 
     RecolorSection(DesignViewModel designs, SettingsStore settings) {
         this.designs = designs;
         this.store = new ThreadListStore(settings);
         this.ownThreads = store.load();
-        for (VBox box : List.of(picked, all)) {
-            box.getStyleClass().add("section");
+        for (VBox box : List.of(picked, notes, machine)) {
             box.getStylesheets().add(ThreadViews.stylesheet());
             box.visibleProperty().bind(Bindings.isNotEmpty(box.getChildren()));
             box.managedProperty().bind(box.visibleProperty());
         }
-
-        pickedTitle.getStyleClass().add("part-title");
-        allTitle.getStyleClass().add("part-title");
-        selected.getStyleClass().add("recolor-group");
+        picked.getStyleClass().add("section");
+        notes.getStyleClass().add("section");
         machine.getStyleClass().add("recolor-group");
-        Label matchTitle = new Label("Match all parts to");
-        matchTitle.setLabelFor(charts);
-        charts.setMaxWidth(Double.MAX_VALUE);
-        charts.setMinWidth(0);
-        VBox matching = new VBox(matchTitle, charts, match, importList, status);
-        matching.getStyleClass().add("recolor-group");
+        selected.getStyleClass().add("recolor-group");
         status.managedProperty().bind(status.textProperty().isNotEmpty());
+        status.visibleProperty().bind(status.managedProperty());
 
         change.setOnAction(_ -> changeThread());
-        match.setOnAction(_ -> previewMatch());
         importList.setOnAction(_ -> importList());
-        reset.setOnAction(_ -> {
-            // The button turns itself off, so the focus moves on inside the section before it would leave.
-            if (reset.isFocused()) {
-                (change.isDisabled() ? charts : change).requestFocus();
-            }
-            designs.resetColors();
-        });
+        reset.setOnAction(_ -> designs.resetColors());
         reset.disableProperty().bind(designs.recoloredProperty().not());
 
         showCharts();
         designs.designProperty().addListener(_ -> status.setText(""));
-        designs.planProperty().addListener(_ -> show(matching));
+        designs.planProperty().addListener(_ -> show());
         designs.selectedBlockProperty().addListener(_ -> showSelected());
-        show(matching);
+        show();
     }
 
-    Node picked() {
+    Node controls() {
         return picked;
     }
 
-    Node all() {
-        return all;
+    Node notes() {
+        return notes;
     }
 
-    private void show(Node matching) {
+    /** Takes less room, for a short window. */
+    void compact(boolean next) {
+        compact = next;
+        for (Control button : List.of(change, all)) {
+            button.getStyleClass().remove("small");
+            if (next) {
+                button.getStyleClass().add("small");
+            }
+        }
+        selected.setVisible(!next);
+        selected.setManaged(!next);
+    }
+
+    Node machine() {
+        return machine;
+    }
+
+    private void show() {
         StitchPlan plan = designs.planProperty().get();
         if (plan == null || plan.blocks().isEmpty()) {
             picked.getChildren().clear();
-            all.getChildren().clear();
+            notes.getChildren().clear();
+            machine.getChildren().clear();
             return;
         }
         // The controls stay where they are, so the keyboard focus doesn't get lost after a change.
         if (picked.getChildren().isEmpty()) {
-            picked.getChildren().addAll(pickedTitle, selected, change, noColors);
-            all.getChildren().addAll(allTitle, matching, reset, machine);
+            picked.getChildren().addAll(buttons, selected);
+            notes.getChildren().addAll(status, noColors);
         }
         boolean dst = designs.design()
                 .map(design -> design.name().toLowerCase(Locale.ROOT).endsWith(".dst"))
@@ -132,16 +143,18 @@ final class RecolorSection {
         int block = designs.selectedBlockProperty().get();
         boolean none = plan == null || block == DesignViewModel.NO_BLOCK || block >= plan.blocks().size();
         change.setDisable(none);
+        change.setTooltip(null);
         if (none) {
             change.setAccessibleText(null);
             selected.getChildren().setAll(ThreadViews.wrapped(
-                    "Choose a part in the strip below to change its thread.", "hint"));
+                    "Choose a part in the list or on the timeline to change its thread.", "hint"));
             return;
         }
         ThreadColor thread = plan.blocks().get(block).thread();
-        HBox row = ThreadViews.row(thread, "Part " + (block + 1) + ": " + ThreadStripArea.threadName(thread));
+        HBox row = ThreadViews.row(thread, "Part " + (block + 1) + ": " + DesignFactsViewModel.threadName(thread));
         selected.getChildren().setAll(row);
         change.setAccessibleText("Change thread of part " + (block + 1) + ", " + ThreadViews.spoken(thread));
+        change.setTooltip(new Tooltip("Part " + (block + 1) + ": " + ThreadViews.spoken(thread)));
     }
 
     /** Lists the threads that the machine will show clearly different from the chosen ones. */
@@ -170,10 +183,16 @@ final class RecolorSection {
         }
     }
 
+    /** The menu of what concerns all threads, with an entry for each chart to match to. */
     private void showCharts() {
-        List<ThreadChart> choices = choices();
-        charts.getItems().setAll(choices);
-        charts.setValue(choices.getLast());
+        all.getItems().clear();
+        for (ThreadChart chart : choices()) {
+            MenuItem match = new MenuItem("Match all to " + chart.name() + "…");
+            match.setMnemonicParsing(false);
+            match.setOnAction(_ -> previewMatch(chart));
+            all.getItems().add(match);
+        }
+        all.getItems().addAll(importList, new SeparatorMenuItem(), reset);
     }
 
     private List<ThreadChart> choices() {
@@ -212,10 +231,9 @@ final class RecolorSection {
         return dialog;
     }
 
-    private void previewMatch() {
+    private void previewMatch(ThreadChart chart) {
         StitchPlan plan = designs.planProperty().get();
-        ThreadChart chart = charts.getValue();
-        if (plan == null || chart == null) {
+        if (plan == null) {
             return;
         }
         ChartMatch.of(plan, chart).ifPresentOrElse(suggestion -> {

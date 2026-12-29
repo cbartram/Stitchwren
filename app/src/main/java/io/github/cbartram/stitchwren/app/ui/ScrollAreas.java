@@ -3,6 +3,7 @@ package io.github.cbartram.stitchwren.app.ui;
 
 import javafx.application.Platform;
 import javafx.geometry.Bounds;
+import javafx.geometry.Orientation;
 import javafx.scene.Node;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.layout.Region;
@@ -39,12 +40,29 @@ final class ScrollAreas {
 
     /**
      * The area as it is while there is room for all of it. When there isn't, it scrolls, so that none of it covers
-     * what is below.
+     * what is below. It asks for as much height as its content has at its width.
      */
     static ScrollPane whenShort(Region content) {
-        ScrollPane pane = new ScrollPane(content);
+        // A scroll pane asks for the height of its content without a width, which counts every wrapped text as a line.
+        ScrollPane pane = new ScrollPane(content) {
+            @Override
+            public Orientation getContentBias() {
+                return Orientation.HORIZONTAL;
+            }
+
+            @Override
+            protected double computePrefHeight(double width) {
+                double inner = width < 0 ? -1 : width - snappedLeftInset() - snappedRightInset();
+                return snappedTopInset() + content.prefHeight(inner) + snappedBottomInset();
+            }
+        };
+        // The skin of a scroll pane keeps a change of its content to itself, so the pane asks for its new height here.
+        content.needsLayoutProperty().addListener((_, _, needed) -> {
+            if (needed) {
+                pane.requestLayout();
+            }
+        });
         pane.setFitToWidth(true);
-        pane.setFitToHeight(true);
         pane.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
         pane.setFocusTraversable(false);
         pane.getStyleClass().add("when-short");

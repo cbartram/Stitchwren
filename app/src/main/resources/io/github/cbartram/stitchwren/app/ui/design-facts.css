@@ -6,7 +6,8 @@
     -fx-font-weight: bold;
 }
 
-.thread-list:focused {
+.thread-list:focused,
+.threads-tab .thread-list:focused {
     -fx-border-color: -color-accent-emphasis;
     -fx-border-width: 2;
 }

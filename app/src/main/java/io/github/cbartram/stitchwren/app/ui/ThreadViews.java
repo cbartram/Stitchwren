@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package io.github.cbartram.stitchwren.app.ui;
 
+import io.github.cbartram.stitchwren.app.model.DesignFactsViewModel;
 import io.github.cbartram.stitchwren.core.ThreadColor;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonBar;
@@ -47,7 +48,7 @@ final class ThreadViews {
 
     /** The name, and the brand and number when there are any. This is also what a screen reader says. */
     static String spoken(ThreadColor thread) {
-        String name = ThreadStripArea.threadName(thread);
+        String name = DesignFactsViewModel.threadName(thread);
         String number = number(thread);
         return number.isEmpty() ? name : name + ", " + number;
     }

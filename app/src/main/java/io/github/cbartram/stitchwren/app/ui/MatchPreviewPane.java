@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package io.github.cbartram.stitchwren.app.ui;
 
+import io.github.cbartram.stitchwren.app.model.DesignFactsViewModel;
 import io.github.cbartram.stitchwren.app.recolor.ChartMatch;
 import io.github.cbartram.stitchwren.app.recolor.ColorDifference;
 import io.github.cbartram.stitchwren.app.recolor.Recolor;
@@ -72,8 +73,8 @@ final class MatchPreviewPane extends VBox {
                 return;
             }
             VBox box = new VBox(ThreadViews.wrapped(blocks(row), "thread-detail"),
-                    ThreadViews.row(row.from(), "Before: " + ThreadStripArea.threadName(row.from())),
-                    ThreadViews.row(row.to(), "After: " + ThreadStripArea.threadName(row.to())));
+                    ThreadViews.row(row.from(), "Before: " + DesignFactsViewModel.threadName(row.from())),
+                    ThreadViews.row(row.to(), "After: " + DesignFactsViewModel.threadName(row.to())));
             box.getStyleClass().add("recolor-group");
             List<String> notes = notes(row);
             notes.forEach(note -> box.getChildren().add(ThreadViews.wrapped(note, "thread-detail")));
