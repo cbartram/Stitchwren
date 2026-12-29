@@ -139,6 +139,8 @@ then sew it on fresh fabric.
 | Did it stop once for the color change? | |
 
 ## Test 10: T10_SAME, four combined lines in one color
+Tests 10 and 11 are ready to download, with their own short instructions, in [sewing-tests](sewing-tests/README.md).
+
 Four designs, each a short line, combined with "Fewer thread changes", and a fifth line below them. The machine sews
 all of it without a stop. The file asks it to cut the thread after each of the first four lines. The four upper lines
 have the small stitches at both ends that the app adds, which hold the thread. The lower line has none, on purpose.
