@@ -38,6 +38,11 @@ record Steps(long minX, long minY, long maxX, long maxY) {
         return axis == Axis.X ? maxX : maxY;
     }
 
+    Steps shifted(Axis axis, long by) {
+        return axis == Axis.X ? new Steps(minX + by, minY, maxX + by, maxY)
+                : new Steps(minX, minY + by, maxX, maxY + by);
+    }
+
     Bounds toBounds() {
         return new Bounds(minX / 10.0, minY / 10.0, maxX / 10.0, maxY / 10.0);
     }

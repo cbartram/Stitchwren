@@ -7,8 +7,10 @@ import static org.assertj.core.api.Assertions.within;
 import io.github.cbartram.stitchwren.core.Bounds;
 import io.github.cbartram.stitchwren.core.Transform;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
+import java.util.stream.IntStream;
 import net.jqwik.api.Arbitrary;
 import net.jqwik.api.Example;
 import net.jqwik.api.ForAll;
@@ -47,22 +49,80 @@ class AlignTest {
             assertThat(Align.distribute(selection, axis)).isEqualTo(selection.stream().map(Placed::transform).toList());
             return;
         }
-        Comparator<Bounds> byMiddle = Comparator.comparingDouble(area -> middle(area, axis));
-        List<Placed> sorted = selection.stream().sorted(Comparator.comparing(Placed::bounds, byMiddle)).toList();
+        List<Transform> transforms = Align.distribute(selection, axis);
+        List<Placed> spaced = placed(selection, transforms);
+        List<Bounds> before = selection.stream().map(Placed::bounds).toList();
+        List<Bounds> after = spaced.stream().map(Placed::bounds).toList();
 
-        List<Placed> spaced = placed(sorted, Align.distribute(sorted, axis));
-
-        List<Double> gaps = new ArrayList<>();
-        for (int i = 1; i < spaced.size(); i++) {
-            Bounds before = spaced.get(i - 1).bounds();
-            Bounds after = spaced.get(i).bounds();
-            gaps.add(axis == Axis.X ? after.minX() - before.maxX() : after.minY() - before.maxY());
+        List<Bounds> lying = after.stream()
+                .sorted(Comparator.<Bounds>comparingDouble(area -> low(area, axis))
+                        .thenComparingDouble(area -> high(area, axis)))
+                .toList();
+        List<Long> gaps = new ArrayList<>();
+        for (int i = 1; i < lying.size(); i++) {
+            gaps.add(Math.round((low(lying.get(i), axis) - high(lying.get(i - 1), axis)) * 10));
         }
-        assertThat(gaps.stream().mapToDouble(Double::doubleValue).max().orElseThrow()
-                - gaps.stream().mapToDouble(Double::doubleValue).min().orElseThrow()).isLessThan(0.101);
-        assertThat(spaced.getFirst()).isEqualTo(sorted.getFirst());
-        assertThat(spaced.getLast()).isEqualTo(sorted.getLast());
-        assertThat(Align.distribute(spaced, axis)).isEqualTo(spaced.stream().map(Placed::transform).toList());
+        assertThat(Collections.min(gaps)).isNotNegative();
+        assertThat(Collections.max(gaps) - Collections.min(gaps)).isLessThanOrEqualTo(1);
+
+        for (int i = 0; i < selection.size(); i++) {
+            for (int j = 0; j < selection.size(); j++) {
+                if (middle(before.get(i), axis) < middle(before.get(j), axis)) {
+                    assertThat(middle(after.get(i), axis)).isLessThanOrEqualTo(middle(after.get(j), axis));
+                }
+            }
+        }
+
+        Comparator<Bounds> byMiddle = Comparator.comparingLong(area -> middle(area, axis));
+        Comparator<Bounds> bySize = Comparator.comparingLong(
+                area -> Math.round((high(area, axis) - low(area, axis)) * 10));
+        // Designs that lie alike along the axis are told apart by where they lie the other way.
+        Axis other = axis == Axis.X ? Axis.Y : Axis.X;
+        Comparator<Bounds> beside = Comparator.<Bounds>comparingDouble(area -> low(area, other))
+                .thenComparingDouble(area -> high(area, other));
+        Bounds first = Collections.min(before, byMiddle.thenComparing(bySize.reversed()).thenComparing(beside));
+        Bounds last = Collections.max(before, byMiddle.thenComparing(bySize).thenComparing(beside));
+        assertThat(low(lying.getFirst(), axis)).isEqualTo(low(first, axis));
+        assertThat(high(lying.getLast(), axis)).isEqualTo(high(last, axis));
+        assertThat(after).contains(first, last);
+        // The outer two keep their transform itself, and not only the step that it rounds to.
+        for (Bounds outer : List.of(first, last)) {
+            assertThat(IntStream.range(0, before.size())).anyMatch(i -> before.get(i).equals(outer)
+                    && transforms.get(i).equals(selection.get(i).transform()));
+        }
+
+        assertThat(Align.distribute(spaced, axis)).isEqualTo(transforms);
+        List<Placed> backwards = selection.reversed();
+        assertThat(Align.canDistribute(backwards, axis)).isTrue();
+        assertThat(placed(backwards, Align.distribute(backwards, axis)).stream().map(Placed::bounds).toList())
+                .containsExactlyInAnyOrderElementsOf(after);
+    }
+
+    @Example
+    void ofDesignsWithTheSameMiddleTheWidestIsTheOuterOne() {
+        Placed narrow = Designs.box(9, 0, 11, 5);
+        Placed wide = Designs.box(0, 10, 20, 15);
+        Placed far = Designs.box(22, 20, 24, 25);
+
+        for (List<Placed> designs : List.of(List.of(narrow, wide, far), List.of(wide, narrow, far))) {
+            assertThat(Align.canDistribute(designs, Axis.X)).isTrue();
+            List<Placed> spaced = placed(designs, Align.distribute(designs, Axis.X));
+
+            assertThat(spaced).extracting(design -> design.bounds().minX()).containsExactlyInAnyOrder(0.0, 20.0, 22.0);
+            assertThat(spaced).contains(wide, far);
+        }
+    }
+
+    @Example
+    void aDesignThatWouldHaveToMoveFartherThanOneMayIsNotDistributed() {
+        List<Placed> designs = new ArrayList<>();
+        for (double x : new double[] {2500, 2510, 2600}) {
+            Placed design = Designs.box(0, 0, 5, 5);
+            designs.add(design.with(design.transform().movedTo(x, 0)));
+        }
+
+        assertThat(Align.canDistribute(designs, Axis.X)).isFalse();
+        assertThat(Align.distribute(designs, Axis.X)).isEqualTo(designs.stream().map(Placed::transform).toList());
     }
 
     @Example
@@ -104,8 +164,17 @@ class AlignTest {
         return next;
     }
 
-    private static double middle(Bounds area, Axis axis) {
-        return axis == Axis.X ? area.minX() + area.maxX() : area.minY() + area.maxY();
+    /** Twice the middle, in steps. */
+    private static long middle(Bounds area, Axis axis) {
+        return Math.round(low(area, axis) * 10) + Math.round(high(area, axis) * 10);
+    }
+
+    private static double low(Bounds area, Axis axis) {
+        return axis == Axis.X ? area.minX() : area.minY();
+    }
+
+    private static double high(Bounds area, Axis axis) {
+        return axis == Axis.X ? area.maxX() : area.maxY();
     }
 
     private static double line(Bounds area, Alignment alignment) {

@@ -3,8 +3,10 @@ package io.github.cbartram.stitchwren.engine.arrange;
 
 import io.github.cbartram.stitchwren.core.Transform;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Optional;
 import java.util.stream.IntStream;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
@@ -43,56 +45,83 @@ public final class Align {
     }
 
     /**
-     * Whether {@link #distribute} can space these designs: at least three, and narrow enough (or low enough) to lie
-     * side by side between the outer edges of the first and the last along the axis.
+     * Whether {@link #distribute} can space these designs: at least three, narrow enough (or low enough) to lie side
+     * by side between the outer edges of the first and the last along the axis, and none that would have to move
+     * farther than a design may.
      */
     public static boolean canDistribute(List<Placed> selection, Axis axis) {
-        if (selection.size() < 3) {
-            return false;
-        }
-        List<Steps> areas = selection.stream().map(Placed::sewnSteps).toList();
-        return room(areas, order(areas, axis), axis) >= 0;
+        return spaced(selection, axis).isPresent();
     }
 
     /**
      * Spaces designs so that they lie side by side with equal gaps, to a step. The first and the last along the axis,
-     * by their middles, stay, the order stays, and doing it twice changes nothing more. Nothing changes when
-     * {@link #canDistribute} says no.
+     * by their middles, stay, the order stays, and doing it twice changes nothing more. Of designs with the same
+     * middle, the widest (or highest) is taken as the outer one, so the order of the list doesn't matter. Nothing
+     * changes when {@link #canDistribute} says no.
      */
     public static List<Transform> distribute(List<Placed> selection, Axis axis) {
-        List<Transform> result = new ArrayList<>(Placed.transforms(selection));
-        if (!canDistribute(selection, axis)) {
-            return List.copyOf(result);
+        return spaced(selection, axis).orElseGet(() -> Placed.transforms(selection));
+    }
+
+    /** The spaced designs, or empty when they can't be spaced. */
+    private static Optional<List<Transform>> spaced(List<Placed> selection, Axis axis) {
+        if (selection.size() < 3) {
+            return Optional.empty();
         }
         List<Steps> areas = selection.stream().map(Placed::sewnSteps).toList();
         List<Integer> order = order(areas, axis);
         int count = order.size();
-        double gap = (double) room(areas, order, axis) / (count - 1);
         long start = areas.get(order.getFirst()).min(axis);
+        long taken = areas.stream().mapToLong(area -> size(area, axis)).sum();
+        long room = areas.get(order.getLast()).max(axis) - start - taken;
+        if (room < 0) {
+            return Optional.empty();
+        }
+        double gap = (double) room / (count - 1);
+        List<Transform> result = new ArrayList<>(Placed.transforms(selection));
         long before = 0;
         for (int place = 0; place < count; place++) {
             int i = order.get(place);
             Steps area = areas.get(i);
             if (place > 0 && place < count - 1) {
                 long move = Math.round(start + before + place * gap) - area.min(axis);
-                result.set(i, moved(selection.get(i), axis, move));
+                Placed design = selection.get(i);
+                Transform next = moved(design, axis, move);
+                // The farthest move can stop a design short of its place.
+                if (!design.with(next).sewnSteps().equals(area.shifted(axis, move))) {
+                    return Optional.empty();
+                }
+                result.set(i, next);
             }
-            before += area.max(axis) - area.min(axis);
+            before += size(area, axis);
         }
-        return List.copyOf(result);
+        return Optional.of(List.copyOf(result));
     }
 
-    /** The numbers of the designs, by their middles along the axis. */
+    /**
+     * The numbers of the designs, in the order in which they are to lie. It goes by the middles, and by nothing but
+     * the areas, so that the same picture always gives the same answer.
+     */
     private static List<Integer> order(List<Steps> areas, Axis axis) {
-        return IntStream.range(0, areas.size()).boxed()
-                .sorted(Comparator.comparingLong((Integer i) -> areas.get(i).min(axis) + areas.get(i).max(axis)))
-                .toList();
+        Axis other = axis == Axis.X ? Axis.Y : Axis.X;
+        Comparator<Integer> middle = Comparator.comparingLong(i -> areas.get(i).min(axis) + areas.get(i).max(axis));
+        Comparator<Integer> size = Comparator.comparingLong(i -> size(areas.get(i), axis));
+        Comparator<Integer> beside = Comparator.<Integer>comparingLong(i -> areas.get(i).min(other))
+                .thenComparingLong(i -> areas.get(i).max(other));
+        Comparator<Integer> along = middle.thenComparing(size).thenComparing(beside);
+        List<Integer> rest = new ArrayList<>(IntStream.range(0, areas.size()).boxed().toList());
+        Integer first = Collections.min(rest, middle.thenComparing(size.reversed()).thenComparing(beside));
+        rest.remove(first);
+        Integer last = Collections.max(rest, along);
+        rest.remove(last);
+        rest.sort(along);
+        rest.addFirst(first);
+        rest.addLast(last);
+        return rest;
     }
 
-    /** What is left for the gaps, in steps. Less than 0 when the designs don't fit side by side. */
-    private static long room(List<Steps> areas, List<Integer> order, Axis axis) {
-        long taken = areas.stream().mapToLong(area -> area.max(axis) - area.min(axis)).sum();
-        return areas.get(order.getLast()).max(axis) - areas.get(order.getFirst()).min(axis) - taken;
+    private static long size(Steps area, Axis axis) {
+        return area.max(axis) - area.min(axis);
     }
 
     /**
