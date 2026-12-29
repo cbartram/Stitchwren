@@ -7,10 +7,10 @@ Only do this with a file that comes from Christian or from this project's own Gi
 
 ## Download
 Go to the [releases page](https://github.com/cbartram/Stitchwren/releases). Under the newest version, open **Assets**
-and click the file that ends in `.dmg`, such as `Stitchwren-0.4.1.dmg`. You don't need a GitHub account.
+and click the file that ends in `.dmg`, such as `Stitchwren-0.5.0.dmg`. You don't need a GitHub account.
 
-The Mac shows a different version number for the installed app, with a first number that is one higher: 0.4.1 appears
-as 1.4.1.
+The Mac shows a different version number for the installed app, with a first number that is one higher: 0.5.0 appears
+as 1.5.0.
 
 ## Install
 1. Open the downloaded `.dmg` file. A window opens with the Stitchwren app.
@@ -85,7 +85,7 @@ It says what happened. A file that ends in `.before` is the version from before,
 what the app found and can't vouch for. **Don't sew from an `.unchecked` file.**
 
 ## What to try
-This list is for version 0.4.0 and newer. The older versions on the releases page can't do all of this. It takes
+This list is for version 0.5.0 and newer. The older versions on the releases page can't do all of this. It takes
 about half an hour. Use a USB drive with nothing on it that you would miss.
 
 **The library**
@@ -149,18 +149,21 @@ about half an hour. Use a USB drive with nothing on it that you would miss.
 24. When both designs use the same thread and lie well apart, **Fewer thread changes** appears in the tab **Threads**.
     What does it say that it saves?
 25. Choose **Save project** in the File menu, close the app, and go on with the project from **Open recent**.
-26. Save both designs for the machine and sew them on scrap fabric. Nobody has reported this yet, so please look at how
-    the machine goes from one design to the other.
+26. Look at the tab **Check**. It says how many thread ends were locked with small stitches, and how many cuts were
+    added between the designs.
+27. Save both designs for the machine and sew them on scrap fabric. Nobody has reported this yet, so please look at how
+    the machine goes from one design to the other, whether an end comes loose, and whether you feel a bump. Two short
+    [sewing tests](sewing-tests/README.md) ask exactly this.
 
 **Watching how it sews**
 
-27. Click the play button at the bottom, or press Command Return. Drag the handle below the timeline. The hoop says how
+28. Click the play button at the bottom, or press Command Return. Drag the handle below the timeline. The hoop says how
     many stitches it shows, and **Show all** brings the whole design back.
-28. Try the flat threads in the **View** menu. Can you see single stitches better?
+29. Try the flat threads in the **View** menu. Can you see single stitches better?
 
 **Looks**
 
-29. Make the window small. Switch the Mac between light and dark in System Settings, Appearance. Can you still read and
+30. Make the window small. Switch the Mac between light and dark in System Settings, Appearance. Can you still read and
     reach everything?
 
 ### When something is wrong
