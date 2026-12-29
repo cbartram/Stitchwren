@@ -2,11 +2,13 @@
 package io.github.cbartram.stitchwren.files;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.github.cbartram.stitchwren.engine.document.Document;
 import io.github.cbartram.stitchwren.formats.pes.PesCodec;
 import java.io.IOException;
 import java.nio.file.AccessDeniedException;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
@@ -14,6 +16,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Stream;
@@ -374,7 +377,7 @@ class OtherProgramTest {
 
             @Override
             public void write(Path path, byte[] content) throws IOException {
-                if (path.toString().endsWith(".before")) {
+                if (path.getFileName().toString().startsWith("stitchwren-copy-")) {
                     super.write(path, Arrays.copyOf(content, 3));
                     throw new IOException("No space left on device");
                 }
@@ -406,7 +409,7 @@ class OtherProgramTest {
             assertThat(folder.resolve("rose.pes.before")).doesNotExist();
             assertThat(message).doesNotContain("rose.pes.before");
         } else {
-            assertThat(message).contains("rose.pes.before", "isn't whole");
+            assertThat(message).containsPattern("stitchwren-copy-\\S+\\.tmp").contains("isn't whole");
         }
     }
 
@@ -458,33 +461,59 @@ class OtherProgramTest {
         assertThat(seen).isEqualTo(new SaveResult.Saved(file, List.of()));
     }
 
-    @Test
-    void anEmptyFileThatCouldntBeMovedIsNotSaidToBeMoved() throws Exception {
-        Path file = folder.resolve("rose.pes");
-        Disk emptying = new FaultyDisk(FaultyDisk.Step.NONE, FaultyDisk.Trouble.DENIED) {
+    /** A drive on which the save ends at a mangled file, and moving it aside fails after putting bytes at the target. */
+    private static Disk failingToMove(Path file, byte[] atTarget) {
+        return new FaultyDisk(FaultyDisk.Step.NONE, FaultyDisk.Trouble.DENIED) {
+            @Override
+            public void moveNew(Path from, Path to) throws IOException {
+                if (!from.equals(file)) {
+                    super.moveNew(from, to);
+                    return;
+                }
+                if (atTarget != null) {
+                    Files.write(to, atTarget);
+                }
+                throw new AccessDeniedException(from.toString());
+            }
+
             @Override
             public void rename(Path from, Path to) throws IOException {
-                if (from.equals(file)) {
-                    throw new AccessDeniedException(from.toString());
-                }
                 super.rename(from, to);
-                Files.write(to, new byte[0]);
+                if (to.equals(file)) {
+                    Files.write(to, new byte[0]);
+                }
             }
         };
-
-        SaveResult result = SafeWrite.into(emptying, folder, "rose.pes", OTHER, true, SafeWrite.Agreement.ANY);
-
-        assertThat(((SaveResult.Unconfirmed) result).message()).contains("couldn't move aside")
-                .doesNotContain("is now called");
-        assertThat(folder.resolve("rose.pes.unchecked")).doesNotExist();
     }
 
     @Test
-    void whatAnotherProgramPutsInPlaceOfAKeptCopyStays() throws Exception {
+    void whatLiesAtTheTargetOfAFailedMoveStaysAndIsNamed() throws Exception {
+        Path file = folder.resolve("rose.pes");
+
+        SaveResult result = SafeWrite.into(failingToMove(file, OTHER), folder, "rose.pes", "new".getBytes(), false,
+                SafeWrite.Agreement.ANY);
+
+        assertThat(((SaveResult.Unconfirmed) result).message()).contains("rose.pes.unchecked may be there");
+        assertThat(folder.resolve("rose.pes.unchecked")).hasBinaryContent(OTHER);
+    }
+
+    @Test
+    void anEmptyFileThatCouldntBeMovedIsNotSaidToBeMoved() throws Exception {
+        Path file = folder.resolve("rose.pes");
+
+        SaveResult result = SafeWrite.into(failingToMove(file, null), folder, "rose.pes", OTHER, false,
+                SafeWrite.Agreement.ANY);
+
+        assertThat(((SaveResult.Unconfirmed) result).message()).contains("couldn't move aside")
+                .doesNotContain("is now called");
+    }
+
+    @Test
+    void whatAnotherProgramPutsUnderTheNameOfACopyAtTheLastMomentStays() throws Exception {
         Path file = folder.resolve("rose.pes");
         Path copy = folder.resolve("rose.pes.before");
         Files.write(file, OLD_DESIGN);
-        Disk replacing = new FaultyDisk(FaultyDisk.Step.NONE, FaultyDisk.Trouble.DENIED) {
+        Disk taking = new FaultyDisk(FaultyDisk.Step.NONE, FaultyDisk.Trouble.DENIED) {
             @Override
             public void rename(Path from, Path to) throws IOException {
                 super.rename(from, to);
@@ -492,19 +521,123 @@ class OtherProgramTest {
             }
 
             @Override
-            public void flush(Path path) throws IOException {
-                super.flush(path);
-                if (path.equals(copy)) {
-                    Files.write(path, OTHER);
+            public void moveNew(Path from, Path to) throws IOException {
+                if (to.equals(copy)) {
+                    Files.write(to, OTHER);
+                }
+                Disk.system().moveNew(from, to);
+            }
+        };
+
+        SaveResult result = SafeWrite.into(taking, folder, "rose.pes", "new".getBytes(), true,
+                SafeWrite.Agreement.ANY);
+
+        assertThat(((SaveResult.Unconfirmed) result).message()).contains("kept as rose.pes-2.before");
+        assertThat(copy).hasBinaryContent(OTHER);
+        assertThat(folder.resolve("rose.pes-2.before")).hasBinaryContent(OLD_DESIGN);
+    }
+
+    @Test
+    void aCopyThatWasMovedAlthoughTheDriveSaidNoIsNamedWhereItIs() throws Exception {
+        Path file = folder.resolve("rose.pes");
+        Files.write(file, OLD_DESIGN);
+        Disk denying = new FaultyDisk(FaultyDisk.Step.NONE, FaultyDisk.Trouble.DENIED) {
+            @Override
+            public void rename(Path from, Path to) throws IOException {
+                super.rename(from, to);
+                if (to.equals(file)) {
+                    Files.write(to, new byte[] {1});
+                }
+            }
+
+            @Override
+            public void moveNew(Path from, Path to) throws IOException {
+                super.moveNew(from, to);
+                if (to.toString().endsWith(".before")) {
+                    throw new IOException("The network name is no longer available");
                 }
             }
         };
 
-        SaveResult result = SafeWrite.into(replacing, folder, "rose.pes", "new".getBytes(), true,
+        SaveResult result = SafeWrite.into(denying, folder, "rose.pes", "new".getBytes(), true,
                 SafeWrite.Agreement.ANY);
 
-        assertThat(((SaveResult.Unconfirmed) result).message()).contains("rose.pes.before", "isn't whole");
-        assertThat(copy).hasBinaryContent(OTHER);
+        assertThat(((SaveResult.Unconfirmed) result).message()).contains("kept as rose.pes.before.")
+                .doesNotContain("stitchwren-copy", "whole");
+    }
+
+    @Test
+    void aWholeCopyThatIsHeldIsSaidToBeUnchecked() throws Exception {
+        Path file = folder.resolve("rose.pes");
+        Files.write(file, OLD_DESIGN);
+        Disk holding = new FaultyDisk(FaultyDisk.Step.NONE, FaultyDisk.Trouble.DENIED) {
+            private final Set<Path> held = new HashSet<>();
+
+            @Override
+            public void rename(Path from, Path to) throws IOException {
+                super.rename(from, to);
+                held.add(to);
+            }
+
+            @Override
+            public byte[] read(Path path, int limit) throws IOException {
+                if (held.contains(path)) {
+                    throw new AccessDeniedException(path.toString());
+                }
+                return super.read(path, limit);
+            }
+
+            @Override
+            public void pause(long millis) {
+            }
+        };
+
+        SaveResult result = SafeWrite.into(holding, folder, "rose.pes", OTHER, true, SafeWrite.Agreement.ANY);
+
+        assertThat(((SaveResult.Unconfirmed) result).message())
+                .contains("written as rose.pes.before, and it couldn't be checked yet")
+                .doesNotContain("may not be whole");
+        assertThat(folder.resolve("rose.pes.before")).hasBinaryContent(OLD_DESIGN);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"true", "false"})
+    void aHiddenFileIsOnlyNamedWhenItIsThere(boolean there) throws Exception {
+        Path companion = folder.resolve("._rose.pes");
+        if (there) {
+            Files.write(companion, new byte[] {0x00, 0x05, 0x16, 0x07});
+        }
+        Disk faulty = new FaultyDisk(FaultyDisk.Step.NONE, FaultyDisk.Trouble.DENIED) {
+            @Override
+            public Kind kind(Path path) throws IOException {
+                if (!there && path.getFileName().toString().startsWith("._")) {
+                    throw new IOException("Input/output error");
+                }
+                return super.kind(path);
+            }
+
+            @Override
+            public void delete(Path path) throws IOException {
+                if (path.equals(companion)) {
+                    throw new AccessDeniedException(path.toString());
+                }
+                super.delete(path);
+            }
+        };
+
+        SaveResult result = SafeWrite.into(faulty, folder, "rose.pes", OTHER, false, SafeWrite.Agreement.ANY);
+
+        assertThat(((SaveResult.Saved) result).notes()).hasSize(there ? 1 : 0);
+    }
+
+    @Test
+    void theSystemNeverMovesOntoAFile() throws Exception {
+        Path from = Files.write(folder.resolve("a"), OTHER);
+        Path to = Files.write(folder.resolve("b"), OLD_DESIGN);
+
+        assertThatThrownBy(() -> Disk.system().moveNew(from, to)).isInstanceOf(FileAlreadyExistsException.class);
+        assertThat(to).hasBinaryContent(OLD_DESIGN);
+        assertThat(from).exists();
     }
 
     @Test

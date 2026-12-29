@@ -185,8 +185,10 @@ earlier saved states of that file don't count any more:
 
 The bytes from step 1 are then written from memory to `<name>.before`, unless they are what was found, or a `.before`
 file already holds the same bytes. A name that is taken gets a number. No save removes a `.before` or `.unchecked`
-file of an earlier one or writes over it, and no machine shows them as designs. A save removes only a copy that it
-made itself and couldn't write whole. The message names each file that is left.
+file of an earlier one or writes over it, and no machine shows them as designs. A copy is written to
+`stitchwren-copy-<hex>-<hex>.tmp` first and then moved to its name without replacing anything. A save removes only such
+a draft that it couldn't write whole; nothing else removes one. A copy that can't be read back yet is said to be written
+and not checked. The message names each file that is left.
 
 When the file can't be read in step 5, and what it replaced was what the last save wrote, no copy is made of it. So a
 file that a virus scanner or a cloud program holds for long gets one `.before`, not one per save.
@@ -205,6 +207,8 @@ What isn't guaranteed:
   to `.unchecked` by the first one.
 * FAT32 and exFAT, and some network folders, can't replace a file in one step. A drive that is pulled out during the
   rename can be left without a file under the name.
+* On a Mac and on Linux, moving a file without replacing is a look and a move. A program that makes a file under the
+  name of a copy or of `.unchecked` in between loses it. On Windows the system does both in one step.
 * Flushing asks the system to put the bytes on the drive. A drive or a server may still hold them in memory, and reading
   back may be answered from memory. Windows can't flush a folder.
 * On a Mac the hidden `._` files of the written files are removed.

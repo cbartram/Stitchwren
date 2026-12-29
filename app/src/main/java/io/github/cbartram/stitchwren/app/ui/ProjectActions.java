@@ -238,6 +238,12 @@ final class ProjectActions implements MenuSource {
                 yield answered(changedQuestion(owner, file, replace, copy), tried.and(Consent.REPLACE_CHANGED),
                         replace, copy, () -> chooseCopy(file));
             }
+            case Outcome.ChangedMeanwhile(Path file) -> {
+                ButtonType replace = action("Replace it");
+                ButtonType copy = action("Save a copy…");
+                yield answered(meanwhileQuestion(owner, file, replace, copy), tried.and(Consent.REPLACE_CHANGED),
+                        replace, copy, () -> chooseCopy(file));
+            }
             case Outcome.Unreadable(Path file) -> {
                 ButtonType replace = action("Replace it");
                 ButtonType copy = action("Save a copy…");
@@ -280,6 +286,12 @@ final class ProjectActions implements MenuSource {
         return question(owner, "The project was changed", file.getFileName() + " isn't as you left it",
                 "Another program or computer may have saved over this project, or the drive damaged it. If you "
                 + "replace it, what is in it is lost. With a copy under another name you keep both.", replace, copy);
+    }
+
+    static Alert meanwhileQuestion(Window owner, Path file, ButtonType replace, ButtonType copy) {
+        return question(owner, "The file changed", file.getFileName() + " changed while the question was open",
+                "Another program or computer may be saving to this file. If you replace it, what is in it now is "
+                + "lost. With a copy under another name you keep both.", replace, copy);
     }
 
     static Alert unreadableQuestion(Window owner, Path file, ButtonType replace, ButtonType copy) {

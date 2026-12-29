@@ -43,6 +43,8 @@ class RandomScheduleTest {
         private final List<byte[]> written = new ArrayList<>();
         /** Contents that another program replaced or deleted, or that the drive cut. */
         private final List<byte[]> notOurDoing = new ArrayList<>();
+        /** Contents that the drive cut while it said that it had written them. */
+        private final List<byte[]> silentlyCut = new ArrayList<>();
         private int calls;
         private int others;
         private int lastOther = -1;
@@ -63,6 +65,7 @@ class RandomScheduleTest {
         void nextSave() {
             written.clear();
             notOurDoing.clear();
+            silentlyCut.clear();
             made.clear();
             lastOther = -1;
             lastLook = -1;
@@ -186,6 +189,9 @@ class RandomScheduleTest {
             files.put(name(file), cut ? cut(content) : content.clone());
             if (cut && random.nextBoolean()) {
                 throw new IOException("No space left on device");
+            }
+            if (cut) {
+                silentlyCut.add(content);
             }
             end();
         }
@@ -393,7 +399,10 @@ class RandomScheduleTest {
                 assertThat(ProjectFiles.digest(old)).as(where).isEqualTo(lastWritten);
                 assertThat(drive.has(ours) || drive.excused(ours)).as("the new file, %s", where).isTrue();
             } else {
-                assertThat(drive.has(old) || drive.excused(old)).as("the old file, %s", where).isTrue();
+                // A copy that a drive cut without saying so, and then didn't let be read, can't be known to be cut.
+                boolean unchecked = message.contains("couldn't be checked yet")
+                        && drive.silentlyCut.stream().anyMatch(bytes -> Arrays.equals(bytes, old));
+                assertThat(drive.has(old) || drive.excused(old) || unchecked).as("the old file, %s", where).isTrue();
             }
         }
         for (byte[] other : drive.written) {
@@ -425,7 +434,7 @@ class RandomScheduleTest {
             assertThat(message).as("a file that nobody names, %s", where).contains(name);
             boolean whole = Arrays.equals(bytes, old) || Arrays.equals(bytes, ours);
             if (!name.endsWith(".unchecked") && !whole) {
-                assertThat(message).as(where).containsAnyOf("may not be whole", "isn't whole");
+                assertThat(message).as(where).containsAnyOf("may not be whole", "isn't whole", "couldn't be checked yet");
             }
         });
         said(drive, message, old, ours, where);

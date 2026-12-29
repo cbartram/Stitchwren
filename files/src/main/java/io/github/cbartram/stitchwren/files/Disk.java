@@ -7,6 +7,7 @@ import java.io.InterruptedIOException;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
 import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.NoSuchFileException;
@@ -55,6 +56,19 @@ public interface Disk {
 
     /** Gives a file its new name, in one step where the drive can, and replaces what has that name. */
     void rename(Path from, Path to) throws IOException;
+
+    /**
+     * Gives a file a name that nothing has. Nothing is ever replaced: where the system can't do that in one step, the
+     * look for a file and the move are two, as {@code docs/project-format.md} says.
+     *
+     * @throws java.nio.file.FileAlreadyExistsException when the name is taken
+     */
+    default void moveNew(Path from, Path to) throws IOException {
+        if (kind(to) != Kind.MISSING) {
+            throw new FileAlreadyExistsException(to.toString());
+        }
+        rename(from, to);
+    }
 
     /** Deletes a file. Nothing happens when there is none. */
     void delete(Path file) throws IOException;
@@ -158,6 +172,12 @@ public interface Disk {
                 } catch (AtomicMoveNotSupportedException e) {
                     Files.move(from, to, StandardCopyOption.REPLACE_EXISTING);
                 }
+            }
+
+            @Override
+            public void moveNew(Path from, Path to) throws IOException {
+                // Without options Java never replaces, and on Windows the system makes sure of it in one step.
+                Files.move(from, to);
             }
 
             @Override

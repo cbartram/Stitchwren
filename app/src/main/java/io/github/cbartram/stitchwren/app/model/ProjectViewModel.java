@@ -86,6 +86,10 @@ public final class ProjectViewModel {
         record ChangedSince(Path file) implements Outcome {
         }
 
+        /** The file changed while the question whether to replace it was open. */
+        record ChangedMeanwhile(Path file) implements Outcome {
+        }
+
         /** The project file was moved or deleted. */
         record Missing(Path file) implements Outcome {
         }
@@ -206,6 +210,8 @@ public final class ProjectViewModel {
             case Outcome.Saved(Path file, _) -> file.getFileName() + " was saved.";
             case Outcome.ChangedSince(Path file) -> file.getFileName()
                     + " isn't as you opened or last saved it, so nothing was saved.";
+            case Outcome.ChangedMeanwhile(Path file) -> file.getFileName()
+                    + " changed while the question was open, so nothing was saved.";
             case Outcome.Missing(Path file) -> file.getFileName()
                     + " was moved or deleted, so nothing was saved.";
             case Outcome.Unreadable(Path file) -> file.getFileName()
@@ -248,6 +254,7 @@ public final class ProjectViewModel {
             remember(target, written.outcome());
             boolean lost = !(written.outcome() instanceof Outcome.Saved) && own && !stillHolds(opened);
             boolean stopped = written.outcome() instanceof Outcome.ChangedSince
+                    || written.outcome() instanceof Outcome.ChangedMeanwhile
                     || written.outcome() instanceof Outcome.Unreadable;
             String beside = stopped ? copyName(target) : null;
             if (written.outcome() instanceof Outcome.Saved(Path saved, _)) {
@@ -318,12 +325,26 @@ public final class ProjectViewModel {
             // A yes to a question counts for the file as it was when the question came.
             String answered = consent.contains(Consent.REPLACE_CHANGED) || consent.contains(Consent.REPLACE_UNREADABLE)
                     ? asked.get(target) : null;
-            if (answered != null && !answered.isEmpty()) {
-                expected.add(answered);
-            } else if (answered != null && Files.exists(target)) {
-                return Written.not(new Outcome.ChangedSince(target));
-            }
-            if (own != null && !consent.contains(Consent.REPLACE_CHANGED)) {
+            if (answered != null) {
+                // What was asked about, or the project as the app itself knows it, which needs no question.
+                Set<String> agreed = new HashSet<>();
+                if (!answered.isEmpty()) {
+                    agreed.add(answered);
+                }
+                if (own != null) {
+                    agreed.add(own.digest());
+                    Optional.ofNullable(unconfirmed.get(target)).ifPresent(agreed::add);
+                }
+                if (Files.exists(target)) {
+                    // Read as bytes, so that a file that is no project still gets the answer that it was asked for.
+                    if (!agreed.contains(ProjectFiles.digest(disk.read(target, (int) DesignFiles.MAX_FILE_SIZE + 1)))) {
+                        return Written.not(new Outcome.ChangedMeanwhile(target));
+                    }
+                    expected.addAll(agreed);
+                } else if (!answered.isEmpty()) {
+                    return Written.not(new Outcome.Missing(target));
+                }
+            } else if (own != null && !consent.contains(Consent.REPLACE_CHANGED)) {
                 expected.add(own.digest());
                 Optional.ofNullable(unconfirmed.get(target)).ifPresent(expected::add);
                 if (!Files.exists(target)) {
@@ -348,10 +369,7 @@ public final class ProjectViewModel {
                     unconfirmed.put(target, ProjectFiles.digest(content));
                     yield new Written(new Outcome.Failed(message), "", true);
                 }
-                case SaveResult.Changed _ -> expected.isEmpty()
-                        ? Written.failed("Nothing was saved. " + name + " changed while it was being saved. Save again.")
-                        : Written.not(Files.exists(target)
-                                ? new Outcome.ChangedSince(target) : new Outcome.Missing(target));
+                case SaveResult.Changed _ -> stoppedByAChange(target, answered != null, !expected.isEmpty());
                 case SaveResult.Failed(String message) -> Written.failed(message);
                 case SaveResult.Exists(Path file) -> Written.not(new Outcome.Unreadable(file));
             };
@@ -370,11 +388,24 @@ public final class ProjectViewModel {
         }
     }
 
+    /** The outcome when the file changed between the first look of a save and its end. */
+    private static Written stoppedByAChange(Path target, boolean asked, boolean expected) {
+        if (!asked && !expected) {
+            return Written.failed("Nothing was saved. " + target.getFileName()
+                    + " changed while it was being saved. Save again.");
+        }
+        if (!Files.exists(target)) {
+            return Written.not(new Outcome.Missing(target));
+        }
+        return Written.not(asked ? new Outcome.ChangedMeanwhile(target) : new Outcome.ChangedSince(target));
+    }
+
     /** Takes note of what is at a file that the person is about to be asked about. */
     private void remember(Path target, Outcome outcome) {
         if (outcome instanceof Outcome.Saved) {
             asked.remove(target);
-        } else if (outcome instanceof Outcome.ChangedSince || outcome instanceof Outcome.Unreadable
+        } else if (outcome instanceof Outcome.ChangedSince || outcome instanceof Outcome.ChangedMeanwhile
+                || outcome instanceof Outcome.Unreadable
                 || outcome instanceof Outcome.Missing) {
             try {
                 asked.put(target, Files.exists(target)

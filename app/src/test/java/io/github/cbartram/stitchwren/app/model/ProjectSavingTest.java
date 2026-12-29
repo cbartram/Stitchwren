@@ -19,6 +19,7 @@ import io.github.cbartram.stitchwren.formats.WriteOptions;
 import io.github.cbartram.stitchwren.formats.pes.PecPalette;
 import io.github.cbartram.stitchwren.formats.pes.PesCodec;
 import java.io.IOException;
+import java.io.RandomAccessFile;
 import java.nio.file.AccessDeniedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -290,9 +291,67 @@ class ProjectSavingTest {
 
         Outcome answered = app.save(project, Consent.REPLACE_CHANGED);
 
-        assertThat(answered).isEqualTo(new Outcome.ChangedSince(project));
+        assertThat(answered).isEqualTo(new Outcome.ChangedMeanwhile(project));
         assertThat(project).hasBinaryContent(newest);
         assertThat(app.save(project, Consent.REPLACE_CHANGED)).isInstanceOf(Outcome.Saved.class);
+    }
+
+    @Test
+    void aProjectThatWasDeletedAndRestoredDuringTheQuestionIsNotAskedAboutAgain() throws Exception {
+        App app = start();
+        app.designs().open(rose);
+        app.save(project);
+        byte[] saved = Files.readAllBytes(project);
+        Files.delete(project);
+        app.recolor(20);
+        assertThat(app.save(project)).isEqualTo(new Outcome.Missing(project));
+        Files.write(project, saved);
+
+        assertThat(app.save(project, Consent.REPLACE_CHANGED)).isInstanceOf(Outcome.Saved.class);
+    }
+
+    @Test
+    void aProjectThatWasChangedBackDuringTheQuestionIsNotAskedAboutAgain() throws Exception {
+        App app = start();
+        app.designs().open(rose);
+        app.save(project);
+        byte[] saved = Files.readAllBytes(project);
+        Files.write(project, new byte[] {1});
+        app.recolor(20);
+        assertThat(app.save(project)).isEqualTo(new Outcome.ChangedSince(project));
+        Files.write(project, saved);
+
+        assertThat(app.save(project, Consent.REPLACE_CHANGED)).isInstanceOf(Outcome.Saved.class);
+    }
+
+    @Test
+    void aFileThatWasNeverOpenedIsNotSaidToDifferFromWhatWasOpened() throws Exception {
+        App app = start();
+        app.designs().open(rose);
+        Files.write(project, new byte[] {1});
+        assertThat(app.save(project)).isEqualTo(new Outcome.Unreadable(project));
+        Files.write(project, new byte[] {2});
+
+        Outcome answered = app.save(project, Consent.REPLACE_UNREADABLE);
+
+        assertThat(answered).isEqualTo(new Outcome.ChangedMeanwhile(project));
+        assertThat(ProjectViewModel.whyNot(answered)).contains("changed while the question was open")
+                .doesNotContain("opened");
+        assertThat(project).hasBinaryContent(new byte[] {2});
+    }
+
+    @Test
+    void aYesForAFileThatIsTooLargeToBeAProjectIsNotAskedForAgain() throws Exception {
+        App app = start();
+        app.designs().open(rose);
+        try (RandomAccessFile large = new RandomAccessFile(project.toFile(), "rw")) {
+            large.setLength(DesignFiles.MAX_FILE_SIZE + 1);
+        }
+        assertThat(app.save(project)).isEqualTo(new Outcome.Unreadable(project));
+
+        Outcome answered = app.save(project, Consent.REPLACE_UNREADABLE);
+
+        assertThat(((Outcome.Failed) answered).message()).contains("too large");
     }
 
     @Test
