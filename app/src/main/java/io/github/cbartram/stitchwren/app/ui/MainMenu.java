@@ -22,8 +22,9 @@ import lombok.NoArgsConstructor;
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class MainMenu {
-    static MenuBar create(Stage stage, Runnable openFile, Runnable close, Runnable quit, BooleanProperty libraryShown,
-                          BooleanProperty propertiesShown, MachineViewModel machines, List<MenuSource> sources) {
+    static MenuBar create(Stage stage, Runnable openFile, Runnable close, Runnable quit, Menu edit,
+                          BooleanProperty libraryShown, BooleanProperty propertiesShown, MachineViewModel machines,
+                          List<MenuSource> sources) {
         boolean mac = System.getProperty("os.name").startsWith("Mac");
         Menu file = new Menu("File", null,
                 item("Open…", "Shortcut+O", openFile));
@@ -52,7 +53,7 @@ final class MainMenu {
                 () -> stage.setFullScreen(!stage.isFullScreen())));
 
         Menu window = new Menu("Window", null, item("Minimize", "Shortcut+M", () -> stage.setIconified(true)));
-        MenuBar bar = new MenuBar(file, view, window);
+        MenuBar bar = new MenuBar(file, edit, view, window);
         bar.setUseSystemMenuBar(true);
         return bar;
     }

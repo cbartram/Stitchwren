@@ -221,7 +221,7 @@ class DesignBackgroundTest {
             Document with = withAnotherObject(designs.documentProperty().get());
             fault = () -> new IllegalStateException("broken on purpose");
 
-            designs.change(with);
+            designs.change("Change", with);
             finish();
 
             Document now = designs.documentProperty().get();
@@ -237,13 +237,13 @@ class DesignBackgroundTest {
         open(100);
         Document with = withAnotherObject(designs.documentProperty().get());
 
-        designs.change(with.without(with.objects().getLast().id()));
+        designs.change("Change", with.without(with.objects().getLast().id()));
 
         assertThat(designs.documentProperty().get().lastId()).isEqualTo(with.lastId());
 
-        designs.change(with.backTo(designs.documentProperty().get()));
+        designs.change("Change", with.backTo(designs.documentProperty().get()));
         move(1);
-        designs.change(withAnotherObject(designs.documentProperty().get()).backTo(with));
+        designs.change("Change", withAnotherObject(designs.documentProperty().get()).backTo(with));
 
         assertThat(designs.documentProperty().get().lastId()).isGreaterThanOrEqualTo(with.lastId());
     }
@@ -338,7 +338,7 @@ class DesignBackgroundTest {
     /** Moves the design this far to the right of where it was read. */
     private void move(double x) {
         ImportedDesign design = (ImportedDesign) designs.documentProperty().get().objects().getFirst();
-        designs.change(designs.documentProperty().get()
+        designs.change("Change", designs.documentProperty().get()
                 .with(design.withTransform(design.transform().movedTo(x, 0))));
     }
 

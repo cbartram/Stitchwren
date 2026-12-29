@@ -87,7 +87,7 @@ public final class MainWindow {
         toolBar.getStyleClass().add("tool-bar-row");
         BorderPane root = new BorderPane(content);
         root.setTop(new VBox(MainMenu.create(stage, this::chooseFile, this::close, this::quit,
-                library.shownProperty(), properties.shownProperty(), machines, menuSources), toolBar,
+                EditMenu.create(stage, designs), library.shownProperty(), properties.shownProperty(), machines, menuSources), toolBar,
                 new NoticeBar(designs, root.heightProperty())));
         Scene scene = new Scene(root, WIDTH, HEIGHT);
         scene.getStylesheets().add(MainWindow.class.getResource("main-window.css").toExternalForm());

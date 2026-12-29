@@ -80,12 +80,12 @@ class PrintViewModelTest {
         assertThat(dialog.canPrintProperty().get()).isTrue();
 
         // Taken back before its plan was there, so the plan on screen is the one of the design again.
-        large.undoFix();
-        large.undoFix();
+        large.undo();
+        large.undo();
         waiting.remove().run();
         waiting.clear();
         large.applyFix(merge, large.planProperty().get());
-        large.undoFix();
+        large.undo();
 
         assertThat(dialog.canPrintProperty().get()).isTrue();
         assertThat(dialog.messageProperty().get()).doesNotContain("Working out");

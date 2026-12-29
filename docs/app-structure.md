@@ -12,6 +12,8 @@ without a person, `SmokeRun` (`--smoke`) and `MeasureRun` (`--measure`).
 * `ui`: `MainWindow` puts together `LibraryArea`, `HoopArea`, `PropertiesArea` and `ThreadStripArea`. Each area watches
   the view models itself. `PropertiesArea` puts the pieces of `DesignFacts` and `RecolorSection` in order: what is
   done with the picked part, the checks, the list of parts, what concerns all threads, then the facts.
+  `EditMenu` is the Edit menu with undo and redo. `DesignViewModel` keeps the steps in `History`, see
+  [document-model.md](document-model.md).
   A `MenuSource` brings its own File and View menu items, so `MainMenu` doesn't change for a new one. The thread
   strip is never covered: in a short window the middle gives way, and the library scrolls.
 * `hoop`: the hoop canvas without its nodes, so it is tested without a display. `HoopView` is the position and scale

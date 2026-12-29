@@ -46,20 +46,26 @@ final class FixViews {
         });
     }
 
-    /** Takes back the last fix. It takes no room while there is none. */
+    /**
+     * Undoes the step when it was the last fix, for where the menu is out of reach. It takes no room otherwise.
+     */
     static Button undo(DesignViewModel designs) {
         Button undo = new Button();
         undo.setWrapText(true);
-        undo.setOnAction(_ -> designs.undoFix());
-        designs.fixedProperty().addListener((_, _, next) -> label(undo, next));
-        label(undo, designs.fixedProperty().get());
+        undo.setOnAction(_ -> designs.undo());
+        designs.fixedProperty().addListener(_ -> label(undo, designs));
+        designs.undoNameProperty().addListener(_ -> label(undo, designs));
+        label(undo, designs);
         return undo;
     }
 
-    private static void label(Button undo, List<String> fixed) {
-        undo.setVisible(!fixed.isEmpty());
-        undo.setManaged(!fixed.isEmpty());
-        undo.setText(fixed.isEmpty() ? "" : "Undo \"" + fixed.getLast() + "\"");
+    private static void label(Button undo, DesignViewModel designs) {
+        String step = designs.undoNameProperty().get();
+        List<String> fixed = designs.fixedProperty().get();
+        boolean fix = !fixed.isEmpty() && DesignViewModel.stepName(fixed.getLast()).equals(step);
+        undo.setVisible(fix);
+        undo.setManaged(fix);
+        undo.setText(fix ? "Undo " + step : "");
     }
 
     private static void preview(Button button, Finding finding, Fix fix, StitchPlan plan, LengthText lengths,

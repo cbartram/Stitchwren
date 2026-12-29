@@ -203,7 +203,7 @@ class ExportViewModelTest {
         assertThat(designs.applyFix(outside, export.checkedPlan())).isTrue();
         assertThat(export.canSaveProperty().get()).isTrue();
 
-        designs.undoFix();
+        designs.undo();
         assertThat(export.canSaveProperty().get()).isFalse();
     }
 

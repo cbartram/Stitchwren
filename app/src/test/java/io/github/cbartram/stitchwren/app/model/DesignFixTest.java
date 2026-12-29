@@ -66,14 +66,16 @@ class DesignFixTest {
     }
 
     @Test
-    void undoingKeepsTheColors() {
+    void fixesAndThreadsAreUndoneInTheOrderTheyWereMade() {
         designs.applyFix(finding("OUTSIDE_FIELD"), shown());
         designs.recolorBlock(0, yellow);
 
-        designs.undoFix();
+        designs.undo();
 
+        assertThat(codes()).doesNotContain("OUTSIDE_FIELD");
+        assertThat(shown().blocks().getFirst().thread()).isEqualTo(red);
+        designs.undo();
         assertThat(codes()).contains("OUTSIDE_FIELD");
-        assertThat(shown().blocks().getFirst().thread()).isEqualTo(yellow);
         assertThat(designs.fixedProperty().get()).isEmpty();
     }
 
@@ -85,8 +87,9 @@ class DesignFixTest {
         designs.recolorBlock(1, yellow);
 
         assertThat(shown().blocks()).extracting(StitchBlock::thread).containsExactly(red, yellow);
-        designs.undoFix();
-        assertThat(shown().blocks()).extracting(StitchBlock::thread).containsExactly(red, yellow, yellow);
+        designs.undo();
+        designs.undo();
+        assertThat(shown().blocks()).extracting(StitchBlock::thread).containsExactly(red, yellow, blue);
     }
 
     /** More blocks than a PES file holds, in pairs of one thread, so joining the pairs makes it fit. */
@@ -113,9 +116,10 @@ class DesignFixTest {
 
         assertThat(shown().blocks()).hasSize(150);
         assertThat(shown().blocks()).extracting(StitchBlock::thread).startsWith(red, yellow, red, blue);
-        designs.undoFix();
+        designs.undo();
+        designs.undo();
         assertThat(shown().blocks()).hasSize(300);
-        assertThat(shown().blocks()).extracting(StitchBlock::thread).startsWith(red, red, yellow, yellow, red);
+        assertThat(shown().blocks()).extracting(StitchBlock::thread).startsWith(red, red, blue, blue, red);
     }
 
     @Test

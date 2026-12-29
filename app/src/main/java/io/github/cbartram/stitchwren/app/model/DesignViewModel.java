@@ -75,10 +75,19 @@ public final class DesignViewModel {
     private Stitched asRead = Stitched.EMPTY;
     /** For each block of the shown plan, the source blocks that it is made of. */
     private List<List<BlockRef>> origins = List.of();
-    /** The document that the shown plan was worked out from. */
-    private Document shownDocument = Document.EMPTY;
+    /** The document that the shown plan was worked out from, the history at that time, and the plan itself. */
+    private State shown = new State(Document.EMPTY, History.EMPTY);
+    private Stitched shownResult = Stitched.EMPTY;
     /** The changes since then whose plan isn't there yet, the oldest first. */
-    private final Deque<Document> unshown = new ArrayDeque<>();
+    private final Deque<State> unshown = new ArrayDeque<>();
+    /** The steps that lead to and from the document. */
+    private History history = History.EMPTY;
+    /** The gesture that still takes changes, or null. */
+    private Gesture gesture;
+    private final ReadOnlyObjectWrapper<String> undoName = new ReadOnlyObjectWrapper<>(this, "undoName");
+    private final ReadOnlyObjectWrapper<String> redoName = new ReadOnlyObjectWrapper<>(this, "redoName");
+    /** The document that was last saved as a whole, or null. */
+    private Document savedDocument;
     /** Works out the plan of a document. */
     private final Function<Document, Stitched> chain;
     /** Whether the shown plan is one of an older document. */
@@ -167,13 +176,19 @@ public final class DesignViewModel {
         }
     }
 
+    /** Takes note that this whole document was saved, so that it can be opened again as it is. */
+    public void markSaved(Document saved) {
+        savedDocument = saved;
+    }
+
     /**
-     * The changes that would be lost now. There are none when the plan is as it was last saved, or as the design was
-     * read while the opened file still holds that. A save without threads counts for everything but changed threads.
+     * The changes that would be lost now. There are none when the document or its plan is as it was last saved, or as
+     * the design was read while the opened file still holds that. A save without threads counts for everything but
+     * changed threads.
      */
     public Optional<Unsaved> unsavedChanges() {
         OpenDesign open = design.get();
-        if (open == null) {
+        if (open == null || document.get().equals(savedDocument)) {
             return Optional.empty();
         }
         Stitched latest = behind ? attempt(document.get()) : null;
@@ -182,7 +197,10 @@ public final class DesignViewModel {
             return Optional.empty();
         }
         boolean replaced = open.file().equals(replacedFile);
-        if (!replaced && current.equals(open.plan())) {
+        // A file of another kind than a design can have been saved over with the whole document.
+        boolean fileAsRead = !replaced
+                && (savedDocument == null || DesignCodecs.forFileName(open.file().toString()).isPresent());
+        if (fileAsRead && current.equals(open.plan())) {
             return Optional.empty();
         }
         boolean threads = isRecolored(document.get());
@@ -199,6 +217,9 @@ public final class DesignViewModel {
         }
         if (!stitchesSaved && !replaced) {
             fixed.get().forEach(fix -> changes.add("The fix \"" + fix + "\""));
+        }
+        if (changes.isEmpty()) {
+            changes.add("The changes that you made");
         }
         return Optional.of(new Unsaved(open.name(), List.copyOf(changes)));
     }
@@ -247,16 +268,16 @@ public final class DesignViewModel {
     /** Sews one block with another thread. A number without a block changes nothing. */
     public void recolorBlock(int block, ThreadColor thread) {
         if (block >= 0 && block < blockCount()) {
-            recolor(origins.get(block), thread);
+            recolor("Change thread", origins.get(block), thread);
         }
     }
 
     /** Sews every block that now has the same thread as this one with another thread. */
     public void recolorThread(int block, ThreadColor thread) {
         if (block >= 0 && block < blockCount()) {
-            recolor(Recolor.sameThread(plan.get(), block).stream()
-                    .flatMap(same -> origins.get(same).stream())
-                    .toList(), thread);
+            List<Integer> same = Recolor.sameThread(plan.get(), block);
+            recolor(same.size() == 1 ? "Change thread" : "Change threads",
+                    same.stream().flatMap(each -> origins.get(each).stream()).toList(), thread);
         }
     }
 
@@ -270,7 +291,7 @@ public final class DesignViewModel {
                     next = next.with(imported.withThreads(layer.threads()));
                 }
             }
-            change(next);
+            change("Match threads", next);
         }
     }
 
@@ -287,15 +308,97 @@ public final class DesignViewModel {
         }
         List<Correction> fixes = new ArrayList<>(document.get().fixes());
         fixes.add(finding.fix().get().change());
-        return change(document.get().withFixes(fixes));
+        return change(stepName(finding.fix().get().label()), document.get().withFixes(fixes));
     }
 
-    /** Takes back the last fix. The chosen threads stay. */
-    public void undoFix() {
-        List<Correction> fixes = document.get().fixes();
-        if (!fixes.isEmpty()) {
-            change(document.get().withFixes(fixes.subList(0, fixes.size() - 1)));
+    /** Takes back the last step. Does nothing when there is none. */
+    public void undo() {
+        gesture = null;
+        if (!history.undo().isEmpty()) {
+            Document before = history.undo().getLast().document();
+            show(document.get().backTo(before), history.undone(document.get()));
         }
+    }
+
+    /** Makes the last undone step again. Does nothing when there is none. */
+    public void redo() {
+        gesture = null;
+        if (!history.redo().isEmpty()) {
+            Document after = history.redo().getLast().document();
+            show(document.get().backTo(after), history.redone(document.get()));
+        }
+    }
+
+    /** The name of the step that {@link #undo()} takes back, or null when there is none. */
+    public ReadOnlyObjectProperty<String> undoNameProperty() {
+        return undoName.getReadOnlyProperty();
+    }
+
+    /** The name of the step that {@link #redo()} makes again, or null when there is none. */
+    public ReadOnlyObjectProperty<String> redoNameProperty() {
+        return redoName.getReadOnlyProperty();
+    }
+
+    /**
+     * Begins one step that is made of many small changes, such as a drag. A gesture that was open is over.
+     *
+     * @param name what the step is called, such as "Move design"
+     */
+    public Gesture beginGesture(String name) {
+        // A change that still waits for its plan is kept as it is, so that it is known when it is taken back.
+        State last = unshown.peekLast();
+        gesture = new Gesture(name, last == null ? new State(document.get(), history) : last);
+        return gesture;
+    }
+
+    /**
+     * Changes that count as one step. It is over after {@link #end()} or {@link #cancel()}, and also by itself at any
+     * other change, at undo, redo, another gesture or another design. What it changed until then stays as one step, so
+     * a gesture that is never ended does no harm. A gesture that is over does nothing.
+     */
+    public final class Gesture {
+        private final String name;
+        /** The state from before the gesture, or what is left of it when its change was taken back. */
+        private State start;
+
+        private Gesture(String name, State start) {
+            this.name = name;
+            this.start = start;
+        }
+
+        /**
+         * Takes over the next state. Back at the state from before the gesture, there is no step.
+         *
+         * @return false when the gesture is over, or the change couldn't be worked out
+         */
+        public boolean change(Document next) {
+            if (gesture != this) {
+                return false;
+            }
+            return show(document.get().backTo(next), next.equals(start.document())
+                    ? start.history()
+                    : start.history().record(name, start.document(), next));
+        }
+
+        /** Keeps what was changed. */
+        public void end() {
+            if (gesture == this) {
+                gesture = null;
+            }
+        }
+
+        /** Goes back to the state from before the gesture, which leaves no step. */
+        public void cancel() {
+            if (gesture == this) {
+                gesture = null;
+                show(document.get().backTo(start.document()), start.history());
+            }
+        }
+    }
+
+    /** What the step of a fix is called. A fix is named as a command, so its name is quoted. */
+    public static String stepName(String fix) {
+        return "\"" + fix + "\"";
     }
 
     /** The names of the applied fixes, the last one at the end. */
@@ -311,7 +414,7 @@ public final class DesignViewModel {
                 next = next.with(imported.withThreads(Map.of()));
             }
         }
-        change(next);
+        change("Reset threads", next);
     }
 
     /** Whether any block has another thread than it was read with. */
@@ -372,7 +475,7 @@ public final class DesignViewModel {
     }
 
     /** Sews source blocks with another thread. One whose object is gone is passed over. */
-    private void recolor(List<BlockRef> blocks, ThreadColor thread) {
+    private void recolor(String name, List<BlockRef> blocks, ThreadColor thread) {
         Map<ObjectId, List<Integer>> perObject = blocks.stream().collect(Collectors.groupingBy(BlockRef::object,
                 Collectors.mapping(BlockRef::block, Collectors.toList())));
         Document next = document.get();
@@ -383,42 +486,55 @@ public final class DesignViewModel {
                 next = next.with(imported.withThreads(layer.threads()));
             }
         }
-        change(next);
+        change(name, next);
     }
 
     /**
-     * Takes over another state of the document and works its plan out. A document that equals the one that is there
-     * changes nothing in the plan. The highest number that was given out to an object is never lost.
+     * Takes over another state of the document as one step, and works its plan out. A document that equals the one that
+     * is there is no step. The highest number that was given out to an object is never lost.
      *
+     * @param name what the step is called in the menu
      * @return false when the change couldn't be worked out, so that the design is as it was
      */
-    boolean change(Document next) {
+    boolean change(String name, Document next) {
+        gesture = null;
+        Document current = document.get();
+        return show(current.backTo(next), next.equals(current) ? history : history.record(name, current, next));
+    }
+
+    /**
+     * Shows a document and the history that belongs to it. When its plan can't be worked out, both stay as they are.
+     */
+    private boolean show(Document next, History after) {
         if (next.equals(document.get())) {
-            document.set(document.get().backTo(next));
+            history = after;
+            describe(next);
             return true;
         }
-        // Back to the design as it was opened, which gives the very same plan.
-        if (next.equals(asOpened)) {
-            take(document.get().backTo(next));
-            publish(asRead);
-            return true;
-        }
-        if (isQuick(next)) {
-            Stitched result = attempt(next);
+        Stitched result = null;
+        if (next.equals(shown.document())) {
+            result = shownResult;
+        } else if (next.equals(asOpened)) {
+            // The design as it was opened gives the very same plan.
+            result = asRead;
+        } else if (isQuick(next)) {
+            result = attempt(next);
             if (result == null) {
                 // What is there stays, and the numbers of the failed change stay taken.
                 document.set(next.backTo(document.get()));
                 reportFault();
                 return false;
             }
-            take(document.get().backTo(next));
-            publish(result);
-            return true;
         }
-        unshown.addLast(next);
-        long request = take(document.get().backTo(next));
-        working.set(true);
-        workOut(next, request);
+        history = after;
+        long request = take(next);
+        if (result != null) {
+            publish(result);
+        } else {
+            unshown.addLast(new State(next, after));
+            working.set(true);
+            workOut(next, request);
+        }
         return true;
     }
 
@@ -479,6 +595,8 @@ public final class DesignViewModel {
         document.set(next);
         recolored.set(isRecolored(next));
         fixed.set(next.fixes().stream().map(Fix::label).toList());
+        undoName.set(history.undo().isEmpty() ? null : history.undo().getLast().name());
+        redoName.set(history.redo().isEmpty() ? null : history.redo().getLast().name());
     }
 
     /**
@@ -486,16 +604,21 @@ public final class DesignViewModel {
      * out now.
      */
     private void takeBack() {
-        unshown.pollLast();
+        State failed = unshown.pollLast();
         reportFault();
-        Document previous = unshown.peekLast();
+        State previous = unshown.peekLast();
+        if (gesture != null && gesture.start == failed) {
+            gesture.start = previous == null ? shown : previous;
+        }
         if (previous == null) {
             latestPlan++;
             behind = false;
-            describe(document.get().backTo(shownDocument));
+            history = shown.history();
+            describe(document.get().backTo(shown.document()));
             working.set(false);
         } else {
-            workOut(previous, take(document.get().backTo(previous)));
+            history = previous.history();
+            workOut(previous.document(), take(document.get().backTo(previous.document())));
         }
     }
 
@@ -509,13 +632,24 @@ public final class DesignViewModel {
                 .anyMatch(object -> object instanceof ImportedDesign imported && !imported.threads().isEmpty());
     }
 
-    /** Shows the plan of the document that is there now. Who listens to the plan finds it up to date. */
+    /**
+     * Shows the plan of the document that is there now. Who listens to the plan finds it up to date. The selection stays
+     * on the part that is made of the same source blocks, and nothing is selected when there is none.
+     */
     private void publish(Stitched result) {
         unshown.clear();
         behind = false;
-        shownDocument = document.get();
+        shown = new State(document.get(), history);
+        shownResult = result;
+        int before = selectedBlock.get();
+        int picked = before == NO_BLOCK ? NO_BLOCK : result.origins().indexOf(origins.get(before));
         origins = result.origins();
+        // First where the plan that is there has that block too, so that nobody sees the selection jump.
+        if (picked < blockCount()) {
+            selectedBlock.set(picked);
+        }
         showPlan(result.plan());
+        selectedBlock.set(picked);
         working.set(false);
     }
 
@@ -547,6 +681,9 @@ public final class DesignViewModel {
                 selectedBlock.set(NO_BLOCK);
                 asOpened = Document.EMPTY.add(source, read.plan());
                 asRead = chain.apply(asOpened);
+                savedDocument = null;
+                history = History.EMPTY;
+                gesture = null;
                 latestPlan++;
                 behind = true;
                 describe(asOpened);
@@ -614,6 +751,10 @@ public final class DesignViewModel {
         }
         String text = Character.toUpperCase(message.charAt(0)) + message.substring(1);
         return text.endsWith(".") ? text : text + ".";
+    }
+
+    /** A document, and the steps that lead to and from it. */
+    private record State(Document document, History history) {
     }
 
     private sealed interface Result {

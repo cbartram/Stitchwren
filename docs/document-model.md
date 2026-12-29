@@ -91,16 +91,25 @@ dragged or typed. It has to keep handles and number fields inside them, so that 
 there. An older result never replaces a newer one. A change whose plan can't be worked out is taken back, and the
 changes before it stay.
 
+## Undo and redo
+
+* Every change goes through `DesignViewModel.change` with a name, which the Edit menu shows. A document that equals the
+  one that is there is no step. Opening a design empties the history.
+* `History` keeps documents, never plans. A step that is undone or redone goes through the same path as a change, with
+  `backTo`, so its plan is worked out again.
+* Each change that waits for its plan holds the history that belongs to it. When a plan fails, document and history go
+  back together, so a failed change, undo or redo leaves everything as it was.
+* A drag is one step through `beginGesture(name)`, which gives a `Gesture` with `change`, `end` and `cancel`. Any other
+  change, undo, redo or another design ends it, and from then on it does nothing. When the change it
+  began with is taken back, it starts from what is left.
+* `History.bytes` estimates what only the history holds: thread maps, fixes, and the sources and file bytes of objects
+  that the shown document no longer has. Above 64 MB the oldest steps go, and the newest always stays.
+* The selected block follows its `Stitched.origins` to the new plan. When no block has the same ones, nothing is
+  selected.
+* `markSaved(document)` takes note of a save of the whole document. `saved` takes note of a design file, which holds a
+  plan.
+
 ## For what comes next
-
-### Undo (#21)
-
-* The history belongs inside `DesignViewModel.change`, with a name for each step. Watching `documentProperty` is not
-  enough: it also changes when a design is opened and when a failed change is taken back.
-* A step only counts once its plan is there. `change` returns false for one that failed at once, and `takeBack`
-  removes one that failed in the background.
-* Undo hands `change` the result of `document.backTo(older)`, never the older document itself, so ids stay unique.
-* `change` is package private today. Documents share their sources and file bytes, so each step is small.
 
 ### Arranging (#22)
 
@@ -108,7 +117,8 @@ changes before it stay.
 * A `FitInField` correction puts everything back into the middle, so it hides a move and also the finding "outside of
   the field". After a turn or another scale its name can be wrong too: "Center it" then shrinks, or does nothing at
   all. It has to be removed on every change of a transform, not only on a move.
-* `unsavedChanges` lists threads and fixes, and knows nothing of moves. A move alone gives an empty list today.
+* `unsavedChanges` lists threads and fixes, and knows nothing of moves. A move alone gives the line "The changes that
+  you made".
 * The facts, the suggested name, the question about a save that replaced the opened file and the note about DST all
   expect one file.
 * A calculation that was overtaken is skipped if it hasn't started, but one that runs isn't cancelled. That matters

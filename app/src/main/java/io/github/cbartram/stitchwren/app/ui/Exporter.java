@@ -104,12 +104,7 @@ final class Exporter implements MenuSource {
         save.setOnAction(_ -> show());
         save.disableProperty().bind(designs.planProperty().isNull());
 
-        MenuItem undo = new MenuItem("Undo the last fix");
-        undo.setAccelerator(KeyCombination.valueOf("Shortcut+Z"));
-        undo.setOnAction(_ -> designs.undoFix());
-        undo.setDisable(true);
-        designs.fixedProperty().addListener((_, _, fixed) -> undo.setDisable(fixed.isEmpty()));
-        return List.of(save, undo);
+        return List.of(save);
     }
 
     /** Whether the app may close now. While a save, an eject or a send runs, its dialog comes to the front instead. */
