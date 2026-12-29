@@ -204,7 +204,7 @@ class MainWindowTest {
         Timeline.Bar bar = FxToolkit.run(() -> window.only(Timeline.Bar.class));
 
         window.run(() -> {
-            double x = (bar.lies().start(4) + bar.lies().end(4)) / 2;
+            double x = bar.localToScene((bar.lies().start(4) + bar.lies().end(4)) / 2, 10).getX();
             Event.fireEvent(bar, new MouseEvent(MouseEvent.MOUSE_PRESSED, x, 10, x, 10, MouseButton.PRIMARY, 1,
                     false, false, false, false, true, false, false, true, false, false, new PickResult(bar, x, 10)));
         });

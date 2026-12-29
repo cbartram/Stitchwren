@@ -13,6 +13,8 @@ import io.github.cbartram.stitchwren.app.hoop.WheelSettings;
 import io.github.cbartram.stitchwren.app.model.DesignViewModel;
 import io.github.cbartram.stitchwren.app.model.MachineViewModel;
 import io.github.cbartram.stitchwren.app.settings.SettingsStore;
+import io.github.cbartram.stitchwren.app.watch.SewnScheduler;
+import io.github.cbartram.stitchwren.app.watch.WatchViewModel;
 import io.github.cbartram.stitchwren.core.ObjectId;
 import io.github.cbartram.stitchwren.core.StitchPlan;
 import io.github.cbartram.stitchwren.core.Transform;
@@ -26,14 +28,17 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Properties;
 import java.util.Set;
 import javafx.animation.AnimationTimer;
 import javafx.animation.PauseTransition;
 import javafx.application.Platform;
+import javafx.beans.property.BooleanProperty;
 import javafx.beans.property.ReadOnlyBooleanProperty;
 import javafx.beans.property.ReadOnlyBooleanWrapper;
 import javafx.beans.property.ReadOnlyObjectProperty;
 import javafx.beans.property.ReadOnlyObjectWrapper;
+import javafx.beans.property.SimpleBooleanProperty;
 import javafx.beans.value.ChangeListener;
 import javafx.beans.value.ObservableValue;
 import javafx.event.EventHandler;
@@ -43,11 +48,13 @@ import javafx.scene.Cursor;
 import javafx.scene.Group;
 import javafx.scene.Node;
 import javafx.scene.Scene;
+import javafx.scene.control.CheckMenuItem;
 import javafx.scene.control.Label;
 import javafx.scene.control.Menu;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.RadioMenuItem;
 import javafx.scene.control.SeparatorMenuItem;
+import javafx.scene.control.TextInputControl;
 import javafx.scene.control.ToggleGroup;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
@@ -65,6 +72,7 @@ import javafx.scene.layout.Region;
 import javafx.scene.paint.Color;
 import javafx.scene.shape.Rectangle;
 import javafx.stage.Screen;
+import javafx.stage.Stage;
 import javafx.stage.Window;
 import javafx.util.Duration;
 
@@ -88,6 +96,10 @@ final class HoopArea extends Region implements MenuSource {
     private static final double STEP = 1.25;
     private static final double WHEEL_ZOOM = 1.0025;
     private static final double ARROW_PIXELS = 50;
+    /** Narrower than this, what lies on the hoop keeps closer to its edge. */
+    private static final double SMALL_HOOP = 400;
+    private static final String VIEW = "view";
+    private static final String FLAT = "flat";
 
     private final DesignViewModel designs;
     private final MachineViewModel machines;
@@ -96,6 +108,7 @@ final class HoopArea extends Region implements MenuSource {
     /** Holds one {@link ImageView} for each tile on screen. */
     private final Group tileViews = new Group();
     private final Rectangle clip = new Rectangle();
+    private final Rectangle sewnClip = new Rectangle();
     private final Outlines outlines;
     private final Arranger arranger;
     private final DragOverlay overlay = new DragOverlay(this::invalidate);
@@ -104,6 +117,31 @@ final class HoopArea extends Region implements MenuSource {
     private final Label warning = new Label();
     private final Set<KeyCode> heldArrows = EnumSet.noneOf(KeyCode.class);
     private final ReadOnlyBooleanWrapper settled = new ReadOnlyBooleanWrapper(this, "settled", true);
+    private final WatchViewModel watch;
+    private final SewnLayer sewn = new SewnLayer(() -> paint(), this::watchFailed);
+    /** Whether the picture part way couldn't be drawn, which the hoop says. */
+    private boolean cantWatch;
+    private final WatchBanner banner;
+    private final BooleanProperty flat = new SimpleBooleanProperty(this, "flat");
+    /** Moves a playing design on by the time that passed. */
+    private final AnimationTimer clock = new AnimationTimer() {
+        private long last;
+
+        @Override
+        public void start() {
+            last = 0;
+            super.start();
+        }
+
+        @Override
+        public void handle(long now) {
+            if (last != 0) {
+                watch.tick((now - last) / 1e9);
+            }
+            last = now;
+        }
+    };
+    private final ObservableValue<Boolean> windowIconified;
     private boolean spaceHeld;
     /** The button that began what the mouse does, or null. */
     private MouseButton held;
@@ -152,6 +190,10 @@ final class HoopArea extends Region implements MenuSource {
         this.designs = designs;
         this.machines = machines;
         this.dark = dark;
+        // Before the listeners below, so that they find the whole design shown after a change.
+        this.watch = new WatchViewModel(designs.planProperty(), designs.documentProperty());
+        this.banner = new WatchBanner(watch, this::requestFocus);
+        flat.set(Boolean.parseBoolean(store.load(VIEW).getProperty(FLAT)));
         getStyleClass().add("hoop");
         getStylesheets().add(HoopArea.class.getResource("hoop.css").toExternalForm());
         message.getStyleClass().add("hoop-message");
@@ -174,7 +216,10 @@ final class HoopArea extends Region implements MenuSource {
         warning.setManaged(false);
         warning.setVisible(false);
         frames.setClip(new Rectangle());
-        getChildren().addAll(fabric, tileViews, overlay, frames, focusRing, message, warning);
+        sewn.setManaged(false);
+        sewnClip.setManaged(false);
+        sewn.setClip(sewnClip);
+        getChildren().addAll(fabric, tileViews, sewn, overlay, frames, focusRing, message, warning, banner);
         setMinSize(0, 0);
         setFocusTraversable(true);
         start();
@@ -204,12 +249,29 @@ final class HoopArea extends Region implements MenuSource {
 
         designs.planProperty().addListener(_ -> {
             cantDraw = false;
+            cantWatch = false;
             showDesign();
         });
         designs.selectedBlockProperty().addListener(_ -> showDesign());
         designs.loadingProperty().addListener(_ -> updateMessage());
         machines.machineProperty().addListener(_ -> showDesign());
         dark.addListener(_ -> showDesign());
+        flat.addListener(_ -> showDesign());
+        watch.shownProperty().addListener(_ -> invalidate());
+        watch.positionProperty().addListener(_ -> {
+            if (cantWatch && watch.watching()) {
+                cantWatch = false;
+                updateMessage();
+            }
+            invalidate();
+        });
+        watch.directionProperty().addListener((_, _, direction) -> {
+            if (direction == WatchViewModel.Direction.STOPPED) {
+                clock.stop();
+            } else {
+                clock.start();
+            }
+        });
         settle.setOnFinished(_ -> stopZooming());
         connectInput();
 
@@ -237,9 +299,22 @@ final class HoopArea extends Region implements MenuSource {
                 scene.addEventFilter(MouseEvent.MOUSE_PRESSED, scenePresses);
             }
         });
+        // Nothing plays in a window that nobody can see.
+        windowIconified = sceneProperty().flatMap(Scene::windowProperty)
+                .flatMap(window -> window instanceof Stage stage ? stage.iconifiedProperty() : null);
+        windowIconified.addListener((_, _, iconified) -> {
+            if (Boolean.TRUE.equals(iconified)) {
+                watch.stop();
+            }
+        });
         windowFocused = sceneProperty().flatMap(Scene::windowProperty).flatMap(Window::focusedProperty);
         windowFocused.addListener(windowFocus);
         updateMessage();
+    }
+
+    /** How far the design that the hoop shows is sewn. */
+    WatchViewModel watch() {
+        return watch;
     }
 
     /** The plan in the picture on screen, or null when it shows no design. */
@@ -278,7 +353,14 @@ final class HoopArea extends Region implements MenuSource {
                 item("Zoom out", "Shortcut+Minus", () -> zoomStep(1 / STEP)),
                 item("Whole hoop", "Shortcut+0", this::showWholeHoop),
                 item("Real size", "Shortcut+1", this::showRealSize),
-                wheelMenu());
+                wheelMenu(),
+                flatItem());
+    }
+
+    private CheckMenuItem flatItem() {
+        CheckMenuItem item = new CheckMenuItem("Flat threads");
+        item.selectedProperty().bindBidirectional(flat);
+        return item;
     }
 
     private Menu wheelMenu() {
@@ -308,6 +390,9 @@ final class HoopArea extends Region implements MenuSource {
     /** Remembers what the wheel does for the next start. */
     void saveSettings(SettingsStore store) throws IOException {
         wheelSettings.save(store);
+        Properties view = store.load(VIEW);
+        view.setProperty(FLAT, Boolean.toString(flat.get()));
+        store.save(VIEW, view);
     }
 
     /** Where the view is, or null after the window closed. */
@@ -332,6 +417,9 @@ final class HoopArea extends Region implements MenuSource {
                 height);
         warning.autosize();
         warning.relocate(Math.rint((getWidth() - warning.getWidth()) / 2), 12);
+        showBanner();
+        sewnClip.setWidth(getWidth());
+        sewnClip.setHeight(getHeight());
         if (fabric.getWidth() != getWidth() || fabric.getHeight() != getHeight()) {
             for (Node clipped : new Node[] {overlay, frames}) {
                 ((Rectangle) clipped.getClip()).setWidth(getWidth());
@@ -360,13 +448,16 @@ final class HoopArea extends Region implements MenuSource {
         showDesign();
     }
 
-    /** Stops the threads and lets go of the tiles and the design. */
-    private void release() {
+    /** Stops the threads and lets go of the tiles and the design. Runs when the window hides, and a test calls it. */
+    void release() {
         if (tiles == null) {
             return;
         }
         painter.stop();
         settle.stop();
+        watch.stop();
+        clock.stop();
+        sewn.close();
         tiles.close();
         tiles = null;
         model = null;
@@ -380,7 +471,8 @@ final class HoopArea extends Region implements MenuSource {
             return;
         }
         model.show(designs.design().orElse(null), designs.planProperty().get(),
-                designs.selectedBlockProperty().get(), machines.field(), dark.get() ? DARK_FABRIC : LIGHT_FABRIC);
+                designs.selectedBlockProperty().get(), machines.field(), dark.get() ? DARK_FABRIC : LIGHT_FABRIC,
+                flat.get());
         // A newly opened design has no picture yet.
         drawnPlan.set(model.drawnPlan());
         updateMessage();
@@ -392,6 +484,8 @@ final class HoopArea extends Region implements MenuSource {
         String text = null;
         if (designs.loadingProperty().get()) {
             text = "Opening…";
+        } else if (cantWatch) {
+            text = "The design can't be shown part way, so all of it is shown.";
         } else if (cantDraw) {
             text = "This layout can't be shown. It may lie too far from the hoop center.";
         } else if (plan == null) {
@@ -429,8 +523,46 @@ final class HoopArea extends Region implements MenuSource {
             updateMessage();
         }
         drawnPlan.set(model.drawnPlan());
+        showSewn(picture.fabric(), ratio);
         showArranging(picture.complete() || picture.failed());
         return picture.sharp();
+    }
+
+    private void watchFailed() {
+        cantWatch = true;
+        watch.showAll();
+        updateMessage();
+    }
+
+    /** As wide as its words, and never wider than the hoop. It lies on the hoop and moves nothing. */
+    private void showBanner() {
+        double margin = getWidth() < SMALL_HOOP ? 6 : 12;
+        double wide = banner.update(Math.max(0, getWidth() - 2 * margin));
+        banner.resizeRelocate(margin, margin, wide, banner.prefHeight(wide));
+    }
+
+    /** Whether there is a next thread that the banner has no room for. */
+    ReadOnlyBooleanProperty nextThreadElsewhereProperty() {
+        return banner.threadElsewhereProperty();
+    }
+
+    /** While only a part is sewn, its picture covers the one of the whole design. */
+    private void showSewn(int shownFabric, double ratio) {
+        StitchPlan plan = designs.planProperty().get();
+        if (watch.watching()) {
+            int plain = dark.get() ? DARK_FABRIC : LIGHT_FABRIC;
+            HoopView view = model.view();
+            sewn.show(new SewnScheduler.Look(plan, view.scale() * ratio, machines.field(), plain, flat.get()),
+                    watch.order(), watch.position(), view, ratio, getWidth(), getHeight(), zooming);
+            if (sewn.showsPicture()) {
+                watch.showed(sewn.stitches());
+            }
+            fabric.setFill(Color.rgb(plain >> 16 & 0xFF, plain >> 8 & 0xFF, plain & 0xFF));
+        } else {
+            sewn.close();
+        }
+        tileViews.setVisible(!sewn.showsPicture());
+        showBanner();
     }
 
     /** Puts the tiles on screen. The views are used again, so that a moving picture makes no new nodes. */
@@ -465,6 +597,10 @@ final class HoopArea extends Region implements MenuSource {
     private void showArranging(boolean complete) {
         HoopView view = model.view();
         Arranger.Live live = arranger.live().orElse(null);
+        if (live != null) {
+            // Designs are moved as a whole.
+            watch.showAll();
+        }
         frames.show(pickedFrames(), arranger.hasHandles(), live == null ? List.of() : live.guides(), view,
                 getWidth(), getHeight());
         String outside = live == null ? ""
@@ -496,7 +632,7 @@ final class HoopArea extends Region implements MenuSource {
         return new DragLayers.Request(refit.isEmpty() ? document : document.withTransforms(refit), moving,
                 view.centerX(), view.centerY(), view.scale() * ratio, (int) Math.ceil(getWidth() * ratio),
                 (int) Math.ceil(getHeight() * ratio), dark.get() ? DARK_FABRIC : LIGHT_FABRIC, machines.field(),
-                designs.selectedBlockProperty().get());
+                designs.selectedBlockProperty().get(), flat.get());
     }
 
     /** Draws the pictures of a drag of the picked designs ahead. */
@@ -700,6 +836,15 @@ final class HoopArea extends Region implements MenuSource {
      */
     private void onKeyWhileChanging(KeyEvent event) {
         Arranger.Live live = arranger.live().orElse(null);
+        if (live == null && event.getCode() == KeyCode.ESCAPE && watch.watching()
+                && !(event.getTarget() instanceof TextInputControl text && NumberField.takesBack(text))) {
+            // Also the end of a press on a design that wasn't moved yet, so that no drag follows.
+            arranger.cancel();
+            heldArrows.clear();
+            watch.showAll();
+            event.consume();
+            return;
+        }
         if (live == null && !arranger.holdsDesigns()) {
             return;
         }
@@ -819,6 +964,11 @@ final class HoopArea extends Region implements MenuSource {
     private static double overlap(Rectangle2D a, Rectangle2D b) {
         return Math.max(0, Math.min(a.getMaxX(), b.getMaxX()) - Math.max(a.getMinX(), b.getMinX()))
                 * Math.max(0, Math.min(a.getMaxY(), b.getMaxY()) - Math.max(a.getMinY(), b.getMinY()));
+    }
+
+    /** How many pictures of a watched design have arrived, for the measurement of the frame rate. */
+    int sewnPictures() {
+        return sewn.frames();
     }
 
     /** The view that shows the whole hoop, for the measurement of the frame rate. */

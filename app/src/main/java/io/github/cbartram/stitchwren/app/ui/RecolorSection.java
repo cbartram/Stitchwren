@@ -11,14 +11,14 @@ import io.github.cbartram.stitchwren.app.recolor.ThreadListException;
 import io.github.cbartram.stitchwren.app.recolor.ThreadListStore;
 import io.github.cbartram.stitchwren.app.settings.SettingsStore;
 import io.github.cbartram.stitchwren.core.StitchPlan;
-import io.github.cbartram.stitchwren.engine.document.ImportedDesign;
 import io.github.cbartram.stitchwren.core.ThreadColor;
+import io.github.cbartram.stitchwren.engine.document.ImportedDesign;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import javafx.beans.InvalidationListener;
 import javafx.application.Platform;
+import javafx.beans.InvalidationListener;
 import javafx.beans.binding.Bindings;
 import javafx.scene.Node;
 import javafx.scene.control.Alert;
@@ -26,16 +26,17 @@ import javafx.scene.control.Button;
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.Control;
-import javafx.scene.control.Tooltip;
 import javafx.scene.control.Dialog;
 import javafx.scene.control.Label;
 import javafx.scene.control.MenuButton;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.SeparatorMenuItem;
+import javafx.scene.control.Tooltip;
 import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
 import javafx.stage.FileChooser;
+import javafx.stage.Window;
 
 /**
  * The recolor controls, in two parts: {@link #controls()} changes the thread of the picked part and, in a menu, matches
@@ -256,7 +257,8 @@ final class RecolorSection {
         chooser.getExtensionFilters().addAll(
                 new FileChooser.ExtensionFilter("CSV files", "*.csv", "*.CSV", "*.txt"),
                 new FileChooser.ExtensionFilter("All files", "*.*"));
-        File file = chooser.showOpenDialog(picked.getScene().getWindow());
+        Window over = picked.getScene().getWindow();
+        File file = SystemDialogs.of(over).open(chooser, over);
         if (file == null) {
             return;
         }
@@ -294,7 +296,7 @@ final class RecolorSection {
     private boolean accepted(Dialog<ButtonType> dialog, StitchPlan about) {
         InvalidationListener gone = _ -> dialog.close();
         designs.planProperty().addListener(gone);
-        boolean accepted = dialog.showAndWait()
+        boolean accepted = SystemDialogs.of(picked.getScene().getWindow()).ask(dialog)
                 .map(button -> button.getButtonData() == ButtonBar.ButtonData.OK_DONE)
                 .orElse(false);
         designs.planProperty().removeListener(gone);
@@ -313,6 +315,6 @@ final class RecolorSection {
         Label content = ThreadViews.wrapped(text);
         content.setPrefWidth(420);
         alert.getDialogPane().setContent(content);
-        alert.showAndWait();
+        SystemDialogs.of(picked.getScene().getWindow()).ask(alert);
     }
 }

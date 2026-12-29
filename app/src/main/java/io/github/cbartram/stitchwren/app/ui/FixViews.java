@@ -94,6 +94,6 @@ final class FixViews {
         question.setTitle(fix.label());
         question.setHeaderText("This is what will change");
         question.getDialogPane().setMinHeight(Region.USE_PREF_SIZE);
-        return question.showAndWait().filter(apply::equals).isPresent();
+        return SystemDialogs.of(button.getScene().getWindow()).ask(question).filter(apply::equals).isPresent();
     }
 }

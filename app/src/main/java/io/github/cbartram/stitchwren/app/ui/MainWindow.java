@@ -5,13 +5,13 @@ import io.github.cbartram.stitchwren.app.arrange.ArrangeViewModel;
 import io.github.cbartram.stitchwren.app.arrange.Outlines;
 import io.github.cbartram.stitchwren.app.model.DesignViewModel;
 import io.github.cbartram.stitchwren.app.model.DesignViewModel.ProjectOnDisk;
-import io.github.cbartram.stitchwren.files.ProjectFiles;
 import io.github.cbartram.stitchwren.app.model.MachineViewModel;
 import io.github.cbartram.stitchwren.app.model.RememberedMachines;
-import io.github.cbartram.stitchwren.app.window.WindowBounds;
 import io.github.cbartram.stitchwren.app.settings.SettingsStore;
+import io.github.cbartram.stitchwren.app.window.WindowBounds;
 import io.github.cbartram.stitchwren.app.window.WindowSettings;
 import io.github.cbartram.stitchwren.core.StitchPlan;
+import io.github.cbartram.stitchwren.files.ProjectFiles;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Path;
@@ -20,19 +20,19 @@ import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.Executor;
 import java.util.function.Consumer;
-import javafx.scene.control.MenuBar;
-import javafx.event.ActionEvent;
 import javafx.application.Platform;
 import javafx.beans.property.ReadOnlyBooleanProperty;
 import javafx.beans.property.ReadOnlyObjectProperty;
+import javafx.event.ActionEvent;
 import javafx.geometry.Rectangle2D;
 import javafx.geometry.Side;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
+import javafx.scene.control.MenuBar;
+import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
-import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.VBox;
 import javafx.stage.FileChooser;
 import javafx.stage.Screen;
@@ -67,12 +67,14 @@ public final class MainWindow {
      */
     public MainWindow(Stage stage, DesignViewModel designs, MachineViewModel machines, SettingsStore store,
                       ReadOnlyBooleanProperty dark, Executor background) {
-        this(stage, designs, machines, store, dark, background, WIDTH, HEIGHT);
+        this(stage, designs, machines, store, dark, background, WIDTH, HEIGHT, SystemDialogs.REAL);
     }
 
-    /** For a test, which lays the window out at a size of its own without showing it. */
+    /** For a test, which lays the window out at a size of its own without showing it, and shows nothing else. */
     MainWindow(Stage stage, DesignViewModel designs, MachineViewModel machines, SettingsStore store,
-               ReadOnlyBooleanProperty dark, Executor background, double width, double height) {
+               ReadOnlyBooleanProperty dark, Executor background, double width, double height,
+               SystemDialogs dialogs) {
+        stage.getProperties().put(SystemDialogs.class, dialogs);
         this.stage = stage;
         this.designs = designs;
         this.store = store;
@@ -95,7 +97,8 @@ public final class MainWindow {
         content.setRight(properties);
         // A short window takes its height from the middle, so that the timeline stays whole.
         content.setMinHeight(0);
-        content.setBottom(new Timeline(designs));
+        Timeline timeline = new Timeline(designs, hoop.watch(), hoop.nextThreadElsewhereProperty());
+        content.setBottom(timeline);
 
         // Everything that brings menu items of its own.
         RememberedMachines remembered = new RememberedMachines(store);
@@ -103,7 +106,8 @@ public final class MainWindow {
         exporter = new Exporter(stage, designs, machines, remembered, finding, background);
         TemplatePrinting printing = new TemplatePrinting(stage, designs, machines, background);
         projects = new ProjectActions(stage, designs, store);
-        List<MenuSource> menuSources = List.of(adding, projects, exporter, printing, finding, libraryArea, hoop);
+        List<MenuSource> menuSources = List.of(adding, projects, exporter, printing, finding, libraryArea, hoop,
+                timeline);
         Button saveOrSend = exporter.button();
         // The words about a saved project wrap, and never squeeze the button.
         saveOrSend.setMinWidth(Region.USE_PREF_SIZE);
@@ -186,7 +190,7 @@ public final class MainWindow {
 
     private void quit() {
         if (mayLeave()) {
-            Platform.exit();
+            SystemDialogs.of(stage).quit();
         }
     }
 
@@ -203,9 +207,12 @@ public final class MainWindow {
         return hoop.drawnPlanProperty();
     }
 
-    /** Moves the hoop canvas by itself for about half a minute, and passes on how long its frames took. */
+    /**
+     * Moves the hoop canvas and the handle of the timeline by themselves for under a minute, and passes on how long
+     * the frames took.
+     */
     public void measureDrawing(Consumer<List<String>> done) {
-        new DrawingMeasurement(hoop, done).start();
+        new DrawingMeasurement(hoop, results -> new WatchMeasurement(hoop, results, done).start()).start();
     }
 
     /** Whether the person closed the app although a save didn't end. */
@@ -271,7 +278,7 @@ public final class MainWindow {
         if (lastFolder != null && lastFolder.toFile().isDirectory()) {
             chooser.setInitialDirectory(lastFolder.toFile());
         }
-        File file = chooser.showOpenDialog(stage);
+        File file = SystemDialogs.of(stage).open(chooser, stage);
         if (file != null) {
             lastFolder = file.toPath().getParent();
             designs.open(file.toPath());

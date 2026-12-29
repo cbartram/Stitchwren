@@ -184,7 +184,7 @@ final class LibraryArea extends VBox implements MenuSource {
             if (event.getCode() == KeyCode.ESCAPE) {
                 search.clear();
                 event.consume();
-            } else if (event.getCode() == KeyCode.DOWN || event.getCode() == KeyCode.ENTER) {
+            } else if (event.getCode() == KeyCode.DOWN || event.getCode() == KeyCode.ENTER && !event.isShortcutDown()) {
                 grid.requestFocus();
                 event.consume();
             }
@@ -267,7 +267,7 @@ final class LibraryArea extends VBox implements MenuSource {
     private void chooseFolder() {
         DirectoryChooser chooser = new DirectoryChooser();
         chooser.setTitle("Add a folder to the library");
-        File folder = chooser.showDialog(getScene().getWindow());
+        File folder = SystemDialogs.of(getScene().getWindow()).folder(chooser, getScene().getWindow());
         if (folder != null) {
             library.add(folder.toPath());
         }
@@ -316,7 +316,7 @@ final class LibraryArea extends VBox implements MenuSource {
     private void showProblems() {
         Dialog<ButtonType> dialog = problemsDialog(library.problemsProperty().get());
         dialog.initOwner(getScene().getWindow());
-        dialog.showAndWait();
+        SystemDialogs.of(getScene().getWindow()).ask(dialog);
     }
 
     static Dialog<ButtonType> problemsDialog(List<FolderProblem> problems) {

@@ -213,6 +213,33 @@ final class StrokeRaster {
         return Math.min(255, above + (color * added + 127) / 255);
     }
 
+    /** What is drawn so far, as {@link #below} takes it. The array is the one of the block. */
+    int[] pixels() {
+        return pixels;
+    }
+
+    /** Puts what another block of this size holds below everything that is there, all of it at once. */
+    void below(int[] lower) {
+        for (int i = 0; i < pixels.length; i++) {
+            int under = lower[i];
+            int above = pixels[i];
+            int covered = above >>> 24;
+            if (under == 0 || covered == 255) {
+                continue;
+            }
+            if (covered == 0) {
+                pixels[i] = under;
+                continue;
+            }
+            int share = under >>> 24;
+            int added = Math.min(share, 255 - covered);
+            int red = Math.min(255, (above >> 16 & 0xFF) + ((under >> 16 & 0xFF) * added + share / 2) / share);
+            int green = Math.min(255, (above >> 8 & 0xFF) + ((under >> 8 & 0xFF) * added + share / 2) / share);
+            int blue = Math.min(255, (above & 0xFF) + ((under & 0xFF) * added + share / 2) / share);
+            pixels[i] = covered + added << 24 | red << 16 | green << 8 | blue;
+        }
+    }
+
     /**
      * Copies the block into a picture, on top of the background.
      *

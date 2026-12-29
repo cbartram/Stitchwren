@@ -18,6 +18,8 @@ public final class PlanRenderer {
      * of a thread share the same pixels, so threads are flat lines.
      */
     public static final double SHADED_FROM_PX = 2.5;
+    /** How wide a line is when flat threads are asked for. Thinner than a thread, so that neighbors stay apart. */
+    private static final double FLAT_WIDTH_MM = THREAD_WIDTH_MM / 2;
 
     private static final int FIELD_COLOR = 0x9A9A9A;
     private static final int JUMP_COLOR = 0x808080;
@@ -32,7 +34,11 @@ public final class PlanRenderer {
      * as ARGB without a conversion.
      */
     public static BufferedImage render(PreparedPlan plan, PixelArea area, RenderOptions options) {
-        return render(plan, area, options, THREAD_WIDTH_MM * area.pixelsPerMm() >= SHADED_FROM_PX);
+        return render(plan, area, options, shades(options, area.pixelsPerMm()));
+    }
+
+    static boolean shades(RenderOptions options, double pixelsPerMm) {
+        return !options.flat() && THREAD_WIDTH_MM * pixelsPerMm >= SHADED_FROM_PX;
     }
 
     static BufferedImage render(PreparedPlan plan, PixelArea area, RenderOptions options, boolean shaded) {
@@ -48,7 +54,7 @@ public final class PlanRenderer {
                 double top = ((double) area.top() + y) * samples;
                 StrokeRaster raster = new StrokeRaster(left, top, width, height);
                 drawThread(raster, plan, new Bounds(left, top, left + width, top + height),
-                        area.pixelsPerMm() * samples, options.showJumps(), shaded);
+                        area.pixelsPerMm() * samples, options, shaded);
                 options.field().ifPresent(field -> drawField(raster, field, area.pixelsPerMm(), samples));
                 raster.copyTo(picture, y * area.width() + x, area.width(), samples, options.background());
             }
@@ -57,7 +63,7 @@ public final class PlanRenderer {
     }
 
     /** Thin threads are drawn larger and then made smaller, so that their width stays true. */
-    private static int samples(double pixelsPerMm) {
+    static int samples(double pixelsPerMm) {
         int samples = 1;
         while (samples < MAX_SAMPLES && THREAD_WIDTH_MM * pixelsPerMm * samples < 2) {
             samples *= 2;
@@ -66,7 +72,7 @@ public final class PlanRenderer {
     }
 
     /** Draws the outline of the field and a small cross at the hoop center, one pixel wide. */
-    private static void drawField(StrokeRaster raster, Bounds field, double pixelsPerMm, int samples) {
+    static void drawField(StrokeRaster raster, Bounds field, double pixelsPerMm, int samples) {
         double left = middleOfPixel(field.minX() * pixelsPerMm) * samples;
         double top = middleOfPixel(field.minY() * pixelsPerMm) * samples;
         double right = middleOfPixel(field.maxX() * pixelsPerMm) * samples;
@@ -88,9 +94,8 @@ public final class PlanRenderer {
 
     /** Draws from the last stitch to the first, because the raster wants the top one first. */
     private static void drawThread(StrokeRaster raster, PreparedPlan plan, Bounds block, double scale,
-                                   boolean showJumps, boolean shaded) {
-        double radius = THREAD_WIDTH_MM / 2 * scale;
-        double reach = radius + 1;
+                                   RenderOptions options, boolean shaded) {
+        double reach = reach(scale);
         double minX = (block.minX() - reach) / scale;
         double minY = (block.minY() - reach) / scale;
         double maxX = (block.maxX() + reach) / scale;
@@ -100,23 +105,39 @@ public final class PlanRenderer {
                 continue;
             }
             for (int i = plan.chunkEnd(chunk) - 1; i >= chunk * PreparedPlan.CHUNK; i--) {
-                double fromX = plan.fromX(i) * scale;
-                double fromY = plan.fromY(i) * scale;
-                double toX = plan.toX(i) * scale;
-                double toY = plan.toY(i) * scale;
-                if (plan.loose(i)) {
-                    if (showJumps) {
-                        raster.dashed(fromX, fromY, toX, toY, LOOSE_WIDTH_MM / 2 * scale, JUMP_COLOR,
-                                DASH_MM * scale);
-                    }
-                } else if (shaded) {
-                    raster.thread(fromX, fromY, toX, toY, radius, plan.rgb(i));
-                } else {
-                    boolean goesOn = i + 1 < plan.count() && plan.continues(i + 1);
-                    raster.flatPiece(fromX, fromY, toX, toY, radius, plan.rgb(i), plan.continues(i),
-                            goesOn ? plan.toX(i + 1) * scale : toX, goesOn ? plan.toY(i + 1) * scale : toY);
-                }
+                drawPiece(raster, plan, i, plan.count(), scale, options, shaded);
             }
+        }
+    }
+
+    /** How far from its line a piece can color a pixel, in pixels of the raster. */
+    static double reach(double scale) {
+        return THREAD_WIDTH_MM / 2 * scale + 1;
+    }
+
+    /**
+     * Draws one piece below everything that is there.
+     *
+     * @param pieces how many pieces of the plan are in the picture, which says whether another one goes on from this
+     * @param scale  pixels of the raster per millimeter
+     */
+    static void drawPiece(StrokeRaster raster, PreparedPlan plan, int i, int pieces, double scale,
+                          RenderOptions options, boolean shaded) {
+        double radius = (options.flat() ? FLAT_WIDTH_MM : THREAD_WIDTH_MM) / 2 * scale;
+        double fromX = plan.fromX(i) * scale;
+        double fromY = plan.fromY(i) * scale;
+        double toX = plan.toX(i) * scale;
+        double toY = plan.toY(i) * scale;
+        if (plan.loose(i)) {
+            if (options.showJumps()) {
+                raster.dashed(fromX, fromY, toX, toY, LOOSE_WIDTH_MM / 2 * scale, JUMP_COLOR, DASH_MM * scale);
+            }
+        } else if (shaded) {
+            raster.thread(fromX, fromY, toX, toY, radius, plan.rgb(i));
+        } else {
+            boolean goesOn = i + 1 < pieces && plan.continues(i + 1);
+            raster.flatPiece(fromX, fromY, toX, toY, radius, plan.rgb(i), plan.continues(i),
+                    goesOn ? plan.toX(i + 1) * scale : toX, goesOn ? plan.toY(i + 1) * scale : toY);
         }
     }
 }

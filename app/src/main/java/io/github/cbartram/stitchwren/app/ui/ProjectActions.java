@@ -204,7 +204,7 @@ final class ProjectActions implements MenuSource {
             }
         });
         if (begun) {
-            progress.showAndWait();
+            SystemDialogs.of(owner).ask(progress);
             stopped[0] = result[0] == null;
         }
         return Optional.ofNullable(result[0]);
@@ -266,7 +266,7 @@ final class ProjectActions implements MenuSource {
     /** Asks, and gives the save that the answer stands for. */
     private Optional<Next> answered(Alert question, Next goOn, ButtonType onward, ButtonType other,
                                     Supplier<Optional<Path>> another) {
-        Optional<ButtonType> answer = question.showAndWait();
+        Optional<ButtonType> answer = SystemDialogs.of(owner).ask(question);
         if (answer.filter(onward::equals).isPresent()) {
             return Optional.of(goOn);
         }
@@ -340,7 +340,7 @@ final class ProjectActions implements MenuSource {
     }
 
     private void show(Alert.AlertType type, String header, String detail) {
-        message(owner, type, header, detail).showAndWait();
+        SystemDialogs.of(owner).ask(message(owner, type, header, detail));
     }
 
     private Optional<Path> chooseCopy(Path project) {
@@ -366,7 +366,7 @@ final class ProjectActions implements MenuSource {
                 .map(Path::toFile)
                 .filter(File::isDirectory)
                 .ifPresent(chooser::setInitialDirectory);
-        File chosen = chooser.showSaveDialog(owner);
+        File chosen = SystemDialogs.of(owner).save(chooser, owner);
         if (chosen == null) {
             return Optional.empty();
         }
@@ -374,7 +374,8 @@ final class ProjectActions implements MenuSource {
         // The chooser only asked about the name that it knew.
         if (!file.equals(chosen.toPath()) && Files.exists(file)) {
             ButtonType replace = action("Replace it");
-            if (overwriteQuestion(owner, file, replace).showAndWait().filter(replace::equals).isEmpty()) {
+            Alert overwrite = overwriteQuestion(owner, file, replace);
+            if (SystemDialogs.of(owner).ask(overwrite).filter(replace::equals).isEmpty()) {
                 return Optional.empty();
             }
         }
@@ -391,7 +392,7 @@ final class ProjectActions implements MenuSource {
             return false;
         }
         ButtonType close = action("Close anyway");
-        abandoned = closeQuestion(owner, close).showAndWait().filter(close::equals).isPresent();
+        abandoned = SystemDialogs.of(owner).ask(closeQuestion(owner, close)).filter(close::equals).isPresent();
         return abandoned;
     }
 

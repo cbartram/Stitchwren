@@ -6,9 +6,11 @@ import io.github.cbartram.stitchwren.app.model.DesignViewModel;
 import io.github.cbartram.stitchwren.core.ObjectId;
 import java.util.EnumSet;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
 import javafx.scene.Scene;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
+import javafx.scene.control.TextInputControl;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyCombination;
 import javafx.scene.input.KeyEvent;
@@ -45,6 +47,7 @@ final class NumberField extends VBox {
         field.setPrefColumnCount(6);
         field.setAccessibleText(measure.title());
         field.addEventFilter(KeyEvent.KEY_PRESSED, this::key);
+        field.getProperties().put(BooleanSupplier.class, (BooleanSupplier) this::typed);
         field.getProperties().put(NumberField.class, (Runnable) this::take);
         field.focusedProperty().addListener((_, _, focused) -> {
             if (!focused) {
@@ -68,6 +71,15 @@ final class NumberField extends VBox {
                 && focused.getProperties().get(NumberField.class) instanceof Runnable take) {
             take.run();
         }
+    }
+
+    /**
+     * Whether Escape has something to take back in a text field: what was typed into a number field and not taken, or
+     * any text in another one.
+     */
+    static boolean takesBack(TextInputControl text) {
+        return text.getProperties().get(BooleanSupplier.class) instanceof BooleanSupplier typed ? typed.getAsBoolean()
+                : !text.getText().isEmpty();
     }
 
     /**

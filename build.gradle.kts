@@ -49,6 +49,8 @@ subprojects {
         useJUnitPlatform()
         maxHeapSize = "1g"
         systemProperty("java.awt.headless", "true")
+        // The app refuses every dialog of the system, every printer and quitting, so that no test reaches the screen.
+        systemProperty("stitchwren.noSystemDialogs", "true")
         systemProperty("junit.jupiter.execution.parallel.enabled", "true")
         systemProperty("junit.jupiter.execution.parallel.mode.default", "concurrent")
     }

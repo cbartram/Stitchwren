@@ -24,7 +24,7 @@ final class DiscardQuestion {
         ButtonType discard = new ButtonType("Discard changes", ButtonBar.ButtonData.OTHER);
         ButtonType project = new ButtonType("Save project", ButtonBar.ButtonData.OTHER);
         Alert alert = create(owner, unsaved, discard, project);
-        Optional<ButtonType> answer = alert.showAndWait();
+        Optional<ButtonType> answer = SystemDialogs.of(owner).ask(alert);
         return answer.filter(discard::equals).isPresent()
                 || answer.filter(project::equals).isPresent() && save.getAsBoolean();
     }

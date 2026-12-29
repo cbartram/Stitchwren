@@ -36,6 +36,8 @@ final class TestWindow {
     private static final int TITLE_HEIGHT = 39;
 
     DesignViewModel designs;
+    /** Stands for everything that would reach the screen. */
+    final FakeDialogs dialogs = new FakeDialogs();
     private Scene scene;
     /** What the next design to open holds. */
     private StitchPlan next;
@@ -76,7 +78,7 @@ final class TestWindow {
             new MainWindow(stage, window.designs,
                     new MachineViewModel(MachineProfiles.load(MachineProfiles.DEFAULT_ID)),
                     new SettingsStore(settings), new SimpleBooleanProperty(false), background,
-                    width - BORDER_WIDTH, height - TITLE_HEIGHT);
+                    width - BORDER_WIDTH, height - TITLE_HEIGHT, window.dialogs);
             window.scene = stage.getScene();
         });
         window.layout();

@@ -28,6 +28,7 @@ public final class HoopContent {
     private final int selected;
     private final Bounds field;
     private final int fabric;
+    private final boolean flat;
     private PreparedPlan prepared;
 
     /**
@@ -35,6 +36,12 @@ public final class HoopContent {
      * @param fabric   the fabric color as 0xRRGGBB
      */
     public HoopContent(StitchPlan plan, int selected, Bounds field, int fabric) {
+        this(plan, selected, field, fabric, false);
+    }
+
+    /** @param flat whether threads are thin flat lines */
+    public HoopContent(StitchPlan plan, int selected, Bounds field, int fabric, boolean flat) {
+        this.flat = flat;
         this.plan = plan;
         this.selected = selected >= 0 && selected < plan.blocks().size() ? selected : -1;
         this.field = field;
@@ -58,7 +65,7 @@ public final class HoopContent {
     }
 
     RenderOptions options() {
-        return new RenderOptions(fabric, Optional.of(field), false);
+        return new RenderOptions(fabric, Optional.of(field), false, flat);
     }
 
     /** Made on first use, by one of the threads that draw. */

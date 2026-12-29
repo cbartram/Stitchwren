@@ -18,13 +18,16 @@ public final class PreparedPlan {
     private final float[] coordinates;
     private final int[] rgb;
     private final boolean[] loose;
+    /** The number of each piece's last stitch, counted from 1 over the whole plan. */
+    private final int[] stitch;
     private final float[] chunkBounds;
 
-    private PreparedPlan(int count, float[] coordinates, int[] rgb, boolean[] loose) {
+    private PreparedPlan(int count, float[] coordinates, int[] rgb, boolean[] loose, int[] stitch) {
         this.count = count;
         this.coordinates = coordinates;
         this.rgb = rgb;
         this.loose = loose;
+        this.stitch = stitch;
         this.chunkBounds = chunkBounds(count, coordinates);
     }
 
@@ -37,6 +40,8 @@ public final class PreparedPlan {
         float[] coordinates = new float[4 * stitches];
         int[] rgb = new int[stitches];
         boolean[] loose = new boolean[stitches];
+        int[] stitch = new int[stitches];
+        int sewn = 0;
         int count = 0;
         for (StitchBlock block : plan.blocks()) {
             Point needle = null;
@@ -44,6 +49,7 @@ public final class PreparedPlan {
             for (Command command : block.commands()) {
                 switch (command) {
                     case Command.Stitch(Point to) -> {
+                        sewn++;
                         if (needle != null) {
                             coordinates[4 * count] = (float) needle.x();
                             coordinates[4 * count + 1] = (float) needle.y();
@@ -51,6 +57,7 @@ public final class PreparedPlan {
                             coordinates[4 * count + 3] = (float) to.y();
                             rgb[count] = block.thread().rgb();
                             loose[count] = jumped;
+                            stitch[count] = sewn;
                             count++;
                         }
                         needle = to;
@@ -61,7 +68,7 @@ public final class PreparedPlan {
                 }
             }
         }
-        return new PreparedPlan(count, coordinates, rgb, loose);
+        return new PreparedPlan(count, coordinates, rgb, loose, stitch);
     }
 
     private static float[] chunkBounds(int count, float[] coordinates) {
@@ -85,9 +92,24 @@ public final class PreparedPlan {
         return bounds;
     }
 
-    /** The number of pieces of thread, each a straight line between two stitches. */
-    int count() {
+    /** How many pieces there are in the whole plan: lines from one stitch to the next, loose or not. */
+    public int count() {
         return count;
+    }
+
+    /** How many pieces are there once the first stitches of the plan are sewn. */
+    public int piecesWithin(int stitches) {
+        int low = 0;
+        int high = count;
+        while (low < high) {
+            int middle = (low + high) >>> 1;
+            if (stitch[middle] <= stitches) {
+                low = middle + 1;
+            } else {
+                high = middle;
+            }
+        }
+        return low;
     }
 
     float fromX(int piece) {

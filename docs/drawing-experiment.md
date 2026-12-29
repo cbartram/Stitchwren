@@ -92,6 +92,59 @@ screen, with 100,000 stitches and shaded threads. Other programs used about 40% 
 After a zoom the picture is sharp again within 50 ms, and within 96 to 113 ms in the maximized window. The Mac isn't
 measured yet.
 
+## Watching how it sews
+The renderer goes from the last stitch to the first, so a picture up to stitch n can't be made from the picture up to
+n + 1, and tiles of 512 pixels would all be drawn again at every step. Pictures of whole parts don't help when one
+part holds most of the design. So `SewnBlock` cuts the view into blocks of 128 pixels. Each block lists the lines that
+touch it and keeps the picture of its first 256, 512 and so on of them, without the fabric. A step then draws at most
+256 lines on top of a kept picture, and only in the blocks that the step touches, whatever the direction and the
+length of the step. Kept pictures are limited to 192 MB, and go when the whole design is shown again. The picture is
+drawn beside the thread of the window, and the newest position wins, so a slow computer shows fewer pictures and the
+window keeps its frame rate.
+
+Measured on 2026-12-29 without a window, on a Ryzen 9 5950X, with 100,000 stitches on 2880 x 1800 pixels
+(1440 x 900 at 200%). 16 pixels per millimeter is the whole design in view, 60 is close up. Each row is 120 steps:
+100 stitches forward or backward, anywhere in the design, or 55 stitches as very fast playing does in a frame. Times
+are medians, with 95% under the second number.
+
+| 30 threads | Forward | Backward | Anywhere | Playing | Kept |
+|---|---|---|---|---|---|
+| 16 px/mm | 1.1 / 1.9 ms | 1.0 / 1.5 ms | 3.4 / 7.4 ms | 0.8 / 1.5 ms | 40 MB |
+| 16 px/mm, flat | 0.7 / 1.1 ms | 0.7 / 1.1 ms | 2.8 / 3.7 ms | 0.7 / 1.1 ms | 40 MB |
+| 60 px/mm | 0.1 / 2.3 ms | 0.1 / 2.7 ms | 7.2 / 15.4 ms | 0.2 / 2.7 ms | 20 MB |
+| 60 px/mm, flat | 0.1 / 1.4 ms | 0.1 / 1.6 ms | 4.9 / 10.2 ms | 0.2 / 1.8 ms | 20 MB |
+
+| 4 threads | Forward | Backward | Anywhere | Playing |
+|---|---|---|---|---|
+| 16 px/mm | 0.9 / 1.4 ms | 0.9 / 1.4 ms | 16.8 / 22.7 ms | 0.8 / 1.6 ms |
+| 60 px/mm | 0.1 / 3.2 ms | 0.1 / 4.5 ms | 41 / 80 ms | 0.1 / 2.9 ms |
+
+The first picture after a zoom or after watching begins took 37 to 351 ms. The times leave out what JavaFX needs to
+put the blocks on screen, which `--measure` shows. To measure again:
+
+```bash
+STITCHWREN_MEASURE=1 ./gradlew :app:test --tests '*SewnMeasurementTest' --rerun -i
+```
+
+## In the app
+
+`--measure` in the packaged app on 2026-12-29, with a design of 100,000 stitches and a second one beside it for the
+drags. Windows 11, 32 processors, an RTX 4090 and a screen of 240 Hz at 150 %. Other programs kept the processors at 25
+to 78 % meanwhile, so an idle computer is faster. A screen of 60 Hz needs a frame every 16.7 ms.
+
+| Movement | 1400 x 900: frames a second, median / 95% under | Maximized: the same |
+|---|---|---|
+| Move the view, whole hoop | 240, 4.1 / 7.0 ms | 235, 4.2 / 7.0 ms |
+| Zoom in and out | 240, 4.1 / 7.0 ms | 221, 4.3 / 8.0 ms |
+| Drag a design | 165, 4.5 / 16.0 ms | 238, 4.1 / 7.0 ms |
+| Turn a design | 189, 4.3 / 15.2 ms | 199, 4.7 / 8.9 ms |
+| Resize a design | 239, 4.1 / 7.1 ms | 231, 4.2 / 6.9 ms |
+| Drag the handle of the timeline | 203, 4.6 / 7.8 ms | 114, 8.0 / 15.7 ms |
+| Jump to anywhere on the timeline | 150, 6.7 / 10.7 ms | 89, 12.6 / 16.7 ms |
+| Play very fast | 172, 4.5 / 16.1 ms | 116, 7.4 / 16.2 ms |
+
+Nobody has measured it on a Mac yet.
+
 ## Real size
 **View, Real size** takes `Screen.getDpi()` / 25.4 as the logical pixels per millimeter. What that value is was read in
 the source of JavaFX 25.0.5, not measured with a ruler:

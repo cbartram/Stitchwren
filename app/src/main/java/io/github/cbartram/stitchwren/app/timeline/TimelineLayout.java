@@ -149,6 +149,26 @@ public final class TimelineLayout {
         return Math.min(before[part] + within, stitches() - 1);
     }
 
+    /**
+     * How many stitches are sewn when the handle stands at a place: none at the left end, all of them at the right one,
+     * and in between up to the stitch that has its room there. So the part of that stitch is the part below the handle,
+     * wherever a part has any room.
+     */
+    public int positionAt(double place) {
+        if (stitches() == 0 || place <= 0) {
+            return 0;
+        }
+        return place >= edges[counts.length] ? stitches() : stitchAt(place) + 1;
+    }
+
+    /** Where the handle stands when so many stitches are sewn: in the middle of the room of the last one. */
+    public double placeOfPosition(int position) {
+        if (stitches() == 0 || position <= 0) {
+            return 0;
+        }
+        return position >= stitches() ? edges[counts.length] : placeOf(position - 1);
+    }
+
     /** The middle of the room that a stitch has on the bar. */
     public double placeOf(int stitch) {
         int index = Math.clamp(stitch, 0, Math.max(0, stitches() - 1));

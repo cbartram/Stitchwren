@@ -65,7 +65,7 @@ final class AddDesigns implements MenuSource {
         if (lastFolder != null && lastFolder.toFile().isDirectory()) {
             chooser.setInitialDirectory(lastFolder.toFile());
         }
-        List<File> files = chooser.showOpenMultipleDialog(stage);
+        List<File> files = SystemDialogs.of(stage).openSeveral(chooser, stage);
         if (files != null) {
             lastFolder = files.getFirst().toPath().getParent();
             designs.add(files.stream().map(File::toPath).toList(), arrange.placement());

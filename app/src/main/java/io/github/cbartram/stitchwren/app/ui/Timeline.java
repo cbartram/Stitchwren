@@ -5,18 +5,22 @@ import io.github.cbartram.stitchwren.app.model.DesignFactsViewModel;
 import io.github.cbartram.stitchwren.app.model.DesignViewModel;
 import io.github.cbartram.stitchwren.app.timeline.Contrast;
 import io.github.cbartram.stitchwren.app.timeline.TimelineLayout;
+import io.github.cbartram.stitchwren.app.watch.WatchViewModel;
 import io.github.cbartram.stitchwren.core.StitchBlock;
 import io.github.cbartram.stitchwren.core.StitchPlan;
 import io.github.cbartram.stitchwren.core.ThreadColor;
 import java.util.ArrayList;
 import java.util.List;
+import javafx.beans.property.ReadOnlyBooleanProperty;
 import javafx.geometry.VPos;
 import javafx.scene.AccessibleAttribute;
 import javafx.scene.AccessibleRole;
 import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.Label;
+import javafx.scene.control.MenuItem;
 import javafx.scene.control.Tooltip;
+import javafx.scene.input.KeyCombination;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
@@ -31,19 +35,22 @@ import javafx.stage.Window;
 
 /**
  * The bar along the bottom, with a segment for each part in sewing order, in the color of its thread. A click picks a
- * part, and with the keyboard on the bar the arrow keys, Home, End and Escape do. {@link TimelineLayout} says where
- * each part lies.
+ * part, and with the keyboard on the bar the arrow keys, Home, End and Escape do. Below the parts is a handle that
+ * says how far the design is sewn, and at the left are the buttons that play it, see {@link WatchViewModel}.
+ * {@link TimelineLayout} says where each part and stitch lies.
  */
-final class Timeline extends HBox {
-    static final double HEIGHT = 48;
+final class Timeline extends HBox implements MenuSource {
+    static final double HEIGHT = 56;
     /** How narrow a segment may be while the bar has room, so that it is easy to click. */
-    private static final double SMALLEST = 10;
+    static final double SMALLEST = 10;
     /** A segment this narrow is all divider and no color, so it gets none. */
     private static final double DIVIDED = 6;
     /** Neighbors of one color can only be told apart by a divider, which they get down to this width. */
     private static final double DIVIDED_ALIKE = 2;
     /** Of the words at the right end. It stays the same, so that picking a part doesn't move the segments. */
     private static final double WORDS = 170;
+    /** A timeline narrower than this leaves the name of the speed out. */
+    private static final double NARROW = 900;
 
     private final Bar bar;
     private final Label name = new Label();
@@ -51,49 +58,85 @@ final class Timeline extends HBox {
     private final VBox words = new VBox(name, count);
     private final Tooltip wordsTooltip = new Tooltip();
     private final DesignViewModel designs;
+    private final WatchViewModel watch;
+    private final PlayControls controls;
+    private final Rail rail;
+    private final ReadOnlyBooleanProperty nextThreadElsewhere;
 
-    Timeline(DesignViewModel designs) {
+    Timeline(DesignViewModel designs, WatchViewModel watch, ReadOnlyBooleanProperty nextThreadElsewhere) {
+        this.watch = watch;
+        this.nextThreadElsewhere = nextThreadElsewhere;
         getStyleClass().add("timeline");
         setMinHeight(HEIGHT);
         setPrefHeight(HEIGHT);
         setMaxHeight(HEIGHT);
         bar = new Bar(designs);
-        HBox.setHgrow(bar, Priority.ALWAYS);
+        rail = new Rail(watch);
+        VBox track = new VBox(bar, rail);
+        track.getStyleClass().add("timeline-track");
+        HBox.setHgrow(track, Priority.ALWAYS);
+        controls = new PlayControls(watch);
+        controls.compactProperty().bind(widthProperty().lessThan(NARROW));
         this.designs = designs;
         count.getStyleClass().add("hint");
         words.getStyleClass().add("timeline-words");
         words.setMinWidth(WORDS);
         words.setPrefWidth(WORDS);
         words.setMaxWidth(WORDS);
-        getChildren().addAll(bar, words);
+        getChildren().addAll(controls, track, words);
         designs.planProperty().addListener((_, _, plan) -> show(plan));
         designs.selectedBlockProperty().addListener(_ -> {
             bar.picked();
             say();
         });
+        watch.positionProperty().addListener(_ -> rail.requestLayout());
+        watch.shownProperty().addListener(_ -> say());
+        nextThreadElsewhere.addListener(_ -> say());
         show(designs.planProperty().get());
+    }
+
+    @Override
+    public List<MenuItem> viewItems() {
+        MenuItem play = new MenuItem("Play or pause sewing");
+        play.setAccelerator(KeyCombination.valueOf("Shortcut+Enter"));
+        play.setOnAction(_ -> watch.playOrPause());
+        return List.of(play);
     }
 
     private void show(StitchPlan plan) {
         words.setVisible(plan != null);
         words.setManaged(plan != null);
+        boolean sews = watch.stitches() > 0;
+        controls.setVisible(sews);
+        controls.setManaged(sews);
+        rail.setVisible(sews);
+        rail.setManaged(sews);
+        rail.requestLayout();
         bar.show(plan == null ? List.of() : plan.blocks());
         say();
     }
 
-    /** Names the picked part at the right end, and else gives the stitches of all of them. */
+    /**
+     * Names the picked part at the right end, and else gives the stitches of all of them. While only a part is shown,
+     * it says which stitch and thread are being sewn.
+     */
     private void say() {
         StitchPlan plan = designs.planProperty().get();
         if (plan == null) {
             return;
         }
-        int part = designs.selectedBlockProperty().get();
+        boolean watching = watch.shown() < watch.stitches();
+        int part = watching ? watch.order().partAt(watch.shown()) : designs.selectedBlockProperty().get();
         boolean some = part >= 0 && part < plan.blocks().size();
         name.setVisible(some);
         name.setManaged(some);
         name.setText(some ? (part + 1) + ". " + DesignFactsViewModel.threadName(plan.blocks().get(part).thread()) : "");
-        count.setText(DesignFactsViewModel.stitches(
-                some ? plan.blocks().get(part).stitchCount() : plan.stitchCount()));
+        count.setText(watching ? WatchViewModel.stitch(watch.shown()) : DesignFactsViewModel.stitches(
+                some ? plan.blocks().get(part).stitchCount() : watch.stitches()));
+        if (watching && nextThreadElsewhere.get()) {
+            watch.order().nextThread(watch.shown())
+                    .ifPresent(thread -> name.setText("Next: " + DesignFactsViewModel.threadName(thread)));
+        }
         String number = some ? ThreadViews.number(plan.blocks().get(part).thread()) : "";
         wordsTooltip.setText(name.getText() + (number.isEmpty() ? "" : ", " + number) + ", " + count.getText());
         if (some) {
@@ -235,7 +278,7 @@ final class Timeline extends HBox {
 
         @Override
         protected double computePrefHeight(double width) {
-            return HEIGHT - 8;
+            return HEIGHT - 24;
         }
 
         @Override

@@ -34,8 +34,12 @@ without a person, `SmokeRun` (`--smoke`) and `MeasureRun` (`--measure`).
   `WheelSettings` is what the person chose for the wheel, and `WheelGesture` what one scroll event does.
   `DragLayers` draws the pictures of a drag. `HoopArea` paints them and reads the gestures, with `DragOverlay` for
   the pictures and `FrameLayer` for the frames, handles and snap lines.
-* `timeline`: `TimelineLayout`, the math of the timeline without JavaFX nodes: where each part lies, and which part
-  and stitch is at a place. `Contrast` picks black or white for a number on a thread.
+* `timeline`: `TimelineLayout`, the math of the timeline without JavaFX nodes: where each part lies, which part and
+  stitch is at a place, and where the handle stands for a number of sewn stitches. `Contrast` picks black or white
+  for a number on a thread.
+* `watch`: watching how a design sews, without JavaFX nodes. `WatchViewModel` is the position, playing and what a key
+  does, `SewOrder` the plan as the machine sews it, `Playback` where playing is after some time, and `SewnScheduler`
+  draws the hoop part way through on threads of its own. See "Watch how it sews".
 * `print`: the printed template without JavaFX nodes. `TemplateLayout` places everything on the page,
   `TemplatePicture` draws the design, `PrintViewModel` is the dialog, and `PrintDevice` is what talks to printers.
 * `window`: what the window remembers between starts.
@@ -47,6 +51,41 @@ without a person, `SmokeRun` (`--smoke`) and `MeasureRun` (`--measure`).
 * `usb`: finds the USB drives of a Mac or a Windows computer and ejects them. `VolumeWatcher` lists them again and
   again while the dialog "Save or send" is open.
 
+## Watch how it sews
+The position is a number of stitches from 0 to all. At all of them, which is where every design opens, the window is
+as without watching. Below it one line on the hoop says how much is shown, with **Show all**, and Escape does the same, in a text field once the field has nothing left to take back.
+Where there is little room the words are shorter and the next thread is named at the right end of the timeline. Every
+change of the plan or the document, undo and a drag of a design put the position back. Moving and zooming the view keep
+it. The position only changes what is shown: saving, sending, printing, the checks and the facts read `planProperty`.
+
+The words follow the picture: `shownProperty` of `WatchViewModel` is what the picture on the hoop holds, and the handle
+follows `positionProperty`. When a picture can't be drawn, also for lack of memory, the whole design comes back and the
+hoop says so.
+
+The handle is on a `Rail` below the parts, so a click on a part still picks it. The part of the last sewn stitch is the
+one below the handle. A drag with Shift moves one stitch for each pixel, and stays fine until the mouse
+is released. With the keyboard on the rail the arrows step
+by one stitch (with Shift by 100), Page Up and Page Down go to the end of the previous and the next part, Home and End
+to the ends, and space plays and pauses. **View, Play or pause sewing** is Shortcut+Enter. Playing stops at the end,
+and when the window is put away or hidden. It counts the time that passed, and stops for a second at each thread change
+unless that is switched off in the menu of the speed. A screen reader hears the position when it stops or is stepped,
+and while playing only the next thread at each change.
+
+While something is watched, `SewnLayer` covers the tiles of the whole design with the blocks that `SewnScheduler`
+draws with `SewnBlock` of the `render` module, with a ring at the needle. For the part that is being sewn it also marks
+the last 20 trims with a cross and draws the last 20 jumps, also those after a trim, as thin dashed lines. More would
+cover the design and take longer to paint. The highlight of a picked part
+isn't shown then, because it changes what lies on top. The threads, the blocks and the kept pictures go when the whole
+design is shown again. See [drawing-experiment.md](drawing-experiment.md) for why and how fast.
+
+**View, Flat threads** draws the hoop, watched or not, with lines half as wide as a thread. It is kept in the settings
+`view`. Thumbnails, the printed page and saved pictures don't change.
+
+## Dialogs
+Every file and folder dialog of the system, the printer, the dialogs of the app and quitting go through
+`SystemDialogs.of(window)`. A test window gets `FakeDialogs`, and the real one refuses everything while tests run, so
+that no test reaches the screen or a printer. `SystemDialogsTest` fires every menu entry.
+
 ## Words
 One word for each thing, in everything a person reads:
 
@@ -57,7 +96,11 @@ One word for each thing, in everything a person reads:
 | part | a stretch of the layout that is sewn with one thread, numbered in sewing order (in the code: block) |
 | thread | the spool that goes on the machine, with its name and number |
 | color | how a thread looks |
-| timeline | the bar along the bottom with the parts in sewing order |
+| timeline | the bar along the bottom with the parts in sewing order, and the handle below them |
+| position | how many stitches are sewn in what the hoop shows (in the code; a person reads "Shows 1,234 of 9,900 stitches") |
+| play | shows the design being sewn, stitch after stitch, forward or backward |
+| Show all | the way back from a part of the design to the whole |
+| flat threads | thin lines without light and shadow |
 | add | puts a design into what is open |
 | open | replaces what is open |
 | duplicate | adds a design of the layout a second time (the undo step is named "Copy design") |
@@ -165,7 +208,8 @@ or when the outline of the sewing field fits one page and not the other. The new
 
 Where new features fit:
 
-* Timeline: `Timeline` reads `planProperty` and `selectedBlockProperty`, and picks with `select`.
+* Timeline: `Timeline` reads `planProperty` and `selectedBlockProperty`, and picks with `select`. It gets the
+  `WatchViewModel` from the hoop.
 * Tab "Designs": `ArrangeViewModel.Panel` is everything it shows.
 * Hoop canvas: `HoopArea` reads `planProperty` and `selectedBlockProperty`, keeps `drawnPlanProperty`, which `--smoke`
   waits for, and returns its zoom commands from `viewItems`. Another plan of the same design keeps the view.

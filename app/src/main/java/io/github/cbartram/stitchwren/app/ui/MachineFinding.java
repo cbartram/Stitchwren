@@ -81,7 +81,7 @@ final class MachineFinding implements MenuSource {
         dialog = new FindMachineDialog(over, new FindMachineViewModel(machines, memory, finder, background,
                 Platform::runLater, mac));
         try {
-            dialog.showAndWait();
+            SystemDialogs.of(over).ask(dialog);
             return new Closed(dialog.picked(), dialog.closedWithEnterDown());
         } finally {
             dialog = null;

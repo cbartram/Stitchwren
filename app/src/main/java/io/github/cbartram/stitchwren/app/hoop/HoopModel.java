@@ -45,6 +45,11 @@ public final class HoopModel<I> {
      * @param fabric   the fabric color as 0xRRGGBB
      */
     public void show(Object design, StitchPlan plan, int selected, Bounds field, int fabric) {
+        show(design, plan, selected, field, fabric, false);
+    }
+
+    /** @param flat whether threads are thin flat lines */
+    public void show(Object design, StitchPlan plan, int selected, Bounds field, int fabric, boolean flat) {
         if (design != this.design) {
             this.design = design;
             tiles.clear();
@@ -61,7 +66,7 @@ public final class HoopModel<I> {
         if (fresh) {
             opened = everything;
         }
-        content = new HoopContent(plan == null ? new StitchPlan(List.of()) : plan, selected, field, fabric);
+        content = new HoopContent(plan == null ? new StitchPlan(List.of()) : plan, selected, field, fabric, flat);
         fitAgain();
     }
 

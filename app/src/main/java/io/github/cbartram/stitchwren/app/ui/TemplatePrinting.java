@@ -60,7 +60,7 @@ final class TemplatePrinting implements MenuSource {
         }
         model.start();
         PrintDialog shown = new PrintDialog(owner, model,
-                new SystemPrintDevice(() -> dialog.getDialogPane().getScene().getWindow()));
+                SystemDialogs.of(owner).printer(() -> dialog.getDialogPane().getScene().getWindow()));
         dialog = shown;
         shown.openedWithEnter(enter.isDown());
         // The release goes to the dialog.
@@ -70,6 +70,6 @@ final class TemplatePrinting implements MenuSource {
             shown.detach();
             model.stop();
         });
-        shown.show();
+        SystemDialogs.of(owner).show(shown);
     }
 }

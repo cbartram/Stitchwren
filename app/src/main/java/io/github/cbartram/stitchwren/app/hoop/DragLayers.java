@@ -54,7 +54,13 @@ public final class DragLayers {
      * @param selected the highlighted block of the plan, or a number without a block
      */
     public record Request(Document document, Set<ObjectId> moving, double centerX, double centerY, double scale,
+                          int width, int height, int fabric, Bounds field, int selected, boolean flat) {
+
+        /** With threads that have light and shadow. */
+        public Request(Document document, Set<ObjectId> moving, double centerX, double centerY, double scale,
                           int width, int height, int fabric, Bounds field, int selected) {
+            this(document, moving, centerX, centerY, scale, width, height, fabric, field, selected, false);
+        }
     }
 
     /**
@@ -106,7 +112,8 @@ public final class DragLayers {
         if (request.selected() >= whole.plan().blocks().size()) {
             return null;
         }
-        return new Highlight(new HoopContent(whole.plan(), request.selected(), request.field(), request.fabric()),
+        return new Highlight(new HoopContent(whole.plan(), request.selected(), request.field(), request.fabric(),
+                request.flat()),
                 Set.copyOf(whole.origins().get(request.selected())), new ArrayList<>(), new ArrayList<>());
     }
 
@@ -171,7 +178,7 @@ public final class DragLayers {
     private static Layer base(Request request, StitchPlan stitches, int fabric) {
         PixelArea area = canvas(request);
         BufferedImage picture = render(PreparedPlan.of(stitches), area,
-                new RenderOptions(fabric, Optional.of(request.field()), false));
+                new RenderOptions(fabric, Optional.of(request.field()), false, request.flat()));
         return new Layer(picture, 0, 0, request.width(), request.height(), false);
     }
 
@@ -214,8 +221,10 @@ public final class DragLayers {
      */
     private static Layer clear(Request request, StitchPlan stitches, PixelArea area, boolean moves) {
         PreparedPlan plan = PreparedPlan.of(stitches);
-        BufferedImage onBlack = render(plan, area, new RenderOptions(0, Optional.empty(), false));
-        BufferedImage onWhite = render(plan, area, new RenderOptions(0xFFFFFF, Optional.empty(), false));
+        BufferedImage onBlack = render(plan, area,
+                new RenderOptions(0, Optional.empty(), false, request.flat()));
+        BufferedImage onWhite = render(plan, area,
+                new RenderOptions(0xFFFFFF, Optional.empty(), false, request.flat()));
         int[] black = pixels(onBlack);
         int[] white = pixels(onWhite);
         for (int i = 0; i < black.length; i++) {

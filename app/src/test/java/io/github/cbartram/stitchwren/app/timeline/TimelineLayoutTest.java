@@ -90,4 +90,46 @@ class TimelineLayoutTest {
                     .as(thread.name()).isGreaterThanOrEqualTo(4.5);
         }
     }
+    @Test
+    void theHandleStandsInTheRoomOfTheLastSewnStitch() {
+        TimelineLayout layout = TimelineLayout.of(new int[] {10, 1, 89}, 1000, 20);
+
+        assertThat(layout.placeOfPosition(0)).isZero();
+        assertThat(layout.placeOfPosition(10)).isBetween(layout.start(0), layout.end(0));
+        assertThat(layout.placeOfPosition(11)).isBetween(layout.start(1), layout.end(1));
+        assertThat(layout.placeOfPosition(100)).isEqualTo(1000);
+        assertThat(layout.positionAt(-5)).isZero();
+        assertThat(layout.positionAt(1000)).isEqualTo(100);
+        assertThat(layout.positionAt(1005)).isEqualTo(100);
+        for (int position = 0; position <= 100; position++) {
+            assertThat(layout.positionAt(layout.placeOfPosition(position))).isEqualTo(position);
+        }
+    }
+
+    @Test
+    void thePartOfTheLastSewnStitchIsThePartBelowTheHandleAlsoWithHundredsOfParts() {
+        int[] stitches = new int[300];
+        for (int i = 0; i < stitches.length; i++) {
+            stitches[i] = 4 + i % 30;
+        }
+        TimelineLayout layout = TimelineLayout.of(stitches, 1000, 10).snapped(1);
+
+        for (int place = 1; place < 1000; place++) {
+            int position = layout.positionAt(place);
+            int part = 0;
+            for (int before = 0; position > before + stitches[part]; part++) {
+                before += stitches[part];
+            }
+            assertThat(part).as("at %d", place).isEqualTo(layout.partAt(place));
+            assertThat(layout.partAt(layout.placeOfPosition(position))).isEqualTo(part);
+        }
+    }
+
+    @Test
+    void withoutStitchesTheHandleStaysAtTheStart() {
+        TimelineLayout layout = TimelineLayout.of(new int[0], 500, 10);
+
+        assertThat(layout.positionAt(250)).isZero();
+        assertThat(layout.placeOfPosition(3)).isZero();
+    }
 }

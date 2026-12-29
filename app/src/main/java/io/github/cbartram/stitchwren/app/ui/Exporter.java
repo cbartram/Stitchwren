@@ -179,6 +179,6 @@ final class Exporter implements MenuSource {
             shown.detach();
             model.stop();
         });
-        dialog.show();
+        SystemDialogs.of(owner).show(dialog);
     }
 }

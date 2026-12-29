@@ -6,6 +6,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import io.github.cbartram.stitchwren.app.model.ExportViewModel.Destination;
 import io.github.cbartram.stitchwren.app.model.ExportViewModel.Sent;
 import io.github.cbartram.stitchwren.app.settings.SettingsStore;
+import io.github.cbartram.stitchwren.app.watch.WatchViewModel;
+import io.github.cbartram.stitchwren.core.StitchPlan;
 import io.github.cbartram.stitchwren.engine.machine.MachineProfiles;
 import io.github.cbartram.stitchwren.files.DesignFiles;
 import io.github.cbartram.stitchwren.files.Disk;
@@ -18,6 +20,7 @@ import io.github.cbartram.stitchwren.wifi.Loopback;
 import io.github.cbartram.stitchwren.wifi.SendProgress;
 import io.github.cbartram.stitchwren.wifi.search.MachineSender;
 import java.io.IOException;
+import java.nio.ByteBuffer;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -64,6 +67,20 @@ class SendToFakeMachineTest {
         export.select(new Destination.Folder(folder));
         export.save();
         assertThat(fake.designs()).singleElement().isEqualTo(Files.readAllBytes(folder.resolve("rose.pes")));
+    }
+
+    @Test
+    void theWholeDesignArrivesWhileOnlyAPartIsWatched() throws Exception {
+        ready(Duration.ofSeconds(20));
+        WatchViewModel watch = new WatchViewModel(designs.planProperty(), designs.documentProperty());
+        watch.moveTo(watch.stitches() / 2);
+        watch.toggle(WatchViewModel.Direction.FORWARD);
+        assertThat(watch.watching()).isTrue();
+
+        send();
+
+        StitchPlan arrived = new PesCodec().read(ByteBuffer.wrap(fake.designs().getFirst())).plan();
+        assertThat(arrived.stitchCount()).isEqualTo(designs.planProperty().get().stitchCount());
     }
 
     @Test

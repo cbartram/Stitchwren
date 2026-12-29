@@ -213,3 +213,37 @@
 .drawn {
     -fx-fill: -color-fg-default;
 }
+
+.timeline-track {
+    -fx-alignment: center;
+}
+
+.play-controls {
+    -fx-alignment: center-left;
+    -fx-spacing: 4;
+}
+
+.play-controls .button {
+    -fx-min-width: 32;
+    -fx-padding: 6 8;
+}
+
+.play-icon {
+    -fx-fill: -color-fg-default;
+}
+
+.timeline-line {
+    -fx-background-color: -color-border-default;
+    -fx-background-radius: 2;
+}
+
+.timeline-sewn {
+    -fx-background-color: -color-accent-emphasis;
+    -fx-background-radius: 2;
+}
+
+.timeline-handle {
+    -fx-fill: -color-accent-emphasis;
+    -fx-stroke: -color-bg-default;
+    -fx-stroke-width: 2;
+}

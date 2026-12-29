@@ -41,3 +41,16 @@
     -fx-text-fill: white;
     -fx-font-weight: bold;
 }
+
+.watch-banner {
+    -fx-alignment: center-left;
+    -fx-background-color: -color-bg-default;
+    -fx-background-radius: 6;
+    -fx-border-color: -color-accent-emphasis;
+    -fx-border-radius: 6;
+    -fx-padding: 2 6 2 2;
+}
+
+.watch-swatch {
+    -fx-stroke: -color-fg-muted;
+}

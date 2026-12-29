@@ -42,11 +42,11 @@ import javafx.scene.control.RadioButton;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TextField;
 import javafx.scene.control.ToggleGroup;
+import javafx.scene.control.Tooltip;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.input.ScrollEvent;
-import javafx.scene.control.Tooltip;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
@@ -704,7 +704,7 @@ final class ExportDialog extends Dialog<Void> {
         leave.setAccessibleText(leave.getText() + ". " + message.getText());
         leave.setOnAction(_ -> {
             if (model.abandon()) {
-                Platform.exit();
+                SystemDialogs.of(getDialogPane().getScene().getWindow()).quit();
             }
         });
         VBox box = new VBox(8, kind, message, leave);
@@ -811,7 +811,8 @@ final class ExportDialog extends Dialog<Void> {
         if (folder != null && folder.toFile().isDirectory()) {
             chooser.setInitialDirectory(folder.toFile());
         }
-        File chosen = chooser.showDialog(getDialogPane().getScene().getWindow());
+        Window over = getDialogPane().getScene().getWindow();
+        File chosen = SystemDialogs.of(over).folder(chooser, over);
         if (chosen != null) {
             model.select(new Destination.Folder(chosen.toPath()));
         }
