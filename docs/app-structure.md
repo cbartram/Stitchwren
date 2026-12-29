@@ -8,7 +8,7 @@ without a person, `SmokeRun` (`--smoke`) and `MeasureRun` (`--measure`).
   [document-model.md](document-model.md)), the selected part, and why the last file didn't open. It also knows
   whether there are changes that weren't saved, and asks before they are lost. `DesignFactsViewModel` is the facts,
   the check and the list of parts, `ExportViewModel` the dialog "Save or send", and `MachineViewModel` the machine and the unit
-  of length.
+  of length. `ProjectViewModel` saves the open design as a project and keeps the list of the last ones.
 * `ui`: `MainWindow` puts together `LibraryArea`, `HoopArea`, `PropertiesArea` and `ThreadStripArea`. Each area watches
   the view models itself. `PropertiesArea` puts the pieces of `DesignFacts` and `RecolorSection` in order: what is
   done with the picked part, the checks, the list of parts, what concerns all threads, then the facts.
@@ -43,15 +43,21 @@ One word for each thing, in everything a person reads:
 | thread chart | the threads to choose from: Brother's, or one's own list |
 | USB drive | what is plugged into the machine |
 | Save or send… | opens the dialog that saves to a drive or a folder, and sends to the machine |
+| project | the file that keeps a design editable, ending in `.stitchwren`. See [project-format.md](project-format.md) |
 | saved | a file was written, read back and compared. Never said of a transfer |
 | accepted | the machine said that it took a design that was sent |
 
 ## Changes that aren't saved
-Changed threads and applied fixes live only in the open design. `DesignViewModel` asks before another design replaces
-it, and `MainWindow` before the window closes or the app quits, when the plan differs both from the design as read and
-from the plan that was last saved. Once a save replaced the opened file,
-only the last save counts. `ExportViewModel` tells it about each save that succeeded, and never about a send. A DST file holds no
-colors, so a DST save counts for applied fixes and not for changed threads.
+`DesignViewModel` asks before another design replaces the open one, and `MainWindow` before the window closes or the
+app quits, when something would be lost. `unsavedProperty` says the same for the mark in the title.
+
+* A design that belongs to a project file loses nothing only when the file holds the document (`markSaved`). A save for
+  the machine doesn't count. `ProjectViewModel` takes `markSaved` back when a save over the project file didn't succeed
+  and the file no longer holds what it did.
+* Without a project file nothing is lost when the plan is the one that was last saved for the machine, or the design as
+  read while the opened file still holds that. `ExportViewModel` tells it about each save that succeeded, and never
+  about a send. Once a save replaced the opened file, only the last save counts. A DST file holds no colors, so a DST
+  save counts for applied fixes and not for changed threads.
 
 ## Print a template
 `TemplatePrinting` (a `MenuSource`) opens `PrintDialog`. `PageNodes` turns a page of `TemplateLayout` into JavaFX

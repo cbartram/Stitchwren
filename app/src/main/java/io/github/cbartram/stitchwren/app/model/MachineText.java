@@ -43,14 +43,18 @@ public final class MachineText {
         return "Sent as " + fileName + ". The machine gives it another name.";
     }
 
-    static String accepted(String file, Optional<String> storedAs, boolean unsaved) {
+    /** @param project whether the design belongs to a project file, which only saving the project changes */
+    static String accepted(String file, Optional<String> storedAs, boolean unsaved, boolean project) {
         // The name comes from the network, so only a plain one is shown.
         Optional<String> known = storedAs.filter(stored -> PLAIN_NAME.matcher(stored).matches());
         String look = known.map(stored -> "On the machine, look for " + stored + " " + AMONG + ".")
                 .orElse("It has another name there, " + OTHER_NAME + " Look " + AMONG + ".");
-        String keep = unsaved
-                ? " Your changes are not on this computer. To keep them, save to a USB drive or a folder."
-                : "";
+        String keep = "";
+        if (unsaved) {
+            keep = project
+                    ? " The project doesn't have your changes. To keep them there, choose Save project."
+                    : " Your changes are not on this computer. To keep them, save to a USB drive or a folder.";
+        }
         return "The machine accepted " + file + ". " + look + " " + MAY_GO + keep;
     }
 

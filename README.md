@@ -61,6 +61,10 @@ design to the threads that you own. Your own list can come from a spreadsheet, a
 
 ![Three stitched tulips with one of them picked, so that the others fade](docs/images/threads.png)
 
+**Keep your work.** **Save project** (Command S) keeps the design in a `.stitchwren` file, so that you can go on
+with it later with everything still editable. The machine can't read a project. The library shows projects beside
+designs.
+
 **5. Get it to the machine.** Choose **Save or send…**. For a USB drive, Stitchwren reads the file back from the drive
 and compares it with your design before it says that it is saved. Then eject the drive and plug it into the machine.
 
@@ -134,6 +138,7 @@ Any [Java](https://adoptium.net/) from version 17 on can start the build. It dow
 - [Sewing checklist](docs/sewing-checklist.md): nine test files to run on the real machine
 - [How the app is put together](docs/app-structure.md)
 - [File format notes](docs/file-formats.md)
+- [Project files](docs/project-format.md)
 - [Sending over WiFi](docs/machine-wifi.md): the protocol and what is not proven yet
 - [Drawing experiment](docs/drawing-experiment.md)
 

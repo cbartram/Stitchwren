@@ -2,6 +2,7 @@
 package io.github.cbartram.stitchwren.app.library;
 
 import io.github.cbartram.stitchwren.app.settings.SettingsStore;
+import io.github.cbartram.stitchwren.files.ProjectFiles;
 import java.io.IOException;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
@@ -52,6 +53,7 @@ public final class LibraryViewModel {
     private final ReadOnlyObjectWrapper<List<FolderProblem>> problems = new ReadOnlyObjectWrapper<>(List.of());
     private final ReadOnlyObjectWrapper<List<DesignFile>> designs = new ReadOnlyObjectWrapper<>(List.of());
     private final ReadOnlyIntegerWrapper total = new ReadOnlyIntegerWrapper();
+    private final ReadOnlyIntegerWrapper projects = new ReadOnlyIntegerWrapper();
     private final ReadOnlyObjectWrapper<Scan> scan = new ReadOnlyObjectWrapper<>(Scan.DONE);
     private final StringProperty search = new SimpleStringProperty("");
     private final ObjectProperty<SortOrder> order = new SimpleObjectProperty<>(SortOrder.NAME);
@@ -130,6 +132,11 @@ public final class LibraryViewModel {
     /** The designs that match the search, in the chosen order. */
     public ReadOnlyObjectProperty<List<DesignFile>> designsProperty() {
         return designs.getReadOnlyProperty();
+    }
+
+    /** How many of the designs are projects. It is up to date when {@link #totalProperty()} changes. */
+    public ReadOnlyIntegerProperty projectsProperty() {
+        return projects.getReadOnlyProperty();
     }
 
     /** How many designs were found, whatever the search says. */
@@ -247,6 +254,7 @@ public final class LibraryViewModel {
                 .filter(design -> wanted.isEmpty() || fold(design.name()).contains(wanted))
                 .sorted(order.get().comparator())
                 .toList();
+        projects.set((int) all.values().stream().filter(design -> ProjectFiles.isProject(design.name())).count());
         total.set(all.size());
         designs.set(shown);
     }

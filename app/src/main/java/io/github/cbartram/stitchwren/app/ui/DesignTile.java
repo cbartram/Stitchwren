@@ -4,6 +4,7 @@ package io.github.cbartram.stitchwren.app.ui;
 import io.github.cbartram.stitchwren.app.library.DesignFile;
 import io.github.cbartram.stitchwren.app.library.Thumbnail;
 import io.github.cbartram.stitchwren.app.library.ThumbnailLoader;
+import io.github.cbartram.stitchwren.files.ProjectFiles;
 import javafx.css.PseudoClass;
 import javafx.geometry.Pos;
 import javafx.scene.AccessibleRole;
@@ -28,11 +29,14 @@ final class DesignTile extends VBox {
     static final double HEIGHT = PICTURE + 30;
     private static final PseudoClass SELECTED = PseudoClass.getPseudoClass("selected");
     private static final PseudoClass BROKEN = PseudoClass.getPseudoClass("broken");
+    private static final PseudoClass PROJECT = PseudoClass.getPseudoClass("project");
 
     private final ThumbnailLoader thumbnails;
     private final ImageView picture = new ImageView();
     private final Label reason = new Label();
     private final Label name = new Label();
+    /** Says in words that a card is a project. */
+    private final Label badge = new Label("Project");
     private final Tooltip tooltip = new Tooltip();
     private DesignFile design;
     private int pixels;
@@ -52,12 +56,17 @@ final class DesignTile extends VBox {
         reason.setMaxSize(PICTURE, PICTURE);
         reason.setAlignment(Pos.CENTER);
         reason.setTextAlignment(TextAlignment.CENTER);
-        StackPane frame = new StackPane(picture, reason);
+        badge.getStyleClass().add("project-badge");
+        badge.setMinWidth(USE_PREF_SIZE);
+        StackPane.setAlignment(badge, Pos.BOTTOM_CENTER);
+        StackPane frame = new StackPane(picture, reason, badge);
         frame.getStyleClass().add("design-picture");
         frame.setMinSize(PICTURE, PICTURE);
         frame.setMaxSize(PICTURE, PICTURE);
         name.getStyleClass().add("design-name");
         name.setTextOverrun(OverrunStyle.CENTER_ELLIPSIS);
+        // One character instead of three dots leaves more of the name.
+        name.setEllipsisString("\u2026");
         name.setMinWidth(0);
         getChildren().addAll(frame, name);
         Tooltip.install(this, tooltip);
@@ -99,7 +108,11 @@ final class DesignTile extends VBox {
         if (next == null) {
             return;
         }
-        name.setText(next.name());
+        boolean project = ProjectFiles.isProject(next.name());
+        badge.setVisible(project);
+        pseudoClassStateChanged(PROJECT, project);
+        // The label says what a project is, so its ending makes room for the end of its own name.
+        name.setText(project ? next.name().substring(0, next.name().lastIndexOf('.')) : next.name());
         describe("");
         request = thumbnails.request(next, across, this::receive);
     }
@@ -123,8 +136,9 @@ final class DesignTile extends VBox {
     }
 
     private void describe(String why) {
+        String said = ProjectFiles.isProject(design.name()) ? design.name() + ", project" : design.name();
         tooltip.setText(why.isEmpty() ? design.name() + "\n" + design.file().getParent()
                 : design.name() + "\n" + why + "\n" + design.file().getParent());
-        setAccessibleText(why.isEmpty() ? design.name() : design.name() + ". " + why);
+        setAccessibleText(why.isEmpty() ? said : said + ". " + why);
     }
 }

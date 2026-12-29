@@ -902,7 +902,8 @@ public final class ExportViewModel {
         // Another design may be open by now, and then its changes are none of this message.
         boolean unsaved = designs.planProperty().get() == done.design().plan() && designs.unsavedChanges().isPresent();
         Sent result = switch (end.kind()) {
-            case ACCEPTED -> new Sent(Sent.Kind.ACCEPTED, MachineText.accepted(file, end.storedAs(), unsaved), false);
+            case ACCEPTED -> new Sent(Sent.Kind.ACCEPTED, MachineText.accepted(file, end.storedAs(), unsaved,
+                    designs.projectProperty().get() != null), false);
             case NOT_SENT -> new Sent(Sent.Kind.NOT_SENT, MachineText.notSent(file,
                     FailureText.ofSend(end.failure().failure(), machines.unit())), end.searchAgain());
             case STOPPED -> new Sent(Sent.Kind.NOT_SENT, MachineText.stopped(file), false);

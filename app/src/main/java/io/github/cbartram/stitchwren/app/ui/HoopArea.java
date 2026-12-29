@@ -238,7 +238,7 @@ final class HoopArea extends Region implements MenuSource {
         } else if (cantDraw) {
             text = "This design can't be shown. It may lie too far from the hoop center.";
         } else if (plan == null) {
-            text = "Drop a .pes or .dst file here";
+            text = "Drop a .pes, .dst or .stitchwren file here";
         } else if (plan.stitchCount() == 0) {
             text = "This design has no stitches.";
         }

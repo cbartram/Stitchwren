@@ -7,3 +7,4 @@ gradlew text eol=lf
 *.icns binary
 *.pes binary
 *.dst binary
+*.stitchwren binary

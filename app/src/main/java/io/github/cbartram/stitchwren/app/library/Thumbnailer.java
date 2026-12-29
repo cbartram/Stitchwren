@@ -6,6 +6,8 @@ import io.github.cbartram.stitchwren.core.Bounds;
 import io.github.cbartram.stitchwren.core.StitchBlock;
 import io.github.cbartram.stitchwren.core.StitchPlan;
 import io.github.cbartram.stitchwren.files.DesignFiles;
+import io.github.cbartram.stitchwren.files.NewerProjectException;
+import io.github.cbartram.stitchwren.files.ProjectFiles;
 import io.github.cbartram.stitchwren.formats.DesignFormatException;
 import io.github.cbartram.stitchwren.render.PixelArea;
 import io.github.cbartram.stitchwren.render.PlanRenderer;
@@ -51,6 +53,9 @@ public final class Thumbnailer {
             if (size > DesignFiles.MAX_FILE_SIZE) {
                 return lasting("The file is too large to be a design.");
             }
+            if (ProjectFiles.isProject(String.valueOf(file.getFileName()))) {
+                return ProjectPreview.thumbnail(ProjectFiles.load(file), pixels);
+            }
             StitchPlan plan = reader.read(file).plan();
             Optional<Bounds> bounds = plan.bounds();
             if (bounds.isEmpty()) {
@@ -63,8 +68,11 @@ public final class Thumbnailer {
                 return lasting("The design is too far from the hoop center.");
             }
             return picture(plan, area, fabric(plan.blocks()));
+        } catch (NewerProjectException e) {
+            return lasting("Made by a newer Stitchwren.");
         } catch (DesignFormatException e) {
-            return lasting("Damaged, or not really a design.");
+            return lasting(ProjectFiles.isProject(String.valueOf(file.getFileName()))
+                    ? "Damaged, or not really a project." : "Damaged, or not really a design.");
         } catch (NoSuchFileException e) {
             return forNow("The file isn't there.");
         } catch (AccessDeniedException e) {

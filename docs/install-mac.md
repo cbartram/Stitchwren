@@ -68,6 +68,17 @@ report that the name may look like `32770.PES`, and that the design may be gone 
 When the window says that **nobody knows whether it arrived**, look on the machine first. Sending that design again is
 off until you click **Let me send it again**.
 
+## Keeping your work in a project
+A project keeps a design with its changed threads and fixes, so that you can go on with it later and still change
+everything. Choose **File**, then **Save project** (Command S). The file ends in `.stitchwren`. **Open recent** in the
+same menu lists the last ones, and the library shows projects with the word **Project** on their picture.
+
+**The machine can't read a project**, neither from a USB drive nor over the network. To sew a design, use
+**Save or send…**. Keep your projects on your Mac and not on the drive for the machine.
+
+While a design belongs to a project, only **Save project** keeps your changes. A file for the machine holds the
+stitches, and doesn't change the project.
+
 ## What to try
 This list is for version 0.3.0 and newer. The older test build on the releases page can't do all of this. It takes
 about twenty minutes. Use a USB drive with nothing on it that you would miss.

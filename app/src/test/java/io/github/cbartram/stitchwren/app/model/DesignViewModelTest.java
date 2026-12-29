@@ -93,7 +93,7 @@ class DesignViewModelTest {
     void refusesAFileOfAnotherType() throws Exception {
         designs.open(Files.writeString(folder.resolve("photo.png"), "picture"));
 
-        assertThat(problem().detail()).isEqualTo("Stitchwren opens .pes and .dst files only.");
+        assertThat(problem().detail()).isEqualTo("Stitchwren opens .pes, .dst and .stitchwren files only.");
         assertThat(designs.design()).isEmpty();
     }
 

@@ -2,6 +2,8 @@
 package io.github.cbartram.stitchwren.app.ui;
 
 import io.github.cbartram.stitchwren.app.model.DesignViewModel;
+import io.github.cbartram.stitchwren.app.model.DesignViewModel.ProjectOnDisk;
+import io.github.cbartram.stitchwren.files.ProjectFiles;
 import io.github.cbartram.stitchwren.app.model.MachineViewModel;
 import io.github.cbartram.stitchwren.app.model.RememberedMachines;
 import io.github.cbartram.stitchwren.app.window.WindowBounds;
@@ -23,8 +25,10 @@ import javafx.geometry.Rectangle2D;
 import javafx.geometry.Side;
 import javafx.scene.Scene;
 import javafx.scene.input.Dragboard;
+import javafx.scene.control.Button;
 import javafx.scene.input.TransferMode;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.VBox;
 import javafx.stage.FileChooser;
@@ -48,6 +52,7 @@ public final class MainWindow {
     private final SidePanel properties;
     private final HoopArea hoop;
     private final Exporter exporter;
+    private final ProjectActions projects;
     private WindowBounds lastBounds;
     private Path lastFolder;
 
@@ -82,8 +87,12 @@ public final class MainWindow {
         MachineFinding finding = new MachineFinding(stage, machines, remembered, background);
         exporter = new Exporter(stage, designs, machines, remembered, finding, background);
         TemplatePrinting printing = new TemplatePrinting(stage, designs, machines, background);
-        List<MenuSource> menuSources = List.of(exporter, printing, finding, libraryArea, hoop);
-        HBox toolBar = new HBox(exporter.button());
+        projects = new ProjectActions(stage, designs, store);
+        List<MenuSource> menuSources = List.of(projects, exporter, printing, finding, libraryArea, hoop);
+        Button saveOrSend = exporter.button();
+        // The words about a saved project wrap, and never squeeze the button.
+        saveOrSend.setMinWidth(Region.USE_PREF_SIZE);
+        HBox toolBar = new HBox(12, saveOrSend, projects.status());
         toolBar.getStyleClass().add("tool-bar-row");
         BorderPane root = new BorderPane(content);
         root.setTop(new VBox(MainMenu.create(stage, this::chooseFile, this::close, this::quit,
@@ -94,7 +103,7 @@ public final class MainWindow {
         acceptDrops(scene);
         // Closing the window, and Quit in the app menu of a Mac.
         stage.setOnCloseRequest(event -> {
-            if (!exporter.mayLeave()) {
+            if (!mayLeave()) {
                 event.consume();
             }
         });
@@ -102,7 +111,9 @@ public final class MainWindow {
         stage.setMinWidth(MIN_WIDTH);
         stage.setMinHeight(MIN_HEIGHT);
         stage.setTitle("Stitchwren");
-        designs.designProperty().addListener((_, _, design) -> stage.setTitle(design.name() + " (Stitchwren)"));
+        designs.designProperty().addListener(_ -> title());
+        designs.projectProperty().addListener(_ -> title());
+        designs.unsavedProperty().addListener((_, _, _) -> title());
         place(settings);
     }
 
@@ -111,17 +122,42 @@ public final class MainWindow {
      * leaves this out.
      */
     public void askBeforeDiscarding() {
-        designs.askBeforeDiscarding(unsaved -> DiscardQuestion.ask(stage, unsaved));
+        designs.askBeforeDiscarding(unsaved -> DiscardQuestion.ask(stage, unsaved, projects::saveAndWait));
+    }
+
+    /** Named after the project file when there is one, and else after the design that was opened. */
+    private void title() {
+        designs.design().ifPresent(design -> {
+            ProjectOnDisk project = designs.projectProperty().get();
+            String name = project == null ? design.name() : String.valueOf(project.file().getFileName());
+            boolean mac = System.getProperty("os.name").startsWith("Mac");
+            stage.setTitle(windowTitle(name, designs.unsavedProperty().get(), mac));
+        });
+    }
+
+    /**
+     * The title, marked when something would be lost: a star in front on Windows, the word on a Mac. The dot in the
+     * red button of a Mac window can't be set from JavaFX.
+     */
+    static String windowTitle(String name, boolean unsaved, boolean mac) {
+        if (!unsaved) {
+            return name + " (Stitchwren)";
+        }
+        return mac ? name + ", edited (Stitchwren)" : "*" + name + " (Stitchwren)";
+    }
+
+    private boolean mayLeave() {
+        return projects.mayLeave() && exporter.mayLeave();
     }
 
     private void close() {
-        if (exporter.mayLeave()) {
+        if (mayLeave()) {
             stage.close();
         }
     }
 
     private void quit() {
-        if (exporter.mayLeave()) {
+        if (mayLeave()) {
             Platform.exit();
         }
     }
@@ -146,12 +182,13 @@ public final class MainWindow {
 
     /** Whether the person closed the app although a save didn't end. */
     public boolean abandoned() {
-        return exporter.abandoned();
+        return exporter.abandoned() || projects.abandoned();
     }
 
     /** Waits until a file that is being saved is complete. */
     public void awaitSaves() {
         exporter.awaitSaves();
+        projects.awaitSaves();
     }
 
     /** Remembers the window for the next start. */
@@ -215,9 +252,10 @@ public final class MainWindow {
 
     private void chooseFile() {
         FileChooser chooser = new FileChooser();
-        chooser.setTitle("Open a design");
+        chooser.setTitle("Open a design or a project");
         chooser.getExtensionFilters().addAll(
-                new FileChooser.ExtensionFilter("Embroidery designs", "*.pes", "*.dst", "*.PES", "*.DST"),
+                new FileChooser.ExtensionFilter("Designs and projects", "*.pes", "*.dst", "*.PES", "*.DST",
+                        "*." + ProjectFiles.EXTENSION),
                 new FileChooser.ExtensionFilter("All files", "*.*"));
         if (lastFolder != null && lastFolder.toFile().isDirectory()) {
             chooser.setInitialDirectory(lastFolder.toFile());

@@ -142,7 +142,8 @@ changes before it stay.
 
 * `Document` is what gets written. A `Correction` is plain data, and `ImportedDesign.file` has the bytes exactly as
   they were read, so a later save over that file loses nothing.
-* `DesignViewModel` can only open a single design file. Opening a whole document needs a way of its own.
+* `DesignViewModel.open` opens a project too. The format is in [project-format.md](project-format.md). A new field of
+  `Document` or of an object has to be written and read in `ProjectJson`.
 
 ## How long it takes
 

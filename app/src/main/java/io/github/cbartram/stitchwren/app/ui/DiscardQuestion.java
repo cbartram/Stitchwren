@@ -8,33 +8,42 @@ import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.Label;
 import javafx.stage.Window;
+import java.util.Optional;
+import java.util.function.BooleanSupplier;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
 /**
  * Asks before unsaved changes are lost. Keeping them is what Enter, Escape and closing the question do.
+ * The changes can also be saved as a project first.
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class DiscardQuestion {
-    static boolean ask(Window owner, Unsaved unsaved) {
+    /** @param save saves the project, and says whether that worked */
+    static boolean ask(Window owner, Unsaved unsaved, BooleanSupplier save) {
         ButtonType discard = new ButtonType("Discard changes", ButtonBar.ButtonData.OTHER);
-        Alert alert = create(owner, unsaved, discard);
-        return alert.showAndWait().filter(discard::equals).isPresent();
+        ButtonType project = new ButtonType("Save project", ButtonBar.ButtonData.OTHER);
+        Alert alert = create(owner, unsaved, discard, project);
+        Optional<ButtonType> answer = alert.showAndWait();
+        return answer.filter(discard::equals).isPresent()
+                || answer.filter(project::equals).isPresent() && save.getAsBoolean();
     }
 
-    static Alert create(Window owner, Unsaved unsaved, ButtonType discard) {
+    static Alert create(Window owner, Unsaved unsaved, ButtonType discard, ButtonType project) {
         ButtonType keep = new ButtonType("Keep this design", ButtonBar.ButtonData.CANCEL_CLOSE);
-        Alert alert = new Alert(Alert.AlertType.WARNING, "", discard, keep);
+        Alert alert = new Alert(Alert.AlertType.WARNING, "", project, discard, keep);
         alert.initOwner(owner);
         alert.setTitle("Changes aren't saved");
         alert.setHeaderText("Changes to " + unsaved.design() + " aren't saved");
         Label text = ThreadViews.wrapped("These are lost if you go on:\n\u2022 "
                 + String.join("\n\u2022 ", unsaved.changes())
-                + "\n\nTo keep this, choose to keep the design, use Save or send\u2026 and save to a USB drive or a "
-                + "folder. Sending to the machine keeps nothing on this computer.");
+                + "\n\nSave project keeps the design so that you can go on with it later. To get a file for the "
+                + "machine, keep the design and choose Save or send\u2026 in the File menu. Sending to the machine "
+                + "keeps nothing on this computer.");
         text.setPrefWidth(420);
         alert.getDialogPane().setContent(text);
         ((Button) alert.getDialogPane().lookupButton(discard)).setDefaultButton(false);
+        ((Button) alert.getDialogPane().lookupButton(project)).setDefaultButton(false);
         ((Button) alert.getDialogPane().lookupButton(keep)).setDefaultButton(true);
         return alert;
     }

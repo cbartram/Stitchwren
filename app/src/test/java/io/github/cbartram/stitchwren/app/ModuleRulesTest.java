@@ -70,7 +70,7 @@ class ModuleRulesTest {
     @ArchTest
     static final ArchRule FILES_JOINS_THE_FORMATS_WITH_THE_ENGINE = classes().that().resideInAPackage(FILES)
             .should().onlyDependOnClassesThat()
-            .resideInAnyPackage(FILES, CORE, FORMATS, ENGINE, "java..", "lombok");
+            .resideInAnyPackage(FILES, CORE, FORMATS, ENGINE, "java..", "lombok", "tools.jackson..");
 
     /** A URL and a URI only name something, such as a file of the program, until what they name is opened. */
     @ArchTest

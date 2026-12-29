@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package io.github.cbartram.stitchwren.app.library;
 
+import io.github.cbartram.stitchwren.files.ProjectFiles;
 import io.github.cbartram.stitchwren.formats.DesignCodecs;
 import java.io.IOException;
 import java.nio.file.AccessDeniedException;
@@ -96,7 +97,8 @@ public final class FolderScanner {
 
     /** A {@code ._} file holds what a Mac keeps about another file, whatever its ending says. */
     static boolean isDesign(String name) {
-        return !name.startsWith("._") && name.lastIndexOf('.') >= 0 && DesignCodecs.forFileName(name).isPresent();
+        return !name.startsWith("._") && (ProjectFiles.isProject(name)
+                || name.lastIndexOf('.') >= 0 && DesignCodecs.forFileName(name).isPresent());
     }
 
     private static void visit(Path entry, Folder parent, Deque<Folder> folders, Deque<Folder> linked,

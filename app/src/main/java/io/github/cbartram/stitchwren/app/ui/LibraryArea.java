@@ -278,14 +278,28 @@ final class LibraryArea extends VBox implements MenuSource {
         describe(grid);
     }
 
+    /**
+     * How many designs and projects the library has.
+     *
+     * @param total    of both together
+     * @param projects how many of them are projects
+     * @param shown    how many the search leaves
+     */
+    static String counted(int total, int projects, int shown) {
+        int designs = total - projects;
+        String count = designs == 1 ? "1 design" : String.format(Locale.getDefault(), "%,d designs", designs);
+        if (projects > 0) {
+            String made = projects == 1 ? "1 project" : String.format(Locale.getDefault(), "%,d projects", projects);
+            count = designs == 0 ? made : count + ", " + made;
+        }
+        return shown == total ? count : String.format(Locale.getDefault(), "%,d shown of %s", shown, count);
+    }
+
     private void describe(DesignGrid grid) {
         boolean empty = library.foldersProperty().get().isEmpty();
         int total = library.totalProperty().get();
         int shown = library.designsProperty().get().size();
-        String count = total == 1 ? "1 design" : String.format(Locale.getDefault(), "%,d designs", total);
-        if (shown != total) {
-            count = String.format(Locale.getDefault(), "%,d of %s", shown, count);
-        }
+        String count = counted(total, library.projectsProperty().get(), shown);
         LibraryViewModel.Scan scan = library.scanProperty().get();
         if (scan == LibraryViewModel.Scan.REFRESHING) {
             // A short refresh that finds nothing looks like no refresh at all.
@@ -321,9 +335,9 @@ final class LibraryArea extends VBox implements MenuSource {
         statusRow.setVisible(!empty);
         grid.setVisible(!empty);
         hint.setText(empty
-                ? "Add a folder to see its designs as pictures. You can also drop a .pes or .dst file on the window."
+                ? "Add a folder to see its designs as pictures. You can also drop a .pes, .dst or .stitchwren file on the window."
                 : total == 0 && scan == LibraryViewModel.Scan.DONE && library.problemsProperty().get().isEmpty()
-                        ? "There are no .pes or .dst files here."
+                        ? "There are no .pes, .dst or .stitchwren files here."
                 : total > 0 && shown == 0 ? "No file name matches the search." : "");
         hint.setVisible(!hint.getText().isEmpty());
         hint.setManaged(hint.isVisible());

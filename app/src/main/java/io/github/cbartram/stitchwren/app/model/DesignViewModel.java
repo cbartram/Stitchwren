@@ -18,6 +18,7 @@ import io.github.cbartram.stitchwren.engine.validate.Correction;
 import io.github.cbartram.stitchwren.engine.validate.Finding;
 import io.github.cbartram.stitchwren.engine.validate.Fix;
 import io.github.cbartram.stitchwren.files.DesignFiles;
+import io.github.cbartram.stitchwren.files.ProjectFiles;
 import io.github.cbartram.stitchwren.formats.DecodedDesign;
 import io.github.cbartram.stitchwren.formats.DesignCodecs;
 import io.github.cbartram.stitchwren.formats.DesignFormatException;
@@ -88,6 +89,7 @@ public final class DesignViewModel {
     private final ReadOnlyObjectWrapper<String> redoName = new ReadOnlyObjectWrapper<>(this, "redoName");
     /** The document that was last saved as a whole, or null. */
     private Document savedDocument;
+    private final ReadOnlyObjectWrapper<ProjectOnDisk> project = new ReadOnlyObjectWrapper<>(this, "project");
     /** Works out the plan of a document. */
     private final Function<Document, Stitched> chain;
     /** Whether the shown plan is one of an older document. */
@@ -103,6 +105,15 @@ public final class DesignViewModel {
     private Path replacedFile;
     private Predicate<Unsaved> discard = _ -> true;
     private boolean asking;
+    private final ReadOnlyBooleanWrapper unsaved = new ReadOnlyBooleanWrapper(this, "unsaved");
+
+    /**
+     * The project file of the open design.
+     *
+     * @param digest of the bytes of the file when it was opened or last saved, see {@link ProjectFiles#digest}
+     */
+    public record ProjectOnDisk(Path file, String digest) {
+    }
 
     /**
      * What would be lost with the open design.
@@ -174,22 +185,48 @@ public final class DesignViewModel {
         } else {
             savedWithoutThreads = written;
         }
-    }
-
-    /** Takes note that this whole document was saved, so that it can be opened again as it is. */
-    public void markSaved(Document saved) {
-        savedDocument = saved;
+        mark();
     }
 
     /**
-     * The changes that would be lost now. There are none when the document or its plan is as it was last saved, or as
-     * the design was read while the opened file still holds that. A save without threads counts for everything but
-     * changed threads.
+     * Takes note that this whole document was saved, so that it can be opened again as it is.
+     *
+     * @param saved the document, or null when no file is known to hold one anymore
+     */
+    public void markSaved(Document saved) {
+        savedDocument = saved;
+        mark();
+    }
+
+    /** Takes note of the file that the open design was saved to as a project. */
+    public void savedAsProject(ProjectOnDisk file) {
+        project.set(file);
+        mark();
+    }
+
+    /** The project file of the open design, or null when it has none. */
+    public ReadOnlyObjectProperty<ProjectOnDisk> projectProperty() {
+        return project.getReadOnlyProperty();
+    }
+
+    /**
+     * The changes that would be lost now.
+     *
+     * <p>A design with a project file loses nothing only when the file holds the document. A file for the machine
+     * doesn't count there, because it can't put anything into the project.
+     *
+     * <p>Without a project file there are none when the plan is as it was last saved for the machine, or as the design
+     * was read while the opened file still holds that. A save without threads counts for everything but changed threads.
      */
     public Optional<Unsaved> unsavedChanges() {
         OpenDesign open = design.get();
         if (open == null || document.get().equals(savedDocument)) {
             return Optional.empty();
+        }
+        ProjectOnDisk file = project.get();
+        if (file != null) {
+            return Optional.of(new Unsaved(String.valueOf(file.file().getFileName()), List.of(
+                    "What you changed since the project was last saved. The project doesn't have these changes")));
         }
         Stitched latest = behind ? attempt(document.get()) : null;
         StitchPlan current = latest == null ? plan.get() : latest.plan();
@@ -197,10 +234,7 @@ public final class DesignViewModel {
             return Optional.empty();
         }
         boolean replaced = open.file().equals(replacedFile);
-        // A file of another kind than a design can have been saved over with the whole document.
-        boolean fileAsRead = !replaced
-                && (savedDocument == null || DesignCodecs.forFileName(open.file().toString()).isPresent());
-        if (fileAsRead && current.equals(open.plan())) {
+        if (!replaced && current.equals(open.plan())) {
             return Optional.empty();
         }
         boolean threads = isRecolored(document.get());
@@ -222,6 +256,18 @@ public final class DesignViewModel {
             changes.add("The changes that you made");
         }
         return Optional.of(new Unsaved(open.name(), List.copyOf(changes)));
+    }
+
+    /** Whether something would be lost, for a mark in the title. */
+    public ReadOnlyBooleanProperty unsavedProperty() {
+        return unsaved.getReadOnlyProperty();
+    }
+
+    /** Looks again whether something is unsaved. While a plan is worked out, only a project file can say it. */
+    private void mark() {
+        if (design.get() != null && (project.get() != null || !behind)) {
+            unsaved.set(unsavedChanges().isPresent());
+        }
     }
 
     /**
@@ -597,6 +643,7 @@ public final class DesignViewModel {
         fixed.set(next.fixes().stream().map(Fix::label).toList());
         undoName.set(history.undo().isEmpty() ? null : history.undo().getLast().name());
         redoName.set(history.redo().isEmpty() ? null : history.redo().getLast().name());
+        mark();
     }
 
     /**
@@ -651,6 +698,7 @@ public final class DesignViewModel {
         showPlan(result.plan());
         selectedBlock.set(picked);
         working.set(false);
+        mark();
     }
 
     /**
@@ -675,22 +723,73 @@ public final class DesignViewModel {
                 if (!mayDiscard() || request != latestRequest) {
                     return;
                 }
-                savedPlan = null;
-                savedWithoutThreads = null;
-                replacedFile = null;
-                selectedBlock.set(NO_BLOCK);
-                asOpened = Document.EMPTY.add(source, read.plan());
-                asRead = chain.apply(asOpened);
-                savedDocument = null;
-                history = History.EMPTY;
-                gesture = null;
-                latestPlan++;
-                behind = true;
-                describe(asOpened);
-                design.set(new OpenDesign(asRead.plan(), read.name(), read.file(), read.warnings()));
-                publish(asRead);
+                Document opened = Document.EMPTY.add(source, read.plan());
+                takeOver(opened, chain.apply(opened), read, null);
+            }
+            case Result.Project(Document opened, Stitched stitched, ProjectOnDisk file) -> {
+                if (!mayDiscard() || request != latestRequest) {
+                    return;
+                }
+                ProjectOnDisk now = project.get();
+                if (now != null && now.file().equals(file.file()) && !now.digest().equals(file.digest())) {
+                    // The question saved over this file after it was read.
+                    open(file.file());
+                    return;
+                }
+                takeOver(opened, stitched, projectDesign(opened, stitched, file.file()), file);
             }
             case Result.Failed(Problem failure) -> problem.set(failure);
+        }
+    }
+
+    /**
+     * Makes this the open design, with no steps to undo.
+     *
+     * @param read     what was opened, whose plan becomes the one of the document
+     * @param fromFile the project file that the document comes from, or null
+     */
+    private void takeOver(Document opened, Stitched stitched, OpenDesign read, ProjectOnDisk fromFile) {
+        savedPlan = null;
+        savedWithoutThreads = null;
+        replacedFile = null;
+        // A project holds the very document that is shown, so it counts as saved.
+        markSaved(fromFile == null ? null : opened);
+        history = History.EMPTY;
+        gesture = null;
+        selectedBlock.set(NO_BLOCK);
+        asOpened = opened;
+        asRead = stitched;
+        latestPlan++;
+        behind = true;
+        describe(asOpened);
+        project.set(fromFile);
+        design.set(new OpenDesign(asRead.plan(), read.name(), read.file(), read.warnings()));
+        publish(asRead);
+    }
+
+    private static OpenDesign projectDesign(Document opened, Stitched stitched, Path file) {
+        List<String> warnings = opened.objects().stream()
+                .flatMap(object -> switch (object) {
+                    case ImportedDesign imported -> imported.file().warnings().stream();
+                })
+                .toList();
+        return new OpenDesign(stitched.plan(), String.valueOf(file.getFileName()), file, warnings);
+    }
+
+    private Result readProject(Path file, String title) {
+        try {
+            byte[] content = ProjectFiles.load(file);
+            Document opened = ProjectFiles.decode(content);
+            Stitched stitched = attempt(opened);
+            return stitched == null
+                    ? failed(title, "Stitchwren can't work out the stitches of this project. It was left as it is.")
+                    : new Result.Project(opened, stitched, new ProjectOnDisk(file, ProjectFiles.digest(content)));
+        } catch (DesignFormatException e) {
+            return failed(title, e.getMessage());
+        } catch (NoSuchFileException e) {
+            return failed(title, "The file isn't there. It may have been moved, renamed or deleted.");
+        } catch (IOException e) {
+            return failed(title, "The computer didn't allow reading it. Another program may be using it.");
         }
     }
 
@@ -702,10 +801,13 @@ public final class DesignViewModel {
                 return failed(title, "The file isn't there. It may have been moved, renamed or deleted.");
             }
             if (Files.isDirectory(file)) {
-                return failed(title, "This is a folder. Choose a single .pes or .dst file.");
+                return failed(title, "This is a folder. Choose a single .pes, .dst or .stitchwren file.");
+            }
+            if (ProjectFiles.isProject(name)) {
+                return readProject(file, title);
             }
             if (DesignCodecs.forFileName(name).isEmpty()) {
-                return failed(title, "Stitchwren opens .pes and .dst files only.");
+                return failed(title, "Stitchwren opens .pes, .dst and .stitchwren files only.");
             }
             if (Files.size(file) == 0) {
                 return failed(title, "The file is empty. Try to copy or download it again.");
@@ -758,6 +860,9 @@ public final class DesignViewModel {
     }
 
     private sealed interface Result {
+        record Project(Document document, Stitched stitched, ProjectOnDisk file) implements Result {
+        }
+
         record Read(OpenDesign design, SourceFile source) implements Result {
         }
 
