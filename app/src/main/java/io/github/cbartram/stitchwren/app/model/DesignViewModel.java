@@ -19,7 +19,6 @@ import io.github.cbartram.stitchwren.engine.document.Stitched;
 import io.github.cbartram.stitchwren.engine.rules.StartingValues;
 import io.github.cbartram.stitchwren.engine.validate.Correction;
 import io.github.cbartram.stitchwren.engine.validate.Finding;
-import io.github.cbartram.stitchwren.engine.validate.Fix;
 import io.github.cbartram.stitchwren.engine.validate.Severity;
 import io.github.cbartram.stitchwren.files.DesignFiles;
 import io.github.cbartram.stitchwren.files.ProjectFiles;
@@ -405,6 +404,14 @@ public final class DesignViewModel {
             }
         }
         return found;
+    }
+
+    /** The designs of the shown layout, for what the check says about them. */
+    List<LayoutFindings.Design> layoutDesigns() {
+        return shownDocument().objects().stream().map(object -> switch (object) {
+            case ImportedDesign design ->
+                    new LayoutFindings.Design(nameOf(design.id()), design.source(), design.transform());
+        }).toList();
     }
 
     /**
@@ -870,7 +877,8 @@ public final class DesignViewModel {
         }
         List<Correction> fixes = new ArrayList<>(document.get().fixes());
         fixes.add(finding.fix().get().change());
-        return change(stepName(finding.fix().get().label()), document.get().withFixes(fixes));
+        String name = LayoutFindings.fixName(finding.fix().get().change(), document.get().objects().size());
+        return change(stepName(name), document.get().withFixes(fixes));
     }
 
     /** Takes back the last step. Does nothing when there is none. */
@@ -1221,7 +1229,9 @@ public final class DesignViewModel {
     private void describe(Document next) {
         document.set(next);
         recolored.set(isRecolored(next));
-        fixed.set(next.fixes().stream().map(Fix::label).toList());
+        fixed.set(next.fixes().stream()
+                .map(fix -> LayoutFindings.fixName(fix, next.objects().size()))
+                .toList());
         undoName.set(history.undo().isEmpty() ? null : history.undo().getLast().name());
         redoName.set(history.redo().isEmpty() ? null : history.redo().getLast().name());
         Set<ObjectId> still = present(pickedDesigns.get(), next);

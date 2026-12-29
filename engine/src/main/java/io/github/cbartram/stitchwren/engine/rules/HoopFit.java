@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package io.github.cbartram.stitchwren.engine.rules;
 
+import io.github.cbartram.stitchwren.core.Bounds;
 import io.github.cbartram.stitchwren.core.Command;
 import io.github.cbartram.stitchwren.core.Point;
 import io.github.cbartram.stitchwren.core.StitchBlock;
@@ -45,6 +46,15 @@ public final class HoopFit {
     /** The area that gets sewn. A plan without stitches has none. */
     public static Optional<Area> sewn(StitchPlan plan) {
         return area(plan, false);
+    }
+
+    /**
+     * The area that gets sewn in millimeters, as a machine file holds it, on steps of 0.1 mm. It is the size that is
+     * shown. {@link StitchPlan#bounds()} can lie up to half a step beside it on each side.
+     */
+    public static Optional<Bounds> written(StitchPlan plan) {
+        return sewn(plan).map(area -> new Bounds(area.minX() / 10.0, area.minY() / 10.0, area.maxX() / 10.0,
+                area.maxY() / 10.0));
     }
 
     /** Whether every stitch and jump is inside the field. */

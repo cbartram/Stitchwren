@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package io.github.cbartram.stitchwren.app.print;
 
+import io.github.cbartram.stitchwren.engine.rules.HoopFit;
 import io.github.cbartram.stitchwren.app.model.DesignFactsViewModel;
 import io.github.cbartram.stitchwren.app.model.LengthUnit;
 import io.github.cbartram.stitchwren.core.Bounds;
@@ -36,7 +37,7 @@ public record TemplateContent(String name, int stitches, int threadChanges, Boun
             threads.add(new Thread((threads.size() + 1) + ". " + text, thread.rgb()));
         }
         return new TemplateContent(isolated(name), plan.stitchCount(), plan.threadChanges(),
-                plan.bounds().orElseThrow(), field, unit, threads);
+                HoopFit.written(plan).orElseThrow(), field, unit, threads);
     }
 
     /**

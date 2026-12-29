@@ -73,9 +73,10 @@ final class FixViews {
         if (plan == null) {
             return;
         }
+        boolean several = designs.documentProperty().get().objects().size() > 1;
         button.setDisable(true);
         background.execute(() -> {
-            String outcome = Fixes.preview(finding.code(), plan, fix.apply(plan), lengths);
+            String outcome = Fixes.preview(finding.code(), plan, fix.apply(plan), lengths, several);
             Platform.runLater(() -> {
                 button.setDisable(false);
                 if (button.getScene() != null && confirmed(button, fix, outcome)) {

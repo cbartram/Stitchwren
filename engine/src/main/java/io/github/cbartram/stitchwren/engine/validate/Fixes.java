@@ -69,22 +69,32 @@ public final class Fixes {
      * @param code the code of the finding that was fixed
      */
     public static String outcome(String code, StitchPlan before, StitchPlan after) {
-        return describe(code, before, after, LengthText.MILLIMETERS, false);
+        return describe(code, before, after, LengthText.MILLIMETERS, false, false);
     }
 
     /** Says what a fix is going to do, for showing it before it is applied. */
     public static String preview(String code, StitchPlan before, StitchPlan after, LengthText lengths) {
-        return describe(code, before, after, lengths, true);
+        return describe(code, before, after, lengths, true, false);
+    }
+
+    /**
+     * The same for a plan of one or of several designs.
+     *
+     * @param several whether it is a layout of more than one design, which the words then are about
+     */
+    public static String preview(String code, StitchPlan before, StitchPlan after, LengthText lengths,
+                                 boolean several) {
+        return describe(code, before, after, lengths, true, several);
     }
 
     private static String describe(String code, StitchPlan before, StitchPlan after, LengthText lengths,
-                                   boolean ahead) {
+                                   boolean ahead, boolean several) {
         int blocks = before.blocks().size() - after.blocks().size();
         return switch (code) {
             case "EMPTY_BLOCK" -> (ahead ? "This will remove " : "Removed ") + counted(blocks, "part")
                     + " that sewed nothing.";
             case "OUTSIDE_FIELD" -> moved(HoopFit.sewn(before).orElseThrow(), HoopFit.sewn(after).orElseThrow(),
-                    lengths, ahead);
+                    lengths, ahead, several);
             case "SHORT_STITCH" -> (ahead ? "This will merge " : "Merged ")
                     + counted(ShortStitches.count(before), "short stitch") + (ahead ? ", which will take "
                     : ", which takes ")
@@ -97,7 +107,8 @@ public final class Fixes {
         };
     }
 
-    private static String moved(HoopFit.Area before, HoopFit.Area after, LengthText lengths, boolean ahead) {
+    private static String moved(HoopFit.Area before, HoopFit.Area after, LengthText lengths, boolean ahead,
+                                boolean several) {
         double right = (after.minX() + after.maxX() - before.minX() - before.maxX()) / 20.0;
         double down = (after.minY() + after.maxY() - before.minY() - before.maxY()) / 20.0;
         List<String> ways = new ArrayList<>();
@@ -108,18 +119,30 @@ public final class Fixes {
             ways.add(lengths.stitch(Math.abs(down)) + (down > 0 ? " down" : " up"));
         }
         String move = ways.isEmpty() ? ""
-                : (ahead ? "This will move the design " : "Moved the design ") + String.join(" and ", ways) + ".";
+                : (ahead ? "This will move " : "Moved ") + (several ? "all designs " : "the design ")
+                        + String.join(" and ", ways) + ".";
         if (before.width() == after.width() && before.height() == after.height()) {
             return move;
         }
         double kept = Math.max((double) after.width() / Math.max(1, before.width()),
                 (double) after.height() / Math.max(1, before.height()));
-        String shrunk = text(ahead
-                        ? "This will shrink the design by %.1f %%, to %s. The smaller copy will keep every stitch, "
-                                + "so it will be denser and stiffer."
-                        : "Shrunk the design by %.1f %%, to %s. The smaller copy keeps every stitch, "
-                                + "so it is denser and stiffer.",
-                (1 - kept) * 100, lengths.size(after.width() / 10.0, after.height() / 10.0));
+        String size = lengths.size(after.width() / 10.0, after.height() / 10.0);
+        String shrunk;
+        if (several) {
+            shrunk = text(ahead
+                            ? "This will shrink every design by %.1f %%, so that the layout is %s. Each smaller copy "
+                                    + "will keep every stitch, so it will be denser and stiffer."
+                            : "Shrunk every design by %.1f %%, so that the layout is %s. Each smaller copy keeps "
+                                    + "every stitch, so it is denser and stiffer.",
+                    (1 - kept) * 100, size);
+        } else {
+            shrunk = text(ahead
+                            ? "This will shrink the design by %.1f %%, to %s. The smaller copy will keep every "
+                                    + "stitch, so it will be denser and stiffer."
+                            : "Shrunk the design by %.1f %%, to %s. The smaller copy keeps every stitch, "
+                                    + "so it is denser and stiffer.",
+                    (1 - kept) * 100, size);
+        }
         return move.isEmpty() ? shrunk : shrunk + " " + move;
     }
 

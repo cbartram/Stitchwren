@@ -170,6 +170,9 @@ class TemplateLayoutTest {
                 "Size 10.0 × 10.0 mm, 10 stitches, 1 thread change",
                 "The layout is in the middle of the sewing field, where the cross is.");
         assertThat(texts(fits)).anyMatch(text -> text.startsWith("TOP. This side is up"));
+        // The words are for a towel as much as for a shirt.
+        assertThat(String.join(" ", texts(fits))).contains("Lay the paper on the fabric with TOP up")
+                .doesNotContain("shirt");
     }
 
     @Test

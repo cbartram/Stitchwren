@@ -27,6 +27,7 @@ import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -120,10 +121,43 @@ public final class ArrangeViewModel {
      * @param level   how much that matters
      * @param order   that the designs are sewn in another order than the list, or empty
      * @param saving  that fewer thread changes would save something, or empty
+     * @param onTop   that an added design found no free room and lies on another one
      */
     public record Panel(boolean open, List<Row> rows, Set<ObjectId> picked, String title, Map<Measure, String> values,
                         Map<Action, String> off, String against, String scale, Density.Level level, String order,
-                        String saving) {
+                        String saving, OnTop onTop) {
+    }
+
+    /**
+     * A design that found no free room, and the designs that it lies on. Both are empty when there is none to say
+     * anything about.
+     */
+    public record OnTop(String added, List<String> on) {
+        private static final OnTop NONE = new OnTop("", List.of());
+
+        /** The line, with each name written as given. Empty when there is nothing to say. */
+        public String text(UnaryOperator<String> name) {
+            if (on.isEmpty()) {
+                return "";
+            }
+            String under = name.apply(on.getFirst());
+            if (on.size() == 2) {
+                under += " and " + name.apply(on.get(1));
+            } else if (on.size() > 2) {
+                under += " and " + (on.size() - 1) + " more";
+            }
+            return "There was no free room, so " + name.apply(added) + " lies on " + under + ". Move one of them.";
+        }
+    }
+
+    /**
+     * The designs that were added where there was no free room.
+     *
+     * @param roomless those designs, in sewing order
+     * @param involved them and the designs that they were put on
+     * @param then     the layout right then
+     */
+    private record Stacked(List<ObjectId> roomless, Set<ObjectId> involved, Document then) {
     }
 
     private final DesignViewModel designs;
@@ -132,6 +166,10 @@ public final class ArrangeViewModel {
     private final ThreadOrderViewModel threadOrder;
     private final ReadOnlyObjectWrapper<Panel> panel = new ReadOnlyObjectWrapper<>(this, "panel");
     private Reference reference = Reference.CENTER;
+    /** The designs of the latest add while their places aren't known yet. */
+    private Set<ObjectId> arrived = Set.of();
+    private Document arrivedIn;
+    private Stacked stacked;
 
     public ArrangeViewModel(DesignViewModel designs, Outlines outlines, MachineViewModel machines,
                             ThreadOrderViewModel threadOrder) {
@@ -150,6 +188,13 @@ public final class ArrangeViewModel {
         machines.machineProperty().addListener(_ -> update());
         threadOrder.wouldSaveProperty().addListener(_ -> update());
         threadOrder.reordersDesignsProperty().addListener(_ -> update());
+        // Told after the new designs are in the document and picked.
+        designs.addedProperty().addListener((_, _, _) -> {
+            arrived = designs.pickedDesignsProperty().get();
+            arrivedIn = designs.documentProperty().get();
+            stacked = null;
+            update();
+        });
         update();
     }
 
@@ -364,21 +409,24 @@ public final class ArrangeViewModel {
         LengthUnit unit = machines.unit();
         List<Row> rows = new ArrayList<>();
         for (DesignObject object : document.objects()) {
-            String size = outlines.arrangement().of(object.id()).map(placed -> {
-                Values values = Values.of(placed, Reference.CENTER);
-                return unit.format(values.widthMm(), values.heightMm());
-            }).orElse("");
+            List<Outlines.Item> own = outlines.arrangement().among(List.of(object.id()));
+            String size = "";
+            if (!own.isEmpty()) {
+                Bounds written = outlines.arrangement().written(own);
+                size = unit.format(written.width(), written.height());
+            }
             rows.add(new Row(object.id(), rows.size() + 1, designs.nameOf(object.id()), size));
         }
         List<Outlines.Item> items = picked.isEmpty() ? List.of() : measured(picked);
         Map<Measure, String> values = new EnumMap<>(Measure.class);
         if (!items.isEmpty()) {
             Values now = Values.of(placed(items), reference);
+            Bounds written = outlines.arrangement().written(items);
             values.put(Measure.ACROSS, TypedText.length(now.xMm(), unit));
             values.put(Measure.DOWN, TypedText.length(now.yMm(), unit));
             if (picked.size() == 1) {
-                values.put(Measure.WIDTH, TypedText.length(now.widthMm(), unit));
-                values.put(Measure.HEIGHT, TypedText.length(now.heightMm(), unit));
+                values.put(Measure.WIDTH, TypedText.length(written.width(), unit));
+                values.put(Measure.HEIGHT, TypedText.length(written.height(), unit));
                 values.put(Measure.ANGLE, TypedText.degrees(now.degrees()));
             }
         }
@@ -393,12 +441,102 @@ public final class ArrangeViewModel {
         String order = threadOrder.reordersDesignsProperty().get()
                 ? "\"Fewer thread changes\" sews the designs in another order than this list." : "";
         int saved = document.objects().size() > 1 ? threadOrder.wouldSaveProperty().get() : 0;
-        String saving = saved == 0 ? "" : "Fewer thread changes would save " + saved
+        String saving = saved == 0 ? "" : "Sewing in another order would save " + saved
                 + (saved == 1 ? " thread change." : " thread changes.");
         panel.set(new Panel(designs.design().isPresent(), List.copyOf(rows), picked, title, values,
                 off(document, picked, items),
                 picked.size() == 1 ? "Line up in the sewing field" : "Line up with each other", scale,
-                ScaleText.level(worst), order, saving));
+                ScaleText.level(worst), order, saving, onTop(document)));
+    }
+
+    /**
+     * The line about designs that were added on top of others. A design that finds room is added beside those before
+     * it, so one that overlaps an earlier one right after it was added found none. The line stays while only these
+     * designs and the ones below them are changed and one of those that found no room still lies on another design.
+     * It goes for good with anything else.
+     */
+    private OnTop onTop(Document document) {
+        if (!arrived.isEmpty()) {
+            if (!document.equals(arrivedIn)) {
+                arrived = Set.of();
+            } else if (outlines.arrangement().waiting().isEmpty()) {
+                stacked = stacked(document, arrived);
+                arrived = Set.of();
+            }
+        }
+        if (stacked == null) {
+            return OnTop.NONE;
+        }
+        if (!onlyMoved(stacked, document)) {
+            stacked = null;
+            return OnTop.NONE;
+        }
+        if (!outlines.arrangement().waiting().isEmpty()) {
+            return OnTop.NONE;
+        }
+        // Said of a design that lies on an earlier one, and otherwise of one that only a later one lies on now.
+        for (boolean earlier : new boolean[] {true, false}) {
+            for (ObjectId design : stacked.roomless()) {
+                List<ObjectId> on = lyingUnder(document, design, earlier);
+                if (!on.isEmpty()) {
+                    return new OnTop(designs.nameOf(design), on.stream().map(designs::nameOf).toList());
+                }
+            }
+        }
+        stacked = null;
+        return OnTop.NONE;
+    }
+
+    private static boolean onlyMoved(Stacked stacked, Document document) {
+        Map<ObjectId, Transform> now = new LinkedHashMap<>();
+        for (ObjectId id : stacked.involved()) {
+            Optional<DesignObject> object = document.object(id);
+            if (object.isEmpty()) {
+                return false;
+            }
+            now.put(id, object.get().transform());
+        }
+        return stacked.then().withTransforms(now).equals(document);
+    }
+
+    private Stacked stacked(Document document, Set<ObjectId> added) {
+        List<ObjectId> roomless = new ArrayList<>();
+        Set<ObjectId> involved = new LinkedHashSet<>();
+        for (DesignObject object : document.objects()) {
+            List<ObjectId> on = added.contains(object.id())
+                    ? lyingUnder(document, object.id(), true)
+                    : List.of();
+            if (!on.isEmpty()) {
+                roomless.add(object.id());
+                involved.add(object.id());
+                involved.addAll(on);
+            }
+        }
+        return roomless.isEmpty() ? null : new Stacked(roomless, involved, document);
+    }
+
+    /** The designs that overlap this one, either only those that are sewn before it or all. */
+    private List<ObjectId> lyingUnder(Document document, ObjectId design, boolean earlier) {
+        List<ObjectId> found = new ArrayList<>();
+        for (DesignObject other : document.objects()) {
+            if (other.id().equals(design)) {
+                if (earlier) {
+                    break;
+                }
+            } else if (overlap(design, other.id())) {
+                found.add(other.id());
+            }
+        }
+        return found;
+    }
+
+    /** Whether the areas that two designs reach cover each other, which is what a free place rules out. */
+    private boolean overlap(ObjectId one, ObjectId other) {
+        Optional<Bounds> a = outlines.arrangement().of(one).map(placed -> placed.outline().reach(placed.transform()));
+        Optional<Bounds> b = outlines.arrangement().of(other)
+                .map(placed -> placed.outline().reach(placed.transform()));
+        return a.isPresent() && b.isPresent() && a.get().minX() < b.get().maxX() && b.get().minX() < a.get().maxX()
+                && a.get().minY() < b.get().maxY() && b.get().minY() < a.get().maxY();
     }
 
     /** The scale that matters most among these designs: of the worst level, the largest change. */

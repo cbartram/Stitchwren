@@ -2,6 +2,7 @@
 package io.github.cbartram.stitchwren.app.arrange;
 
 import io.github.cbartram.stitchwren.app.model.LengthUnit;
+import io.github.cbartram.stitchwren.core.Bounds;
 import io.github.cbartram.stitchwren.engine.arrange.Field;
 import io.github.cbartram.stitchwren.engine.arrange.Placed;
 import io.github.cbartram.stitchwren.engine.arrange.Reference;
@@ -19,6 +20,11 @@ public final class Announcement {
      * @param picked the same designs as they are placed
      */
     public static String of(List<String> names, List<Placed> picked, Field field, LengthUnit unit) {
+        return of(names, picked, picked.isEmpty() ? null : written(picked), field, unit);
+    }
+
+    /** @param size the area around the picked designs as a file holds it, or null when none is picked */
+    public static String of(List<String> names, List<Placed> picked, Bounds size, Field field, LengthUnit unit) {
         if (picked.isEmpty()) {
             return "Hoop. No design is picked.";
         }
@@ -32,7 +38,16 @@ public final class Announcement {
         return "Hoop. " + what + ", middle " + unit.format(Math.abs(values.xMm()))
                 + (values.xMm() < 0 ? " left" : " right") + " and " + unit.format(Math.abs(values.yMm()))
                 + (values.yMm() < 0 ? " up" : " down") + " of the hoop center, size "
-                + unit.format(values.widthMm(), values.heightMm()) + turned + "." + outside;
+                + unit.format(size.width(), size.height()) + turned + "." + outside;
+    }
+
+    /** The area around these designs as their transforms write it, on steps of 0.1 mm. */
+    private static Bounds written(List<Placed> designs) {
+        return designs.stream().map(Placed::bounds)
+                .reduce((one, other) -> new Bounds(Math.min(one.minX(), other.minX()),
+                        Math.min(one.minY(), other.minY()), Math.max(one.maxX(), other.maxX()),
+                        Math.max(one.maxY(), other.maxY())))
+                .orElseThrow();
     }
 
     /** What the hoop says in words while a design is dragged out of the field. Empty while all are inside. */

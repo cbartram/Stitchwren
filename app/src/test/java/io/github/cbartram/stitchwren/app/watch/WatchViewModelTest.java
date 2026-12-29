@@ -3,6 +3,8 @@ package io.github.cbartram.stitchwren.app.watch;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.Arrays;
+import io.github.cbartram.stitchwren.core.StitchBlock;
 import io.github.cbartram.stitchwren.app.watch.WatchViewModel.Direction;
 import io.github.cbartram.stitchwren.core.StitchPlan;
 import java.util.ArrayList;
@@ -165,5 +167,43 @@ class WatchViewModelTest {
 
         assertThat(watch.direction()).isEqualTo(Direction.STOPPED);
         assertThat(watch.watching()).isFalse();
+    }
+
+    /** The clock of the test stands in for the one of the screen, at 60 pictures a second. */
+    @Test
+    void playingStopsForASecondAtEachThreadChangeByDefault() {
+        int[] changes = watch.order().changes();
+        watch.moveTo(0);
+        watch.toggle(Direction.FORWARD);
+
+        int[] stood = new int[changes.length];
+        for (int picture = 0; picture < 100_000 && watch.direction() == Direction.FORWARD; picture++) {
+            watch.tick(1.0 / 60);
+            int at = Arrays.binarySearch(changes, watch.position());
+            if (at >= 0) {
+                stood[at]++;
+            }
+        }
+
+        assertThat(changes).isNotEmpty();
+        for (int pictures : stood) {
+            assertThat(pictures).isBetween(60, 62);
+        }
+    }
+
+    @Test
+    void anEmptyLastPartPickedWhilePlayingDoesntStartOver() {
+        StitchPlan sewn = SewOrderTest.plan();
+        List<StitchBlock> blocks = new ArrayList<>(sewn.blocks());
+        blocks.add(new StitchBlock(blocks.getFirst().thread(), List.of()));
+        plan.set(new StitchPlan(blocks));
+        int all = watch.stitches();
+        watch.moveTo(5);
+        watch.toggle(Direction.FORWARD);
+
+        watch.toPart(blocks.size() - 1);
+
+        assertThat(watch.position()).isEqualTo(all);
+        assertThat(watch.direction()).isEqualTo(Direction.STOPPED);
     }
 }

@@ -38,6 +38,8 @@ import java.util.regex.Pattern;
  */
 public final class DstCodec implements DesignCodec {
     private static final int HEADER_SIZE = 512;
+    /** How far in units of 0.1 mm the jumps of a trim go to a side. */
+    private static final int TRIM_WAY = 2;
     private static final int JUMPS_PER_TRIM = 3;
     private static final int MAX_BLOCKS = 1000;
     private static final String INCOMPLETE =
@@ -75,7 +77,7 @@ public final class DstCodec implements DesignCodec {
             throw new DesignEncodingException("The design has " + plan.blocks().size()
                     + " parts, and a DST file holds at most " + MAX_BLOCKS);
         }
-        Encoder encoder = new Encoder();
+        Encoder encoder = new Encoder(Reach.of(plan));
         encoder.encode(plan.blocks());
         ByteWriter out = new ByteWriter();
         out.ascii("LA:" + Labels.encode(options.name()) + "\r");
@@ -100,10 +102,44 @@ public final class DstCodec implements DesignCodec {
         return field(key + ":" + (value < 0 ? "-" : "+") + "%5d", Math.abs(value));
     }
 
+    /**
+     * The area that the stitches and jumps go to, in units of 0.1 mm, and at least a trim's way around the start. The
+     * check of the sewing field asks for this area, so the small jumps of a trim stay inside of it.
+     */
+    private record Reach(int minX, int minY, int maxX, int maxY) {
+        private static Reach of(StitchPlan plan) throws DesignEncodingException {
+            int minX = -TRIM_WAY;
+            int minY = -TRIM_WAY;
+            int maxX = TRIM_WAY;
+            int maxY = TRIM_WAY;
+            for (StitchBlock block : plan.blocks()) {
+                for (Command command : block.commands()) {
+                    Point to = switch (command) {
+                        case Command.Stitch(Point at) -> at;
+                        case Command.Jump(Point at) -> at;
+                        case Command.Trim _ -> null;
+                    };
+                    if (to != null) {
+                        minX = Math.min(minX, Units.fromMm(to.x()));
+                        minY = Math.min(minY, Units.fromMm(to.y()));
+                        maxX = Math.max(maxX, Units.fromMm(to.x()));
+                        maxY = Math.max(maxY, Units.fromMm(to.y()));
+                    }
+                }
+            }
+            return new Reach(minX, minY, maxX, maxY);
+        }
+    }
+
     private static final class Encoder {
         private final ByteWriter records = new ByteWriter();
+        private final Reach reach;
         private int x;
         private int y;
+
+        private Encoder(Reach reach) {
+            this.reach = reach;
+        }
 
         private void encode(List<StitchBlock> blocks) throws DesignEncodingException {
             for (int i = 0; i < blocks.size(); i++) {
@@ -114,15 +150,34 @@ public final class DstCodec implements DesignCodec {
                     switch (command) {
                         case Command.Stitch(Point to) -> moveTo(to, DstRecord.STITCH);
                         case Command.Jump(Point to) -> moveTo(to, DstRecord.JUMP);
-                        case Command.Trim _ -> {
-                            record(2, 2, DstRecord.JUMP);
-                            record(-4, -4, DstRecord.JUMP);
-                            record(2, 2, DstRecord.JUMP);
-                        }
+                        case Command.Trim _ -> trim();
                     }
                 }
             }
             record(0, 0, DstRecord.END);
+        }
+
+        /**
+         * Three small jumps that end where they began, which a machine takes for a trim. They swing to both sides of
+         * the needle. Along an axis where one side lies beyond the reach, they stay on the other one.
+         */
+        private void trim() {
+            int[] across = swing(x, reach.minX(), reach.maxX());
+            int[] down = swing(y, reach.minY(), reach.maxY());
+            for (int i = 0; i < across.length; i++) {
+                record(across[i], down[i], DstRecord.JUMP);
+            }
+        }
+
+        private static int[] swing(int at, int min, int max) {
+            int side = TRIM_WAY;
+            if (at + side > max) {
+                return new int[] {-side, side / 2, side / 2};
+            }
+            if (at - side < min) {
+                return new int[] {side, -side / 2, -side / 2};
+            }
+            return new int[] {side, -2 * side, side};
         }
 
         /** Splits a move that is too long for one record into equal parts. */

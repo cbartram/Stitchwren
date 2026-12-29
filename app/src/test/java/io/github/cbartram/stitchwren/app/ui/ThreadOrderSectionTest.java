@@ -4,8 +4,10 @@ package io.github.cbartram.stitchwren.app.ui;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.cbartram.stitchwren.app.model.DesignViewModel;
+import io.github.cbartram.stitchwren.app.model.LengthUnit;
 import io.github.cbartram.stitchwren.files.DesignFiles;
 import java.lang.reflect.Method;
+import javafx.beans.property.SimpleObjectProperty;
 import javafx.scene.Node;
 import javafx.scene.control.CheckBox;
 import javafx.scene.layout.VBox;
@@ -42,7 +44,7 @@ class ThreadOrderSectionTest {
     /** No design is open, so the section has nothing to say. */
     private static ThreadOrderSection section() {
         return new ThreadOrderSection(new DesignViewModel(DesignFiles::read, Runnable::run, Runnable::run),
-                Runnable::run);
+                Runnable::run, new SimpleObjectProperty<>(LengthUnit.MILLIMETERS));
     }
 
     private static CheckBox box(ThreadOrderSection section) {

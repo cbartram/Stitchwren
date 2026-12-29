@@ -62,9 +62,20 @@ public final class Outlines {
      * @param waiting the designs whose outline is still being worked out
      * @param refit   while a fix has fitted the plan into the field, the transforms that put every design where it is
      *                shown, and empty otherwise. The items already have them
+     * @param fitted  for the same designs, the area that the fitted plan sews of each. A transform can write a step of
+     *                0.1 mm beside it
      */
-    public record Arrangement(List<Item> items, Set<ObjectId> waiting, Map<ObjectId, Transform> refit) {
-        public static final Arrangement EMPTY = new Arrangement(List.of(), Set.of(), Map.of());
+    public record Arrangement(List<Item> items, Set<ObjectId> waiting, Map<ObjectId, Transform> refit,
+                              Map<ObjectId, Bounds> fitted) {
+        public static final Arrangement EMPTY = new Arrangement(List.of(), Set.of(), Map.of(), Map.of());
+
+        /** The area around these designs as a file holds it. It is the size that is shown. */
+        public Bounds written(List<Item> designs) {
+            return designs.stream()
+                    .map(item -> fitted.containsKey(item.id()) ? fitted.get(item.id()) : item.placed().bounds())
+                    .reduce(Outlines::union)
+                    .orElseThrow();
+        }
 
         public Optional<Placed> of(ObjectId design) {
             return items.stream().filter(item -> item.id().equals(design)).map(Item::placed).findFirst();
@@ -183,11 +194,12 @@ public final class Outlines {
                 items.add(new Item(object.id(), new Placed(outline.get(), object.transform())));
             }
         }
-        Map<ObjectId, Transform> refit = waiting.isEmpty() ? refit(document, items) : Map.of();
-        if (!refit.isEmpty()) {
-            items.replaceAll(item -> new Item(item.id(), item.placed().with(refit.get(item.id()))));
+        Refit refit = waiting.isEmpty() ? refit(document, items) : Refit.NONE;
+        if (!refit.transforms().isEmpty()) {
+            items.replaceAll(item -> new Item(item.id(), item.placed().with(refit.transforms().get(item.id()))));
         }
-        arrangement.set(new Arrangement(List.copyOf(items), Collections.unmodifiableSet(waiting), refit));
+        arrangement.set(new Arrangement(List.copyOf(items), Collections.unmodifiableSet(waiting),
+                refit.transforms(), refit.written()));
         if (next != null && !working) {
             workOut(next);
         }
@@ -225,17 +237,18 @@ public final class Outlines {
      * The fix that fits a plan into the field moves and shrinks what the transforms make. Frames and handles belong on
      * the picture, so this finds the transforms that make the fitted plan without the fix. The fix itself is asked how
      * much it shrinks, with a plan of nothing but the corners of the areas of the designs, which is all it looks at.
+     * The corners of each design go through it too, which gives the area that is written of each.
      */
-    private Map<ObjectId, Transform> refit(Document document, List<Item> items) {
+    private Refit refit(Document document, List<Item> items) {
         if (items.isEmpty() || !designs.planIsCurrent()) {
-            return Map.of();
+            return Refit.NONE;
         }
         Bounds before = items.stream().map(item -> item.placed().bounds()).reduce(Outlines::union).orElseThrow();
         Bounds reach = items.stream()
                 .map(item -> item.placed().outline().reach(item.placed().transform()))
                 .reduce(Outlines::union)
                 .orElseThrow();
-        StitchPlan plan = corners(before, reach);
+        StitchPlan plan = corners(before, reach, items);
         double factor = 1;
         Field field = null;
         for (Correction fix : document.fixes()) {
@@ -249,9 +262,20 @@ public final class Outlines {
             }
         }
         if (field == null) {
-            return Map.of();
+            return Refit.NONE;
         }
         Bounds after = plan.bounds().orElseThrow();
+        // Two for the area around all, and then two for each design.
+        List<Point> corners = plan.blocks().getFirst().commands().stream()
+                .filter(Command.Stitch.class::isInstance)
+                .map(command -> ((Command.Stitch) command).to())
+                .toList();
+        Map<ObjectId, Bounds> written = new LinkedHashMap<>();
+        for (int i = 0; i < items.size(); i++) {
+            Point least = corners.get(2 * i + 2);
+            Point most = corners.get(2 * i + 3);
+            written.put(items.get(i).id(), new Bounds(least.x(), least.y(), most.x(), most.y()));
+        }
         double fromX = before.center().x() - after.center().x() / factor;
         double fromY = before.center().y() - after.center().y() / factor;
         Map<ObjectId, Transform> result = new LinkedHashMap<>();
@@ -265,15 +289,26 @@ public final class Outlines {
                             Transform.MIN_SCALE, Transform.MAX_SCALE));
             result.put(item.id(), inside(item.placed().outline(), next, field));
         }
-        return result;
+        return new Refit(result, written);
     }
 
-    private static StitchPlan corners(Bounds sewn, Bounds reach) {
-        return new StitchPlan(List.of(new StitchBlock(new ThreadColor(0, "", "", ""), List.of(
+    /** What a fix that fits the plan does to the designs. */
+    private record Refit(Map<ObjectId, Transform> transforms, Map<ObjectId, Bounds> written) {
+        private static final Refit NONE = new Refit(Map.of(), Map.of());
+    }
+
+    private static StitchPlan corners(Bounds sewn, Bounds reach, List<Item> items) {
+        List<Command> commands = new ArrayList<>(List.of(
                 new Command.Jump(new Point(reach.minX(), reach.minY())),
                 new Command.Jump(new Point(reach.maxX(), reach.maxY())),
                 new Command.Stitch(new Point(sewn.minX(), sewn.minY())),
-                new Command.Stitch(new Point(sewn.maxX(), sewn.maxY()))))));
+                new Command.Stitch(new Point(sewn.maxX(), sewn.maxY()))));
+        for (Item item : items) {
+            Bounds own = item.placed().bounds();
+            commands.add(new Command.Stitch(new Point(own.minX(), own.minY())));
+            commands.add(new Command.Stitch(new Point(own.maxX(), own.maxY())));
+        }
+        return new StitchPlan(List.of(new StitchBlock(new ThreadColor(0, "", "", ""), commands)));
     }
 
     /**

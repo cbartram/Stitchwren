@@ -26,7 +26,7 @@ final class ThreadsTab implements SideTab {
         ThreadList list = facts.parts();
         Label none = new Label("No design is open.");
         none.getStyleClass().add("hint");
-        VBox controls = new VBox(recolor.controls(), order.node(), recolor.notes());
+        VBox controls = new VBox(recolor.controls(), order.node(), order.why(), recolor.notes());
         controls.getStyleClass().add("thread-controls");
         ScrollPane below = ScrollAreas.whenShort(controls);
         // The buttons and the switch for the order stay in sight.

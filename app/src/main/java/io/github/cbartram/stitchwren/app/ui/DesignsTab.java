@@ -5,6 +5,7 @@ import io.github.cbartram.stitchwren.app.arrange.ArrangeViewModel;
 import io.github.cbartram.stitchwren.app.arrange.ArrangeViewModel.Action;
 import io.github.cbartram.stitchwren.app.arrange.ArrangeViewModel.Measure;
 import io.github.cbartram.stitchwren.app.model.DesignViewModel;
+import io.github.cbartram.stitchwren.app.model.ShortText;
 import io.github.cbartram.stitchwren.engine.arrange.Density;
 import io.github.cbartram.stitchwren.engine.validate.Severity;
 import java.util.ArrayList;
@@ -12,17 +13,20 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Executor;
+import java.util.function.UnaryOperator;
 import javafx.application.Platform;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Hyperlink;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
+import javafx.scene.control.Tooltip;
 import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
+import javafx.scene.text.Text;
 
 /**
  * The tab "Designs": the list of designs in sewing order, and below it the numbers and buttons of the picked ones, see
@@ -36,6 +40,11 @@ final class DesignsTab implements SideTab {
         "Most changed: scaled to 20 %. Stitches lie 80 % closer together. Sewing can easily fail like this."
     };
 
+    /** How wide a name may be in the line about designs on each other, so that the line stays in its room. */
+    private static final double NAME_WIDTH = 90;
+    /** A name without a place to break it, which is cut to that width. */
+    private static final String WIDE_NAME = "W".repeat(40);
+
     private final ArrangeViewModel arrange;
     private final VBox content;
     private final Label none = wrapped("No design is open.");
@@ -47,6 +56,9 @@ final class DesignsTab implements SideTab {
     private final Map<Action, ActionButton> buttons = new EnumMap<>(Action.class);
     private final Label against = wrapped("");
     private final Hyperlink saving = new Hyperlink();
+    private final Label onTop = wrapped("");
+    /** Room for that line, from two designs on. */
+    private final StackPane stacked;
     private final VBox picked;
 
     /** @param showSwitch leads to the switch for fewer thread changes */
@@ -91,12 +103,24 @@ final class DesignsTab implements SideTab {
         order.getStyleClass().addAll("hint", "order-note");
         none.getStyleClass().addAll("hint", "nothing");
         VBox notes = new VBox(saving, order);
-        Hyperlink longestSaving = new Hyperlink("Fewer thread changes would save 999 thread changes. Show the switch.");
+        Hyperlink longestSaving =
+                new Hyperlink("Sewing in another order would save 999 thread changes. Show the switch.");
         longestSaving.setWrapText(true);
         longestSaving.getStyleClass().add("saving");
         Label longestOrder = wrapped(ORDER);
         longestOrder.getStyleClass().addAll("hint", "order-note");
-        VBox rest = new VBox(picked, room(notes, longestSaving, longestOrder));
+        onTop.getStyleClass().add("scale-note");
+        Label longestOnTop = sized("");
+        stacked = room(onTop, longestOnTop);
+        // The room is for the widest names in the font of the theme, which is only there once the style is applied.
+        onTop.fontProperty().addListener(_ -> {
+            longestOnTop.setText(new ArrangeViewModel.OnTop(WIDE_NAME, List.of(WIDE_NAME, WIDE_NAME))
+                    .text(this::cut));
+            show(arrange.panel());
+        });
+        longestOnTop.setText(new ArrangeViewModel.OnTop(WIDE_NAME, List.of(WIDE_NAME, WIDE_NAME)).text(this::cut));
+        stacked.getStyleClass().add("on-top");
+        VBox rest = new VBox(stacked, picked, room(notes, longestSaving, longestOrder));
         ScrollPane pane = new ScrollPane();
         pane.setContent(new ListAndRest(pane, none, list, rest));
         pane.setFitToWidth(true);
@@ -110,7 +134,7 @@ final class DesignsTab implements SideTab {
         content = new VBox(pane);
         content.getStyleClass().add("designs-tab");
         content.getStylesheets().add(DesignsTab.class.getResource("designs.css").toExternalForm());
-        for (Node node : List.of(none, list, order, against, saving, picked)) {
+        for (Node node : List.of(none, list, order, against, saving, picked, stacked)) {
             node.managedProperty().bind(node.visibleProperty());
         }
         arrange.panelProperty().addListener(_ -> show(arrange.panel()));
@@ -137,6 +161,13 @@ final class DesignsTab implements SideTab {
         order.setText(panel.order());
         order.setVisible(any && !panel.order().isEmpty());
 
+        stacked.setVisible(panel.rows().size() > 1);
+        String whole = panel.onTop().text(UnaryOperator.identity());
+        onTop.setText(panel.onTop().text(this::cut));
+        onTop.setGraphic(whole.isEmpty() ? null : FindingList.symbol(Severity.WARNING));
+        onTop.setAccessibleText(whole.isEmpty() ? "" : "Warning. " + whole);
+        onTop.setTooltip(whole.isEmpty() ? null : new Tooltip(whole));
+
         picked.setVisible(!panel.picked().isEmpty());
         title.setText(panel.title());
         List<Runnable> left = new ArrayList<>();
@@ -153,6 +184,21 @@ final class DesignsTab implements SideTab {
         saving.setVisible(!panel.saving().isEmpty());
         // Last, because each of these changes the layout, which shows it anew.
         left.forEach(Runnable::run);
+    }
+
+    /** The name, with its middle left out when it is wider than the line about designs on each other allows. */
+    private String cut(String name) {
+        Text measure = new Text();
+        measure.setFont(onTop.getFont());
+        String shown = name;
+        for (int longest = name.length(); longest > 3; longest--) {
+            shown = ShortText.middle(name, longest);
+            measure.setText(shown);
+            if (measure.getLayoutBounds().getWidth() <= NAME_WIDTH) {
+                break;
+            }
+        }
+        return shown;
     }
 
     /** Room for the longest that these lines can be, whatever they say now. */

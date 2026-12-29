@@ -485,7 +485,7 @@ final class HoopArea extends Region implements MenuSource {
         if (designs.loadingProperty().get()) {
             text = "Opening…";
         } else if (cantWatch) {
-            text = "The design can't be shown part way, so all of it is shown.";
+            text = "Showing part way isn't possible, so all is shown.";
         } else if (cantDraw) {
             text = "This layout can't be shown. It may lie too far from the hoop center.";
         } else if (plan == null) {
@@ -647,7 +647,9 @@ final class HoopArea extends Region implements MenuSource {
     private void announce() {
         List<Outlines.Item> picked = outlines.arrangement().among(designs.pickedDesignsProperty().get());
         String text = Announcement.of(picked.stream().map(item -> designs.nameOf(item.id())).toList(),
-                picked.stream().map(Outlines.Item::placed).toList(), arranger.field(), machines.unit());
+                picked.stream().map(Outlines.Item::placed).toList(),
+                picked.isEmpty() ? null : outlines.arrangement().written(picked), arranger.field(),
+                machines.unit());
         if (!text.equals(getAccessibleText())) {
             setAccessibleText(text);
             notifyAccessibleAttributeChanged(AccessibleAttribute.TEXT);

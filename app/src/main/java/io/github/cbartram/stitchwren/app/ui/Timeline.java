@@ -70,7 +70,7 @@ final class Timeline extends HBox implements MenuSource {
         setMinHeight(HEIGHT);
         setPrefHeight(HEIGHT);
         setMaxHeight(HEIGHT);
-        bar = new Bar(designs);
+        bar = new Bar(designs, watch);
         rail = new Rail(watch);
         VBox track = new VBox(bar, rail);
         track.getStyleClass().add("timeline-track");
@@ -169,7 +169,7 @@ final class Timeline extends HBox implements MenuSource {
         private List<StitchBlock> blocks = List.of();
         private TimelineLayout layout = TimelineLayout.of(new int[0], 0, SMALLEST);
 
-        private Bar(DesignViewModel designs) {
+        private Bar(DesignViewModel designs, WatchViewModel watch) {
             this.designs = designs;
             getStyleClass().add("timeline-bar");
             frame.getStyleClass().add("timeline-frame");
@@ -186,7 +186,12 @@ final class Timeline extends HBox implements MenuSource {
             addEventHandler(MouseEvent.MOUSE_PRESSED, event -> {
                 if (event.getButton() == MouseButton.PRIMARY && !blocks.isEmpty()) {
                     requestFocus();
-                    designs.select(layout.partAt(event.getX()));
+                    int part = layout.partAt(event.getX());
+                    designs.select(part);
+                    // While only a part of the design is shown, the picked one is seen from its start.
+                    if (watch.watching()) {
+                        watch.toPart(part);
+                    }
                 }
             });
             addEventHandler(MouseEvent.MOUSE_MOVED, event -> describeAt(event.getX()));

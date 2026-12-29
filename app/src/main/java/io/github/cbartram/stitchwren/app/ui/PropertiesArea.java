@@ -28,7 +28,7 @@ final class PropertiesArea extends VBox {
                    Outlines outlines) {
         DesignFacts facts = new DesignFacts(designs, machines, background);
         RecolorSection recolor = new RecolorSection(designs, store);
-        ThreadOrderSection order = new ThreadOrderSection(designs, background);
+        ThreadOrderSection order = new ThreadOrderSection(designs, background, machines.unitProperty());
         ThreadsTab threads = new ThreadsTab(facts, recolor, order);
         CheckTab check = new CheckTab(designs, facts, recolor);
         arrange = new ArrangeViewModel(designs, outlines, machines, order.model());

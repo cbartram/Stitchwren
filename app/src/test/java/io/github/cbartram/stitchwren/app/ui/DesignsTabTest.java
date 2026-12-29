@@ -3,6 +3,9 @@ package io.github.cbartram.stitchwren.app.ui;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import java.util.Map;
 import io.github.cbartram.stitchwren.app.library.DesignFile;
 import io.github.cbartram.stitchwren.app.library.ThumbnailCache;
 import io.github.cbartram.stitchwren.app.library.ThumbnailLoader;
@@ -394,5 +397,34 @@ class DesignsTabTest {
         // The layout that is open, and at most the one before it, which the view model notes as given up.
         assertThat(alive).isLessThanOrEqualTo(4);
     }
-}
 
+    @ParameterizedTest
+    @CsvSource({"720, 480", "1440, 900"})
+    void theLineAboutDesignsOnEachOtherKeepsItsRoomWithAnyName(int width, int height) throws Exception {
+        String wide = "W".repeat(40) + " " + "M".repeat(30) + ".pes";
+        TestWindow window = TestWindow.open(width, height, 1, List.of());
+        window.add(TestWindow.plan(2), wide, 1);
+        Label line = window.only(Label.class,
+                label -> String.valueOf(label.getText()).startsWith("There was no free room") && label.isVisible());
+        double with = title(window, wide);
+
+        assertThat(line.getTooltip().getText()).contains(wide);
+        assertThat(line.getAccessibleText()).contains(wide);
+        assertThat(line.getText()).doesNotContain(wide).contains("…");
+
+        var first = window.designs.documentProperty().get().objects().getFirst();
+        window.run(() -> window.designs.transform("Move design",
+                Map.of(first.id(), first.transform().movedTo(60, 0))));
+
+        assertThat(title(window, wide)).isEqualTo(with);
+        assertThat(line.getText()).isEmpty();
+    }
+
+    /** How far down the name above the numbers is. */
+    private static double title(TestWindow window, String name) throws Exception {
+        window.layout();
+        Label title = window.only(Label.class, label -> label.getStyleClass().contains("part-title")
+                && name.equals(label.getText()));
+        return FxToolkit.run(() -> title.localToScene(0, 0).getY());
+    }
+}

@@ -155,6 +155,19 @@ public final class WatchViewModel {
         resting.set(position.get());
     }
 
+    /**
+     * Goes to where this part, counted from 0, starts. Playing forward goes on from there, and playing backward stops,
+     * because it would leave the part at once.
+     */
+    public void toPart(int part) {
+        boolean forward = direction.get() == Direction.FORWARD;
+        moveTo(Arrays.stream(counts()).limit(part).sum());
+        // After the last stitch there is nothing to play, and playing from there would start over.
+        if (forward && position.get() < stitches()) {
+            toggle(Direction.FORWARD);
+        }
+    }
+
     /** Moves along while the handle is dragged, which a screen reader hears at its end, see {@link #rest}. */
     public void dragTo(int stitch) {
         stop();

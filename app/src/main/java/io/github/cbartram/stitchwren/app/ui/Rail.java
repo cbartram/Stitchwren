@@ -47,7 +47,7 @@ final class Rail extends Region {
         setPrefSize(0, HEIGHT);
         setFocusTraversable(true);
         setAccessibleRole(AccessibleRole.SLIDER);
-        setAccessibleText("How far the design is sewn");
+        setAccessibleText("How far it is sewn");
         Tooltip.install(this, new Tooltip("Drag to see the design sewn stitch by stitch. Hold Shift to move finely, "
                 + "one stitch for each pixel. Space plays it."));
         addEventHandler(MouseEvent.MOUSE_PRESSED, this::onMouse);

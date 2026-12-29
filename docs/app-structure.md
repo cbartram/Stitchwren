@@ -8,7 +8,8 @@ without a person, `SmokeRun` (`--smoke`) and `MeasureRun` (`--measure`).
   [document-model.md](document-model.md)), the picked designs and the selected part, the name and the reader warnings
   of the layout, and why the last file didn't open. A `Placement` says where an added design goes. It also knows
   whether there are changes that weren't saved, and asks before they are lost. `DesignFactsViewModel` is the facts,
-  the check and the list of parts, `ExportViewModel` the dialog "Save or send", and `MachineViewModel` the machine and the unit
+  the check and the list of parts (`LayoutFindings` words the findings for what is in the hoop, and names the designs
+  that lie outside of the field), `ExportViewModel` the dialog "Save or send", and `MachineViewModel` the machine and the unit
   of length. `ProjectViewModel` saves the open design as a project and keeps the list of the last ones.
 * `arrange`: arranging without JavaFX nodes. `Outlines` keeps the shape of each design and says where the designs are
   shown. `ArrangeViewModel` is the tab "Designs" and the arranging entries of the Edit menu: the rows, the numbers,
@@ -62,7 +63,8 @@ The words follow the picture: `shownProperty` of `WatchViewModel` is what the pi
 follows `positionProperty`. When a picture can't be drawn, also for lack of memory, the whole design comes back and the
 hoop says so.
 
-The handle is on a `Rail` below the parts, so a click on a part still picks it. The part of the last sewn stitch is the
+The handle is on a `Rail` below the parts, so a click on a part still picks it. While only a part of the design is
+shown, that click also goes to the start of the part. The part of the last sewn stitch is the
 one below the handle. A drag with Shift moves one stitch for each pixel, and stays fine until the mouse
 is released. With the keyboard on the rail the arrows step
 by one stitch (with Shift by 100), Page Up and Page Down go to the end of the previous and the next part, Home and End
@@ -152,6 +154,9 @@ During a drag, `DragLayers` draws the dragged designs apart from those that stay
 `DragOverlay` shows them until the tiles show the same. They differ from the tiles in this: parts that were put into another order to save thread changes are stacked design by design, designs that
 alternate more than five times between moving and staying are stacked as below, moving and above, and a moving design
 that is very large on screen is drawn with less detail.
+
+A design that is added where there is no free room goes into the middle, and the tab "Designs" names it and what it
+lies on until none of the designs that found no room lies on another one, or something else is done.
 
 In the tab "Designs" nothing that can be clicked moves because a value was taken: the line about the size and the lines
 below the buttons have their room. A button that is off keeps its place in the order of the keyboard and says why.

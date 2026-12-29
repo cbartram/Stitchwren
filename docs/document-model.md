@@ -234,8 +234,9 @@ as `Placed` (an `Outline` and a `Transform`) and return new transforms.
   transform moves only their corners, the same way the generate step does. Whether a design fits the field asks the
   hull with the jumps, as the check before saving does.
 * **Written and typed values.** Aligning, snapping, fitting and the field check measure the written design in whole
-  steps of 0.1 mm. The numbers that are shown and typed (`Values`) are not rounded to steps, so that a typed value
-  reads back as typed. The file can differ from them by up to 0.1 mm.
+  steps of 0.1 mm. A size that is shown is that of the written design, everywhere. Positions and typed values
+  (`Values`) are not rounded to steps, so the file can differ from a position by up to 0.1 mm. A typed size in whole
+  steps is written as typed.
 * **Little drift.** Moves are made in whole steps, and scales are kept in millionths. Each scaling rounds the move to
   a micrometer to keep its fixed point. These can add up: after some hundred scalings a point that should have stayed
   can be a few hundredths of a millimeter away.
@@ -246,5 +247,6 @@ as `Placed` (an `Outline` and a `Transform`) and return new transforms.
   that touched can overlap by up to 0.2 mm.
 * **Limits.** A person may set a scale from 0.2 to 5 and move 2 m. The values and the two warning levels for the
   density are in `StartingValues`, well inside what `Transform` takes.
-* **Typed edges.** An edge that is typed in whole steps is written at that step. A value between two steps, as most
-  values in inches are, reads back as typed while the file holds it to within 0.1 mm.
+* **Typed edges.** An edge that is typed in whole steps is written at that step. A position between two steps, as most
+  values in inches are, reads back as typed while the file holds it to within 0.1 mm. A size reads back as the file
+  holds it.

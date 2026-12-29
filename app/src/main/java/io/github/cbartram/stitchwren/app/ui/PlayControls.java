@@ -45,11 +45,11 @@ final class PlayControls extends HBox {
         speeds.textProperty().bind(Bindings.createStringBinding(
                 () -> compact.get() ? "" : watch.speedProperty().get().title(), compact, watch.speedProperty()));
         speeds.getTooltip().textProperty().bind(watch.speedProperty()
-                .map(speed -> "How fast the design plays: " + speed.title()));
+                .map(speed -> "How fast it plays: " + speed.title()));
         compact.addListener(_ -> size());
         size();
         speeds.accessibleTextProperty().bind(watch.speedProperty()
-                .map(speed -> "How fast the design plays: " + speed.title()));
+                .map(speed -> "How fast it plays: " + speed.title()));
         // A screen reader speaks of what has the focus, so a change of thread is said by the button that plays.
         watch.saidProperty().addListener((_, _, said) -> {
             if (!said.isEmpty()) {

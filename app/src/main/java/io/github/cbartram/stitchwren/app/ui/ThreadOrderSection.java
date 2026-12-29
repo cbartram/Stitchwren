@@ -2,10 +2,12 @@
 package io.github.cbartram.stitchwren.app.ui;
 
 import io.github.cbartram.stitchwren.app.model.DesignViewModel;
+import io.github.cbartram.stitchwren.app.model.LengthUnit;
 import io.github.cbartram.stitchwren.app.model.ThreadOrderViewModel;
 import java.util.concurrent.Executor;
 import javafx.application.Platform;
 import javafx.beans.binding.Bindings;
+import javafx.beans.value.ObservableValue;
 import javafx.scene.Node;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.Label;
@@ -20,14 +22,15 @@ final class ThreadOrderSection {
     private final ThreadOrderViewModel model;
     private final CheckBox fewer = new CheckBox("Fewer thread changes");
     private final VBox box;
+    private final Label why;
 
-    ThreadOrderSection(DesignViewModel designs, Executor background) {
-        model = new ThreadOrderViewModel(designs, background, Platform::runLater);
+    ThreadOrderSection(DesignViewModel designs, Executor background, ObservableValue<LengthUnit> unit) {
+        model = new ThreadOrderViewModel(designs, background, Platform::runLater, unit);
         Label savings = ThreadViews.wrapped("");
         savings.textProperty().bind(model.savingsProperty());
         Label hint = ThreadViews.wrapped("Only parts that lie well apart change places. Leave this off for "
                 + "appliqué, because the fabric that you lay on can cover parts of another design.", "hint");
-        Label stops = ThreadViews.wrapped("Stops that the design may need, as for appliqué, are kept.", "hint");
+        Label stops = ThreadViews.wrapped("Stops that may be needed, as for appliqué, are kept.", "hint");
         stops.visibleProperty().bind(model.keepsStopsProperty());
         stops.managedProperty().bind(stops.visibleProperty());
         fewer.setWrapText(true);
@@ -41,6 +44,12 @@ final class ThreadOrderSection {
                 .or(model.savingsProperty().isNotEmpty())
                 .or(fewer.focusedProperty()));
         box.managedProperty().bind(box.visibleProperty());
+        why = ThreadViews.wrapped("", "hint");
+        why.textProperty().bind(model.whyNotProperty());
+        why.getStyleClass().add("why-not");
+        why.getStylesheets().add(ThreadOrderSection.class.getResource("design-facts.css").toExternalForm());
+        why.visibleProperty().bind(model.whyNotProperty().isNotEmpty());
+        why.managedProperty().bind(why.visibleProperty());
         // A screen reader gets to the switch with the keyboard, and never to the hints around it.
         fewer.accessibleHelpProperty().bind(Bindings.when(model.keepsStopsProperty())
                 .then(hint.getText() + " " + stops.getText())
@@ -50,6 +59,11 @@ final class ThreadOrderSection {
 
     Node node() {
         return box;
+    }
+
+    /** The line that says why there is nothing to switch. It takes no room without one. */
+    Node why() {
+        return why;
     }
 
     ThreadOrderViewModel model() {

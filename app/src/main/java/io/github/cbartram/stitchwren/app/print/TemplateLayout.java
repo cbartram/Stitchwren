@@ -224,7 +224,7 @@ public final class TemplateLayout {
                     : "Cut out along the dashed line. ");
         }
         column.wrapped(cut
-                + "Lay the paper on the shirt with TOP up, and mark the fabric where the cross is. "
+                + "Lay the paper on the fabric with TOP up, and mark it where the cross is. "
                 + "That mark goes to the middle of the hoop.", width);
         return column;
     }

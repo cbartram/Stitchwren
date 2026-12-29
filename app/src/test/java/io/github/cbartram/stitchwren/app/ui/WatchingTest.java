@@ -3,6 +3,8 @@ package io.github.cbartram.stitchwren.app.ui;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import javafx.scene.input.MouseEvent;
+import javafx.scene.input.MouseButton;
 import io.github.cbartram.stitchwren.app.hoop.HoopView;
 import io.github.cbartram.stitchwren.app.watch.WatchViewModel;
 import io.github.cbartram.stitchwren.app.watch.WatchViewModel.Direction;
@@ -186,7 +188,7 @@ class WatchingTest {
         assertThat(FxToolkit.run(() -> watch(window).direction())).isEqualTo(Direction.STOPPED);
         assertThat(FxToolkit.run(() -> window.only(Label.class,
                 label -> label.getStyleClass().contains("hoop-message")).getText()))
-                .contains("can't be shown part way");
+                .contains("Showing part way isn't possible");
     }
 
     @Test
@@ -219,7 +221,7 @@ class WatchingTest {
                 .filter(MenuButton.class::isInstance).map(MenuButton.class::cast).findFirst().orElseThrow());
 
         assertThat(FxToolkit.run(speed::getText)).isEmpty();
-        assertThat(FxToolkit.run(speed::getAccessibleText)).isEqualTo("How fast the design plays: Fast");
+        assertThat(FxToolkit.run(speed::getAccessibleText)).isEqualTo("How fast it plays: Fast");
     }
 
     @Test
@@ -327,5 +329,45 @@ class WatchingTest {
         window.run(() -> ((Stage) window.scene().getWindow()).setIconified(true));
 
         assertThat(FxToolkit.run(() -> watch(window).direction())).isEqualTo(Direction.STOPPED);
+    }
+
+    @Test
+    void aClickOnAPartWhileWatchingGoesToItsStart() throws Exception {
+        TestWindow window = TestWindow.open(1024, 700, 4, NONE);
+        List<Integer> counts = FxToolkit.run(() -> window.designs.planProperty().get().blocks().stream()
+                .map(StitchBlock::stitchCount)
+                .toList());
+        int before = counts.get(0) + counts.get(1);
+
+        window.run(() -> watch(window).moveTo(1));
+        window.run(() -> click(window.only(Timeline.Bar.class), 2.5 / 4));
+
+        assertThat(FxToolkit.run(() -> watch(window).position())).isEqualTo(before);
+        assertThat(window.designs.selectedBlockProperty().get()).isEqualTo(2);
+
+        window.run(() -> {
+            watch(window).toggle(WatchViewModel.Direction.FORWARD);
+            click(window.only(Timeline.Bar.class), 1.5 / 4);
+        });
+
+        assertThat(FxToolkit.run(() -> watch(window).direction())).isEqualTo(WatchViewModel.Direction.FORWARD);
+        assertThat(FxToolkit.run(() -> watch(window).position())).isBetween(counts.get(0), before - 1);
+    }
+
+    @Test
+    void aClickOnAPartOfTheWholeDesignOnlyPicksIt() throws Exception {
+        TestWindow window = TestWindow.open(1024, 700, 4, NONE);
+
+        window.run(() -> click(window.only(Timeline.Bar.class), 2.5 / 4));
+
+        assertThat(FxToolkit.run(() -> watch(window).watching())).isFalse();
+        assertThat(window.designs.selectedBlockProperty().get()).isEqualTo(2);
+    }
+
+    private static void click(Timeline.Bar bar, double across) {
+        // An event that is made up has its place in the scene.
+        double x = bar.localToScene(bar.getWidth() * across, 0).getX();
+        Event.fireEvent(bar, new MouseEvent(MouseEvent.MOUSE_PRESSED, x, 8, x, 8, MouseButton.PRIMARY, 1, false,
+                false, false, false, true, false, false, false, false, true, null));
     }
 }

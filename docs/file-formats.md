@@ -71,6 +71,8 @@ A 512 byte text header, then records of three bytes. Y points up in the file. A 
 - Longer stitches and jumps are split into equal parts.
 - There is no trim command. We write three small jumps that return to the same place, as pyembroidery does. Three or
   more jumps in a row are read as a trim, so a plain jump of more than 24.2 mm comes back with a trim.
+- pyembroidery swings those jumps 0.2 mm to both sides of the needle. Where one side lies beyond everything that the
+  design goes to, we swing to the other side only, so that a trim at the edge of the sewing field stays inside of it.
 - A machine cuts the thread there too. When a design would be cut in a DST file where it has no trim, between two
   stitches of one thread, the check before saving warns and says how many extra cuts there are (`DST_CUTS`).
 - There are no thread colors. The reader uses placeholders and says so.

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package io.github.cbartram.stitchwren.app.model;
 
+import io.github.cbartram.stitchwren.engine.rules.HoopFit;
 import io.github.cbartram.stitchwren.app.usb.EjectResult;
 import io.github.cbartram.stitchwren.app.usb.Volume;
 import io.github.cbartram.stitchwren.app.usb.VolumeService;
@@ -701,6 +702,7 @@ public final class ExportViewModel {
             return;
         }
         checking = plan;
+        List<LayoutFindings.Design> placed = designs.layoutDesigns();
         background.execute(() -> {
             if (request != latestCheck) {
                 return;
@@ -712,6 +714,8 @@ public final class ExportViewModel {
                     throw new IllegalStateException(e);
                 }
             }, () -> null);
+            List<Finding> said = result == null ? List.of()
+                    : LayoutFindings.say(result.findings(), plan, placed, machine, unit);
             userInterface.execute(() -> {
                 if (request != latestCheck) {
                     return;
@@ -721,7 +725,7 @@ public final class ExportViewModel {
                     checkStatus.set("Stitchwren ran into a fault while checking the layout, so it can't be saved "
                             + "or sent.");
                 } else {
-                    List<Finding> all = new ArrayList<>(result.findings());
+                    List<Finding> all = new ArrayList<>(said);
                     all.addAll(designs.layoutFindings());
                     findings.set(List.copyOf(all));
                     checkStatus.set(status(type, machine, all.isEmpty()));
@@ -1101,7 +1105,9 @@ public final class ExportViewModel {
 
     private String summarize(StitchPlan plan, LengthUnit unit) {
         String name = designs.name();
-        String size = plan.bounds().map(bounds -> unit.format(bounds.width(), bounds.height())).orElse("nothing");
+        String size = HoopFit.written(plan)
+                .map(bounds -> unit.format(bounds.width(), bounds.height()))
+                .orElse("nothing");
         List<String> fixes = designs.fixedProperty().get();
         return String.join("\n", name,
                 "Size: " + size,

@@ -5,6 +5,7 @@ import io.github.cbartram.stitchwren.core.Bounds;
 import io.github.cbartram.stitchwren.core.StitchBlock;
 import io.github.cbartram.stitchwren.core.StitchPlan;
 import io.github.cbartram.stitchwren.core.ThreadColor;
+import io.github.cbartram.stitchwren.engine.rules.HoopFit;
 import io.github.cbartram.stitchwren.engine.estimate.SewingTime;
 import io.github.cbartram.stitchwren.engine.machine.MachineProfile;
 import io.github.cbartram.stitchwren.engine.validate.Finding;
@@ -160,7 +161,7 @@ public final class DesignFactsViewModel {
         int stitches = plan.stitchCount();
         facts.set(List.of(
                 new Fact("Name", designs.name()),
-                new Fact("Size", plan.bounds().map(bounds -> size(bounds, unit)).orElse("No stitches")),
+                new Fact("Size", HoopFit.written(plan).map(bounds -> size(bounds, unit)).orElse("No stitches")),
                 new Fact("Stitches", number(stitches)),
                 new Fact("Thread changes", number(plan.threadChanges())),
                 new Fact("Sewing time (estimate)",
@@ -207,11 +208,14 @@ public final class DesignFactsViewModel {
         LengthUnit unit = machines.unit();
         String name = designs.baseName();
         List<Finding> read = designs.layoutFindings();
+        List<LayoutFindings.Design> placed = designs.layoutDesigns();
         background.execute(() -> {
             if (request != latestCheck) {
                 return;
             }
-            List<Finding> result = Stream.concat(find(plan, name, machine, unit).stream(), read.stream())
+            List<Finding> result = Stream.concat(
+                            LayoutFindings.say(find(plan, name, machine, unit), plan, placed, machine, unit).stream(),
+                            read.stream())
                     .sorted(Comparator.comparing(Finding::severity))
                     .toList();
             userInterface.execute(() -> {
