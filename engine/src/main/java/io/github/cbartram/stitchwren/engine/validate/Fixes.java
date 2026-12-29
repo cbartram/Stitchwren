@@ -24,6 +24,9 @@ public final class Fixes {
     private static final List<String> ORDER =
             List.of("EMPTY_BLOCK", "OUTSIDE_FIELD", "SHORT_STITCH", "LONG_STITCH", "FORMAT_LIMIT");
 
+    /** More rounds through {@link #ORDER} than any plan can take, see {@link #applyAll}. */
+    private static final int MOST_ROUNDS = 8;
+
     /**
      * A fix that was made.
      *
@@ -43,20 +46,34 @@ public final class Fixes {
     }
 
     /**
-     * Applies each rule's fix at most once, so it always ends. Findings without a fix stay.
+     * Applies the offered fixes in rounds, until a round finds none. Findings without a fix stay. A fix can open the way
+     * for an earlier one: merging short stitches can take away a jump, so that the plan can be moved into the field, and
+     * turning a long move into a jump can join two lines, which then have short stitches to merge.
+     *
+     * <p>This ends. Nothing brings back an empty part, takes a plan out of the field or puts joinable parts side by side
+     * again, so removing, fitting and joining happen once at most, and a design is never shrunk twice. Only fitting can
+     * make a stitch long again, so splitting happens twice at most. Merging always takes stitches out and needs one of
+     * the others to have something to do again.
      *
      * @param check finds the problems of a plan
      */
     public static <E extends Exception> Result applyAll(StitchPlan plan, Check<E> check) throws E {
         StitchPlan result = plan;
         List<Applied> applied = new ArrayList<>();
-        for (String code : ORDER) {
-            for (Finding finding : check.findings(result)) {
-                if (finding.code().equals(code) && finding.fix().isPresent()) {
-                    StitchPlan before = result;
-                    result = finding.fix().get().apply(before);
-                    applied.add(new Applied(finding, outcome(code, before, result)));
-                    break;
+        List<Finding> findings = check.findings(result);
+        boolean changed = true;
+        for (int round = 0; changed && round < MOST_ROUNDS; round++) {
+            changed = false;
+            for (String code : ORDER) {
+                for (Finding finding : findings) {
+                    if (finding.code().equals(code) && finding.fix().isPresent()) {
+                        StitchPlan before = result;
+                        result = finding.fix().get().apply(before);
+                        applied.add(new Applied(finding, outcome(code, before, result)));
+                        findings = check.findings(result);
+                        changed = true;
+                        break;
+                    }
                 }
             }
         }

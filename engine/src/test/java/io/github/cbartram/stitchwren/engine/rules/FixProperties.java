@@ -2,6 +2,8 @@
 package io.github.cbartram.stitchwren.engine.rules;
 
 import static io.github.cbartram.stitchwren.engine.rules.TestPlans.MACHINE;
+import static io.github.cbartram.stitchwren.engine.rules.TestPlans.jump;
+import static io.github.cbartram.stitchwren.engine.rules.TestPlans.stitch;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.cbartram.stitchwren.core.Command;
@@ -20,6 +22,7 @@ import java.util.stream.Collectors;
 import net.jqwik.api.Arbitraries;
 import net.jqwik.api.Arbitrary;
 import net.jqwik.api.Combinators;
+import net.jqwik.api.Example;
 import net.jqwik.api.ForAll;
 import net.jqwik.api.Property;
 import net.jqwik.api.Provide;
@@ -31,6 +34,12 @@ class FixProperties {
      * leave a stitch of just 12.1 mm a hair over. Both are warnings with a fix of their own.
      */
     private static final Set<String> AFTER_SHRINKING = Set.of("SHORT_STITCH", "LONG_STITCH");
+    /**
+     * A long move back to where a line ended becomes a jump, which no longer breaks that line. The short stitches that
+     * tied it off are then in the middle of a line. The needle goes down where it did before, so the thread was bunched
+     * there already.
+     */
+    private static final Set<String> AFTER_SPLITTING = Set.of("SHORT_STITCH");
 
     @Property(tries = 3000)
     void aFixRemovesItsFindingAndAddsNoOther(@ForAll("plans") StitchPlan plan) {
@@ -47,6 +56,14 @@ class FixProperties {
                     .collect(Collectors.toSet());
             if (finding.fix().get().label().startsWith("Shrink")) {
                 assertThat(AFTER_SHRINKING).containsAll(added);
+            } else if (finding.code().equals("LONG_STITCH")) {
+                assertThat(AFTER_SPLITTING).containsAll(added);
+                assertThat(PlanValidator.validate(fixed, MACHINE)).filteredOn(next -> added.contains(next.code()))
+                        .allMatch(next -> next.fix().isPresent());
+                if (!added.isEmpty()) {
+                    // Only a new jump joins two lines. Pieces that are too short are a fault of the split.
+                    assertThat(jumps(fixed)).isGreaterThan(jumps(plan));
+                }
             } else {
                 assertThat(added).isEmpty();
             }
@@ -77,13 +94,69 @@ class FixProperties {
 
     @Property(tries = 2000)
     void applyingEveryFixLeavesNothingThatCanStillBeFixed(@ForAll("plans") StitchPlan plan) {
-        Fixes.Result result = Fixes.applyAll(plan, p -> PlanValidator.validate(p, MACHINE));
+        Fixes.Result result = applyAll(plan);
 
         List<Finding> left = PlanValidator.validate(result.plan(), MACHINE);
 
         assertThat(left).noneMatch(finding -> finding.fix().isPresent());
         assertThat(codes(left.stream().filter(finding -> finding.severity() == Severity.ERROR).toList()))
                 .isSubsetOf(codes(PlanValidator.validate(plan, MACHINE)));
+        assertThat(applied(result)).filteredOn("OUTSIDE_FIELD"::equals).hasSizeLessThan(2);
+    }
+
+    /** The jump far out keeps the plan from fitting until merging takes it away with its short stitch. */
+    @Example
+    void centersAPlanThatOnlyFitsOnceItsShortStitchesAreMerged() {
+        StitchPlan plan = TestPlans.plan(jump(60, 0), stitch(60, 0), stitch(62, 0), stitch(62.1, 0), jump(180, 0),
+                jump(62.1, 0), stitch(62.2, 0), stitch(62.3, 0), stitch(64.3, 0));
+
+        Fixes.Result result = applyAll(plan);
+
+        assertThat(applied(result)).containsExactly("SHORT_STITCH", "OUTSIDE_FIELD");
+        assertThat(PlanValidator.validate(result.plan(), MACHINE)).isEmpty();
+    }
+
+    /** The zigzag is 0.3 mm wide, and 0.2 mm once the design has shrunk and its points are on their steps again. */
+    @Example
+    void mergesAgainWhatShrinkingMadeShort() {
+        List<Command> commands = new ArrayList<>();
+        commands.add(jump(-53, 0));
+        for (int x = -53; x <= -3; x += 10) {
+            commands.add(stitch(x, 0));
+        }
+        commands.addAll(List.of(stitch(-2.9, 0), jump(300, 0), jump(-2.9, 0), stitch(-2.8, 0), stitch(-2.7, 0),
+                stitch(2.6, 0), stitch(2.9, 0), stitch(2.6, 0), stitch(2.9, 0)));
+        for (int x = 13; x <= 53; x += 10) {
+            commands.add(stitch(x, 0));
+        }
+
+        Fixes.Result result = applyAll(TestPlans.plan(commands.toArray(Command[]::new)));
+
+        assertThat(applied(result)).containsExactly("SHORT_STITCH", "OUTSIDE_FIELD", "SHORT_STITCH");
+        assertThat(PlanValidator.validate(result.plan(), MACHINE)).isEmpty();
+    }
+
+    /**
+     * The long move goes back to where a line ended. As a jump it no longer breaks that line, so the short stitches at
+     * the end of it stop being a tie off.
+     */
+    @Example
+    void mergesTheShortStitchesOfTwoLinesThatSplittingJoined() {
+        StitchPlan plan = TestPlans.plan(stitch(0, 0), stitch(2, 0), stitch(2.1, 0), stitch(2.2, 0), stitch(2.3, 0),
+                jump(20, 0), stitch(2.3, 0), stitch(4.3, 0));
+
+        Fixes.Result result = applyAll(plan);
+
+        assertThat(applied(result)).containsExactly("LONG_STITCH", "SHORT_STITCH");
+        assertThat(PlanValidator.validate(result.plan(), MACHINE)).isEmpty();
+    }
+
+    private static Fixes.Result applyAll(StitchPlan plan) {
+        return Fixes.applyAll(plan, p -> PlanValidator.validate(p, MACHINE));
+    }
+
+    private static List<String> applied(Fixes.Result result) {
+        return result.applied().stream().map(applied -> applied.finding().code()).toList();
     }
 
     /** Lines of stitches with tiny, normal and long steps, placed inside, beside and beyond the hoop. */
@@ -134,6 +207,11 @@ class FixProperties {
 
     private static Set<String> codes(List<Finding> findings) {
         return findings.stream().map(Finding::code).collect(Collectors.toSet());
+    }
+
+    private static long jumps(StitchPlan plan) {
+        return plan.blocks().stream().flatMap(block -> block.commands().stream())
+                .filter(Command.Jump.class::isInstance).count();
     }
 
     private static long trims(StitchPlan plan) {
