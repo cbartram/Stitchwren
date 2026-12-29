@@ -172,7 +172,8 @@ public final class DragLayers {
         List<Correction> fixes = document.fixes().stream()
                 .filter(fix -> !(fix instanceof Correction.FitInField))
                 .toList();
-        return PlanChain.run(new Document(designs, fixes, document.fewerThreadChanges(), document.lastId()));
+        Document some = new Document(designs, fixes, document.fewerThreadChanges(), document.lastId());
+        return document.objects().size() > 1 ? PlanChain.runPartOfLayout(some) : PlanChain.run(some);
     }
 
     private static Layer base(Request request, StitchPlan stitches, int fabric) {

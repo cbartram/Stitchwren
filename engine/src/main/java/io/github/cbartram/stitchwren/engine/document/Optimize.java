@@ -2,9 +2,11 @@
 package io.github.cbartram.stitchwren.engine.document;
 
 import io.github.cbartram.stitchwren.core.Command;
+import io.github.cbartram.stitchwren.core.Point;
 import io.github.cbartram.stitchwren.core.StitchBlock;
 import io.github.cbartram.stitchwren.core.StitchPlan;
 import io.github.cbartram.stitchwren.core.ThreadColor;
+import io.github.cbartram.stitchwren.engine.rules.StartingValues;
 import io.github.cbartram.stitchwren.engine.rules.ThreadBlocks;
 import java.util.ArrayList;
 import java.util.BitSet;
@@ -21,10 +23,11 @@ import java.util.stream.IntStream;
  * <p>Stops that may be there on purpose stay, and no part moves across one, see {@link Stops}. The fix that joins parts
  * with the same thread takes the stops away, but the parts still stay on their side of them.
  *
- * <p>Every part keeps its stitches. A part behind the same part as before stays as it was. One with a new neighbor, or
- * one that is joined to the part before, gets a jump to its first stitch, and the thread is cut before it. The new
- * order is taken only when it saves a thread change. It is compared with the first order in which just
- * the neighbors are joined, which wins a tie. When neither saves anything, the plan stays exactly as it was.
+ * <p>Every part keeps its stitches. A part behind the same part as before stays as it was, and one that begins where the
+ * one before with its thread ends is sewn on to. Any other with a new neighbor, or joined to the one before, gets a
+ * jump to its first stitch, and the thread is cut before it. The new order is taken only when it saves a thread change.
+ * It is compared with the first order in which just the neighbors are joined, which wins a tie. When neither saves
+ * anything, the plan stays exactly as it was.
  */
 final class Optimize implements PlanStep {
     @Override
@@ -158,59 +161,136 @@ final class Optimize implements PlanStep {
     }
 
     private static Stitched sewn(Stitched before, List<Integer> order, BitSet stops) {
-        List<StitchBlock> parts = travelled(before.plan().blocks(), order, stops);
+        BitSet moved = new BitSet(order.size());
+        List<StitchBlock> parts = travelled(before.plan().blocks(), order, stops, moved);
         List<StitchBlock> blocks = new ArrayList<>(order.size());
         List<StitchBlock> untilStop = new ArrayList<>();
         List<List<BlockRef>> origins = new ArrayList<>();
+        List<List<Trace>> traces = new ArrayList<>();
+        boolean reached = false;
         ThreadColor last = null;
         for (int i = 0; i < order.size(); i++) {
             StitchBlock block = parts.get(i);
             untilStop.add(block);
+            // A part that sews nothing hands its new way on to the next one.
+            reached |= moved.get(i);
+            List<Trace> traced = before.traces().isEmpty() ? List.of() : before.traces().get(order.get(i));
+            if (reached && !traced.isEmpty()) {
+                traced = new ArrayList<>(traced);
+                traced.set(0, new Trace(traced.getFirst().part(), true));
+                reached = false;
+            }
             if (block.thread().equals(last)) {
+                traces.getLast().addAll(traced);
                 origins.getLast().addAll(before.origins().get(order.get(i)));
             } else {
                 origins.add(new ArrayList<>(before.origins().get(order.get(i))));
+                traces.add(new ArrayList<>(traced));
                 last = block.thread();
             }
             if (stops.get(i) || i == order.size() - 1) {
-                blocks.addAll(ThreadBlocks.mergeNeighbors(new StitchPlan(untilStop)).blocks());
+                blocks.addAll(ThreadBlocks.mergeNeighbors(new StitchPlan(untilStop), StartingValues.LOCK_JUMP_MM)
+                        .blocks());
                 untilStop.clear();
                 last = null;
             }
         }
-        return new Stitched(new StitchPlan(blocks), origins);
+        return new Stitched(new StitchPlan(blocks), origins, before.traces().isEmpty() ? List.of() : traces,
+                Finishing.NONE, true);
     }
 
     /**
      * The parts in their new order. A part is left as it was when the needle comes to it as before: behind the same
-     * part, and behind the same parts before that while they sew nothing. Any other gets a jump to its first stitch,
-     * and a trim goes after the last stitch before it.
+     * part that sews, and from the same place when it starts with a stitch. A part with the same thread that begins
+     * where the one before ends is sewn on to. Any other gets a jump to its first stitch, and a trim goes after the
+     * last stitch before it. Parts that sew nothing are looked past.
+     *
+     * @param moved gets the places in the new order of the parts that the needle comes to in a new way
      */
-    private static List<StitchBlock> travelled(List<StitchBlock> blocks, List<Integer> order, BitSet stops) {
+    private static List<StitchBlock> travelled(List<StitchBlock> blocks, List<Integer> order, BitSet stops,
+                                               BitSet moved) {
+        int[] sewnBefore = new int[blocks.size()];
+        List<Point> needleBefore = new ArrayList<>(blocks.size());
+        int last = -1;
+        Point needle = null;
+        for (int i = 0; i < blocks.size(); i++) {
+            sewnBefore[i] = last;
+            needleBefore.add(needle);
+            last = blocks.get(i).stitchCount() > 0 ? i : last;
+            needle = needle(blocks.get(i), needle);
+        }
         List<StitchBlock> parts = new ArrayList<>(order.size());
-        boolean asBefore = true;
         int sewing = -1;
+        needle = null;
         for (int i = 0; i < order.size(); i++) {
             int at = order.get(i);
             StitchBlock block = blocks.get(at);
-            if (i == 0) {
-                asBefore = at == 0;
-            } else {
-                StitchBlock previous = blocks.get(order.get(i - 1));
-                boolean joined = !stops.get(i - 1) && previous.thread().equals(block.thread());
-                asBefore = at == order.get(i - 1) + 1 && !joined && (previous.stitchCount() > 0 || asBefore);
-            }
-            if (!asBefore) {
-                block = block.withCommands(Travel.arriving(block.commands()));
-                if (sewing >= 0) {
-                    parts.set(sewing, parts.get(sewing).withCommands(Travel.cut(parts.get(sewing).commands())));
-                }
-            }
-            parts.add(block);
             if (block.stitchCount() > 0) {
+                boolean joined = sewing >= 0 && joined(blocks, order, stops, sewing, i);
+                boolean asBefore = !joined && sewnBefore[at] == (sewing < 0 ? -1 : order.get(sewing))
+                        && (startsWithJump(block) || same(needle, needleBefore.get(at)));
+                if (!asBefore && !(joined && goesOn(parts, sewing, block))) {
+                    moved.set(i);
+                    block = block.withCommands(Travel.arriving(block.commands()));
+                    if (sewing >= 0) {
+                        parts.set(sewing, parts.get(sewing).withCommands(Travel.cut(parts.get(sewing).commands())));
+                    }
+                }
                 sewing = i;
             }
+            parts.add(block);
+            needle = needle(block, needle);
         }
         return parts;
+    }
+
+    /** Whether the parts from one place of the new order to another end up in one block. */
+    private static boolean joined(List<StitchBlock> blocks, List<Integer> order, BitSet stops, int from, int to) {
+        for (int i = from; i < to; i++) {
+            if (stops.get(i) || !blocks.get(order.get(i + 1)).thread().equals(blocks.get(order.get(i)).thread())) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean goesOn(List<StitchBlock> parts, int sewing, StitchBlock next) {
+        List<Command> since = new ArrayList<>(parts.get(sewing).commands());
+        int stitch = since.size() - 1;
+        while (!(since.get(stitch) instanceof Command.Stitch)) {
+            stitch--;
+        }
+        parts.subList(sewing + 1, parts.size()).forEach(part -> since.addAll(part.commands()));
+        return ThreadBlocks.goesOn(since.subList(stitch, since.size()), next.commands(), StartingValues.LOCK_JUMP_MM);
+    }
+
+    private static boolean startsWithJump(StitchBlock block) {
+        return block.commands().stream()
+                .filter(command -> !(command instanceof Command.Trim))
+                .findFirst()
+                .filter(Command.Jump.class::isInstance)
+                .isPresent();
+    }
+
+    /** Where the needle is after a part, or where it was when the part doesn't move it. */
+    private static Point needle(StitchBlock block, Point before) {
+        for (int i = block.commands().size() - 1; i >= 0; i--) {
+            switch (block.commands().get(i)) {
+                case Command.Stitch(Point to) -> {
+                    return to;
+                }
+                case Command.Jump(Point to) -> {
+                    return to;
+                }
+                case Command.Trim _ -> {
+                }
+            }
+        }
+        return before;
+    }
+
+    private static boolean same(Point one, Point other) {
+        return one == null ? other == null : other != null && Math.round(one.x() * 10) == Math.round(other.x() * 10)
+                && Math.round(one.y() * 10) == Math.round(other.y() * 10);
     }
 }

@@ -20,6 +20,9 @@ import lombok.NoArgsConstructor;
  * started don't break it, because a file may not keep them. The first needle point of a line has no length. Short
  * stitches near either end of a line tie the thread off and are left alone, see
  * {@link StartingValues#TIE_OFF_REACH_MM}.
+ *
+ * <p>The stitches of a lock that the finishing added are passed over, see {@link StitchBlock#locks()}, so a line is
+ * measured as it was before. A line also ends where the thread sews on into another part.
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class ShortStitches {
@@ -32,8 +35,17 @@ public final class ShortStitches {
         for (StitchBlock block : plan.blocks()) {
             List<Point> line = new ArrayList<>();
             Point needle = null;
-            for (Command command : block.commands()) {
-                switch (command) {
+            for (int i = 0; i < block.commands().size(); i++) {
+                if (block.sewnOn().contains(i)) {
+                    count += crowded(line).cardinality();
+                    line.clear();
+                }
+                if (block.locks().contains(i)) {
+                    // A lock ends where it began, so the line goes on as if it weren't there.
+                    i += Locks.STITCHES - 1;
+                    continue;
+                }
+                switch (block.commands().get(i)) {
                     case Command.Stitch(Point to) -> {
                         if (!line.isEmpty() && !Grid.same(needle, line.getLast())) {
                             count += crowded(line).cardinality();
@@ -57,7 +69,8 @@ public final class ShortStitches {
     /**
      * Leaves out needle points inside each run of short stitches. A point that is left out is less than
      * {@link StartingValues#SHORT_STITCH_MM} from a point that stays, and each run still ends where it did. A jump
-     * that comes back to where it started goes away with the point it started at.
+     * that comes back to where it started goes away with the point it started at. A lock at an end of a line stays as
+     * it is, one that the finishing added and one of the file.
      */
     public static StitchPlan merge(StitchPlan plan) {
         List<StitchBlock> blocks = new ArrayList<>(plan.blocks().size());
@@ -66,13 +79,28 @@ public final class ShortStitches {
             Line line = new Line();
             List<Command> jumps = new ArrayList<>();
             Point needle = null;
-            for (Command command : block.commands()) {
+            List<Integer> locks = new ArrayList<>();
+            List<Integer> sewnOn = new ArrayList<>();
+            for (int i = 0; i < block.commands().size(); i++) {
+                if (block.sewnOn().contains(i)) {
+                    line.mergeInto(commands, locks);
+                    commands.addAll(jumps);
+                    jumps.clear();
+                    sewnOn.add(commands.size());
+                }
+                if (block.locks().contains(i)) {
+                    line.locksAfter.put(line.points.size() - 1,
+                            block.commands().subList(i, i + Locks.STITCHES));
+                    i += Locks.STITCHES - 1;
+                    continue;
+                }
+                Command command = block.commands().get(i);
                 switch (command) {
                     case Command.Stitch(Point to) -> {
                         if (!line.points.isEmpty() && Grid.same(needle, line.points.getLast())) {
                             line.jumpsAfter.put(line.points.size() - 1, List.copyOf(jumps));
                         } else {
-                            line.mergeInto(commands);
+                            line.mergeInto(commands, locks);
                             commands.addAll(jumps);
                         }
                         jumps.clear();
@@ -84,16 +112,16 @@ public final class ShortStitches {
                         needle = to;
                     }
                     case Command.Trim _ -> {
-                        line.mergeInto(commands);
+                        line.mergeInto(commands, locks);
                         commands.addAll(jumps);
                         jumps.clear();
                         commands.add(command);
                     }
                 }
             }
-            line.mergeInto(commands);
+            line.mergeInto(commands, locks);
             commands.addAll(jumps);
-            blocks.add(block.withCommands(commands));
+            blocks.add(new StitchBlock(block.thread(), block.objectId(), commands, locks, sewnOn));
         }
         return new StitchPlan(blocks);
     }
@@ -102,22 +130,42 @@ public final class ShortStitches {
     private static final class Line {
         private final List<Point> points = new ArrayList<>();
         private final Map<Integer, List<Command>> jumpsAfter = new HashMap<>();
+        private final Map<Integer, List<Command>> locksAfter = new HashMap<>();
 
         /** Writes the line with its short runs merged, and empties it. */
-        private void mergeInto(List<Command> into) {
+        private void mergeInto(List<Command> into, List<Integer> locks) {
             BitSet crowded = crowded(points);
+            keepLocks(crowded, Locks.lockedFrom(points), 1);
+            keepLocks(crowded, Locks.lockedFrom(points.reversed()), -1);
             Point kept = null;
             for (int i = 0; i < points.size(); i++) {
                 Point to = points.get(i);
                 boolean endOfRun = !crowded.get(i + 1);
-                if (!crowded.get(i) || endOfRun || Grid.length(kept, to) >= LIMIT) {
+                if (!crowded.get(i) || endOfRun || locksAfter.containsKey(i) || Grid.length(kept, to) >= LIMIT) {
                     into.add(new Command.Stitch(to));
+                    if (locksAfter.containsKey(i)) {
+                        locks.add(into.size());
+                        into.addAll(locksAfter.get(i));
+                    }
                     into.addAll(jumpsAfter.getOrDefault(i, List.of()));
                     kept = to;
                 }
             }
             points.clear();
             jumpsAfter.clear();
+            locksAfter.clear();
+        }
+
+        /**
+         * Takes the needle points of the lock at one end out of those that may go.
+         *
+         * @param from where the lock begins, counted from that end, or -1
+         * @param way  1 to count from the start of the line, -1 from its end
+         */
+        private void keepLocks(BitSet crowded, int from, int way) {
+            for (int i = from; from >= 0 && i < from + Locks.STITCHES + 1; i++) {
+                crowded.clear(way > 0 ? i : points.size() - 1 - i);
+            }
         }
     }
 

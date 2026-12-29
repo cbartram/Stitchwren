@@ -91,7 +91,7 @@ class ProjectFilesTest {
 
     /**
      * When this fails, an old project sews differently than it did: a transform, a fix or one of its limits has
-     * changed.
+     * changed, or the locks and trims that a layout of several designs gets.
      */
     @Test
     void aProjectOfVersion1StillSewsTheSame() throws Exception {

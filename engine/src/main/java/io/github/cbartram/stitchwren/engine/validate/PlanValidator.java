@@ -76,7 +76,10 @@ public final class PlanValidator {
             findings.add(new Finding(Severity.WARNING, "SHORT_STITCH", text(
                     "%,d stitches shorter than %s are bunched together. The thread can knot or break there.",
                     shortStitches, lengths.stitch(StartingValues.SHORT_STITCH_MM)),
-                    Optional.of(Fix.of(new Correction.MergeShortStitches()))));
+                    // Short stitches of a lock stay, so there may be nothing to merge.
+                    ShortStitches.merge(plan).equals(plan)
+                            ? Optional.empty()
+                            : Optional.of(Fix.of(new Correction.MergeShortStitches()))));
         }
     }
 

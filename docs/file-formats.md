@@ -1,7 +1,9 @@
 # File format notes
 
-What the code in `formats` writes and accepts, and where it differs from pyembroidery on purpose. Nothing here has been
-confirmed on a machine until the results of the [sewing checklist](sewing-checklist.md) are in.
+What the code in `formats` writes and accepts, and where it differs from pyembroidery on purpose. Little of it has been
+confirmed on a machine: an SE700 accepted a square of the full 100 x 100 mm, and sewed a design that lies 30 mm right of
+the center there. Whether it cuts the thread at a trim isn't known. See the answers in the
+[sewing checklist](sewing-checklist.md).
 
 ## PES
 
@@ -47,8 +49,8 @@ thumbnail, so the top row of a thumbnail has to stay empty.
 
 | Topic | pyembroidery | Stitchwren | Why |
 |---|---|---|---|
-| Jumps | Writes the first as a jump and all later ones as trims | Writes what the plan says | The plan decides where to cut. Test 6 shows whether the machine cares |
-| Landing after a jump | Adds a stitch in place when the next move is diagonal | Adds nothing | A codec shouldn't invent stitches. The step that finishes a design will do this |
+| Jumps | Writes the first as a jump and all later ones as trims | Writes what the plan says | The plan decides where to cut. Tests 6, 10 and 11 show whether the machine cares |
+| Landing after a jump | Adds a stitch in place when the next move is diagonal | Adds nothing | A codec shouldn't invent stitches |
 | Start without a jump | Can add a stitch at the center of the hoop | Adds nothing | Same |
 | Name | First 8 characters | First 16, without accents | The field holds 16 |
 | Thread matching | Order depends on a Python set | By brand and number, then by the very color, then closest pairs first | A thread that is in the palette always keeps its own entry, and the result never changes. See below |

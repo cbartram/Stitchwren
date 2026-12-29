@@ -29,6 +29,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.stream.Stream;
 import net.jqwik.api.ForAll;
 import net.jqwik.api.Property;
 import net.jqwik.api.constraints.IntRange;
@@ -83,7 +84,14 @@ class OrderBytesProperties {
         assertThat(result.origins().stream().flatMap(List::stream).map(BlockRef::block)).hasSize(parts);
         assertThat(result.plan().threadChanges()).isLessThan(first.threadChanges());
 
-        StitchPlan read = codec.read(ByteBuffer.wrap(codec.write(result.plan(), new WriteOptions("Test")))).plan();
+        StitchPlan unfinished = PlanChain.runWithoutFinishing(document(first)).plan();
+        // A part that comes to stand first or last gets a lock there too.
+        boolean ends = !stitches(unfinished).getFirst().equals(stitches(first).getFirst())
+                || !stitches(unfinished).getLast().equals(stitches(first).getLast());
+        Finishes.assertOnlyLocksAndTrims(unfinished, result.plan(), ends);
+        StitchPlan read = codec.read(ByteBuffer.wrap(codec.write(unfinished, new WriteOptions("Test")))).plan();
+        StitchPlan finished = codec.read(ByteBuffer.wrap(codec.write(result.plan(), new WriteOptions("Test")))).plan();
+        assertThat(finished.stitchCount()).isEqualTo(read.stitchCount() + 4 * result.finishing().locks());
 
         Map<String, Integer> own = new HashMap<>();
         first.blocks().forEach(block -> count(own, new StitchPlan(List.of(block))));
@@ -95,8 +103,9 @@ class OrderBytesProperties {
         count(sewn, read);
         // Every line of a part is in the file, and what is there on top of those is a line that the source has too.
         own.forEach((line, times) -> assertThat(sewn.getOrDefault(line, 0)).isGreaterThanOrEqualTo(times));
+        Map<String, Integer> sewnOn = sewnOn(unfinished);
         sewn.forEach((line, times) -> assertThat(times).isLessThanOrEqualTo(
-                Math.max(own.getOrDefault(line, 0), inFile.getOrDefault(line, 0))));
+                Math.max(own.getOrDefault(line, 0), inFile.getOrDefault(line, 0)) + sewnOn.getOrDefault(line, 0)));
         assertThat(read.stitchCount()).isBetween(first.stitchCount(), asItWas.stitchCount());
         assertThat(read.blocks()).hasSameSizeAs(result.plan().blocks());
     }
@@ -121,6 +130,28 @@ class OrderBytesProperties {
             }
         }
         assertThat(first && plan.stitchCount() > 0).isFalse();
+    }
+
+    /** The short lines that the thread sews on from one part into the next, where they begin at another place. */
+    private static Map<String, Integer> sewnOn(StitchPlan plan) {
+        Map<String, Integer> lines = new HashMap<>();
+        for (StitchBlock block : plan.blocks()) {
+            for (int place : block.sewnOn()) {
+                Point from = stitches(new StitchPlan(List.of(
+                        new StitchBlock(block.thread(), block.commands().subList(0, place))))).getLast();
+                Point to = stitches(new StitchPlan(List.of(new StitchBlock(block.thread(),
+                        block.commands().subList(place, block.commands().size()))))).getFirst();
+                lines.merge(at(from) + " " + at(to), 1, Integer::sum);
+            }
+        }
+        return lines;
+    }
+
+    private static List<Point> stitches(StitchPlan plan) {
+        return plan.blocks().stream()
+                .flatMap(block -> block.commands().stream())
+                .flatMap(command -> command instanceof Command.Stitch(Point to) ? Stream.of(to) : Stream.empty())
+                .toList();
     }
 
     private static String at(Point point) {

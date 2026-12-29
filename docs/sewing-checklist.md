@@ -1,9 +1,19 @@
 # Sewing checklist
 
-These nine small files show how your Brother SE700 reads the files that Stitchwren makes. Please run them before the
+These eleven small files show how your Brother SE700 reads the files that Stitchwren makes. Please run them before the
 app is used for anything that matters. It takes about an hour, and most of that is the machine sewing.
 
-**What you need:** enough scrap cotton for six hoopings, tear away or cut away stabilizer, the 4 x 4 inch hoop, a USB drive, a ruler, a pen
+## Answers so far
+
+From the owner, on one SE700. Tests 1, 2 and 7 to 9 have no written answers yet.
+
+| Test | Answer |
+|---|---|
+| 3 and 4 | The machine accepted the full 100 x 100 mm, so test 4 isn't needed |
+| 5 | The square was 30 mm right of the center. The machine doesn't move a design to the middle |
+| 6 | Not known. Tests 10 and 11 ask again |
+
+**What you need:** enough scrap cotton for eight hoopings, tear away or cut away stabilizer, the 4 x 4 inch hoop, a USB drive, a ruler, a pen
 that washes out, and two or three thread colors. The colors in the hoop don't have to match the ones on the screen.
 
 **Getting the files onto the machine**
@@ -127,6 +137,43 @@ then sew it on fresh fabric.
 | Did the file open? | |
 | Is the F the right way round, on the screen and on the fabric? | |
 | Did it stop once for the color change? | |
+
+## Test 10: T10_SAME, four combined lines in one color
+Four designs, each a short line, combined with "Fewer thread changes", and a fifth line below them. The machine sews
+all of it without a stop. The file asks it to cut the thread after each of the first four lines. The four upper lines
+have the small stitches at both ends that the app adds, which hold the thread. The lower line has none, on purpose.
+
+1. Sew it on fresh fabric. Don't snip anything until you have answered the first two questions.
+2. Then snip any thread that is left between the lines close to the fabric, also on the back.
+3. Pull gently at each end with your fingers or with tweezers, and rub the fabric a few times.
+
+The lines, from left to right: 1 and 2 lie 2 mm apart, then comes a gap of 20 mm, then 3 and 4, again 2 mm apart.
+
+| Question | Your answer |
+|---|---|
+| Is there a thread from line 1 to line 2, or was it cut? | |
+| Is there a thread across the wide gap from line 2 to line 3, or was it cut? | |
+| Did you hear or see the machine cut the thread? | |
+| Upper lines: does any end come loose when you pull at it? Which? | |
+| Lower line: do its ends come loose more easily than the ends of the upper lines? | |
+| Is there a hard knot or a bump at the start or the end of a line, on the front or on the back? | |
+
+## Test 11: T11_TWO, four combined lines in two colors
+The same four lines, blue, red, blue, red. The machine stops after each line. The file asks for one cut, before the
+wide gap. It asks for none at the two short gaps.
+
+1. Sew it on fresh fabric. At each stop, **don't touch the thread yet**: look at the gap, write down whether a thread
+   runs across it, and only then press start again. You don't have to change the thread.
+2. When everything is sewn, answer the questions about the gaps. Only then snip the loose threads close to the fabric
+   and pull gently at each end.
+
+| Question | Your answer |
+|---|---|
+| Did the machine cut the thread when it stopped for the next color? | |
+| Short gaps: is there a loose thread from line 1 to 2, and from line 3 to 4? | |
+| Wide gap from line 2 to 3: is there a thread left, or was it cut? | |
+| Does any end come loose when you pull at it? Which? | |
+| Is there a hard knot or a bump at the start or the end of a line? | |
 
 ## Also worth noting
 

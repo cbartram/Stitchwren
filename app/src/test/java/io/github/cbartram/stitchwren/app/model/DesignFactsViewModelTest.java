@@ -65,6 +65,48 @@ class DesignFactsViewModelTest {
         }
     }
 
+    @Test
+    void saysInOneLineHowManyEndsWereLockedAndTrimsAdded() {
+        open(plan(block(1, 0, 3, 6)));
+        assertThat(model.factsProperty().get()).extracting(Fact::name).doesNotContain("Locks and trims");
+
+        designs.add(List.of(file));
+        finishChecks();
+
+        assertThat(model.factsProperty().get()).filteredOn(fact -> fact.name().equals("Locks and trims"))
+                .extracting(Fact::value).singleElement().asString()
+                .matches("\\d thread ends? locked, \\d trims? added");
+    }
+
+    /** Two designs of 50,000 stitches leave no room for a lock. A design of one needle point holds nothing. */
+    @Test
+    void warnsOfEndsThatStayOpenButNotOfASingleNeedlePoint() {
+        double[] xs = new double[50_000];
+        for (int i = 0; i < xs.length; i++) {
+            xs[i] = i % 200 * 0.4 - 40;
+        }
+        open(plan(block(1, xs)));
+        designs.add(List.of(file));
+        finishChecks();
+
+        assertThat(model.findingsProperty().get()).filteredOn(finding -> finding.code().equals("OPEN_ENDS"))
+                .singleElement()
+                .satisfies(finding -> {
+                    assertThat(finding.severity()).isEqualTo(Severity.WARNING);
+                    assertThat(finding.message()).startsWith("4 thread ends have no lock, because the ")
+                            .contains("100,000 stitches", "can come undone", "fewer stitches", "drop of glue");
+                });
+        assertThat(model.factsProperty().get()).extracting(Fact::value)
+                .noneMatch(value -> value.contains("can't be locked"));
+
+        next = plan(block(1, 0));
+        designs.open(file);
+        designs.add(List.of(file));
+        finishChecks();
+
+        assertThat(model.findingsProperty().get()).extracting(Finding::code).doesNotContain("OPEN_ENDS");
+    }
+
     private static StitchBlock block(int color, double... xs) {
         List<Command> commands = new ArrayList<>();
         if (xs.length > 0) {

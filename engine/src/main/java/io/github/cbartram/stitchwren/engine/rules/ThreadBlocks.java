@@ -3,10 +3,12 @@ package io.github.cbartram.stitchwren.engine.rules;
 
 import io.github.cbartram.stitchwren.core.Command;
 import io.github.cbartram.stitchwren.core.ObjectId;
+import io.github.cbartram.stitchwren.core.Point;
 import io.github.cbartram.stitchwren.core.StitchBlock;
 import io.github.cbartram.stitchwren.core.StitchPlan;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.Stream;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
@@ -52,16 +54,26 @@ public final class ThreadBlocks {
      * one object belongs to none.
      */
     public static StitchPlan mergeNeighbors(StitchPlan plan) {
+        return mergeNeighbors(plan, -1);
+    }
+
+    /**
+     * Like {@link #mergeNeighbors(StitchPlan)}, but where the thread goes on within this distance it isn't cut, see
+     * {@link #goesOn}.
+     */
+    public static StitchPlan mergeNeighbors(StitchPlan plan, double sewOnMm) {
         List<StitchBlock> blocks = new ArrayList<>();
         List<Command> commands = new ArrayList<>();
         StitchBlock first = null;
         ObjectId id = ObjectId.NONE;
         boolean uncut = false;
         int afterLastStitch = 0;
+        List<Integer> sewnOn = new ArrayList<>();
         for (StitchBlock block : plan.blocks()) {
             if (first != null && !first.thread().equals(block.thread())) {
-                blocks.add(new StitchBlock(first.thread(), id, commands));
+                blocks.add(new StitchBlock(first.thread(), id, commands, List.of(), sewnOn));
                 commands = new ArrayList<>();
+                sewnOn = new ArrayList<>();
                 first = null;
                 uncut = false;
             }
@@ -69,8 +81,12 @@ public final class ThreadBlocks {
                 first = block;
                 id = block.objectId();
             } else if (uncut && block.stitchCount() > 0) {
-                commands.add(afterLastStitch, new Command.Trim());
-                uncut = false;
+                if (goesOn(commands.subList(afterLastStitch - 1, commands.size()), block.commands(), sewOnMm)) {
+                    sewnOn.add(commands.size());
+                } else {
+                    commands.add(afterLastStitch, new Command.Trim());
+                    uncut = false;
+                }
             }
             if (!block.objectId().equals(id)) {
                 id = ObjectId.NONE;
@@ -86,8 +102,35 @@ public final class ThreadBlocks {
             }
         }
         if (first != null) {
-            blocks.add(new StitchBlock(first.thread(), id, commands));
+            blocks.add(new StitchBlock(first.thread(), id, commands, List.of(), sewnOn));
         }
         return new StitchPlan(blocks);
+    }
+
+    /**
+     * Whether the needle gets from the last stitch of the first commands to the first stitch of the next ones on a way
+     * that is at most this long, without a cut.
+     *
+     * @param sewn commands that begin with a stitch and hold no other one
+     */
+    public static boolean goesOn(List<Command> sewn, List<Command> next, double mm) {
+        double way = 0;
+        Point needle = ((Command.Stitch) sewn.getFirst()).to();
+        for (Command command : Stream.concat(sewn.stream().skip(1), next.stream()).toList()) {
+            Point to = switch (command) {
+                case Command.Stitch(Point at) -> at;
+                case Command.Jump(Point at) -> at;
+                case Command.Trim _ -> null;
+            };
+            if (to == null) {
+                return false;
+            }
+            way += Grid.length(needle, to);
+            needle = to;
+            if (command instanceof Command.Stitch) {
+                return way <= mm * 10;
+            }
+        }
+        return false;
     }
 }

@@ -34,8 +34,9 @@ Stitchwren is a free and open source app for machine embroidery. It shows your f
 put several of them into one hoop, change threads, checks that everything fits the machine, and saves it to a USB drive
 that the machine can read. It can also send a design to the machine over your home network.
 
-It is in early development. The first tests on an SE700 and on a Mac look good, and their details aren't written down
-yet. **Try every design on scrap fabric first.**
+It is in early development. The first tests on an SE700 and on a Mac look good. On the SE700, a design of the full
+100 x 100 mm was accepted, and a design was sewn where it lies in the file, not in the middle. Whether the machine cuts
+the thread at a trim isn't known yet. **Try every design on scrap fabric first.**
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/app-dark.png">
@@ -53,7 +54,8 @@ until you see every single stitch.
 
 **Combine designs.** With a design open, **Add design…** puts another one into the hoop. Drag a design to move it,
 turn or resize it with its handles, or type its place and size in the tab **Designs**, where you also line designs up
-and choose which one is sewn first.
+and choose which one is sewn first. Where this puts two parts beside each other that weren't, Stitchwren locks the ends
+of the thread and adds a trim before a long jump. The tab **Check** says how many.
 
 **3. Check it.** The tab **Check** on the right says what would go wrong on the machine, and offers a fix where there is
 one. A design with an error can't be saved or sent.
@@ -140,7 +142,7 @@ Any [Java](https://adoptium.net/) from version 17 on can start the build. It dow
 ## Guides
 
 - [Installing on a Mac](docs/install-mac.md)
-- [Sewing checklist](docs/sewing-checklist.md): nine test files to run on the real machine
+- [Sewing checklist](docs/sewing-checklist.md): eleven test files to run on the real machine
 - [How the app is put together](docs/app-structure.md)
 - [File format notes](docs/file-formats.md)
 - [Project files](docs/project-format.md)

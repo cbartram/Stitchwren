@@ -23,6 +23,31 @@ public final class StartingValues {
      */
     public static final double TIE_OFF_REACH_MM = 1.5;
     /**
+     * How long the small stitches of a new lock are. It is twice {@link #SHORT_STITCH_MM}, so rounding to a file never
+     * makes them short, and short enough to disappear in the stitch that they lie on.
+     */
+    public static final double LOCK_STITCH_MM = 0.6;
+    /**
+     * A line that never gets this far from its end can't hold a lock that stays on it. Above
+     * {@link #SHORT_STITCH_MM} by more than rounding can take away.
+     */
+    public static final double SHORTEST_LOCK_STITCH_MM = 0.4;
+    /**
+     * The longest stitch that counts as part of a lock. Programs lock with stitches under 1 mm, or with half of a
+     * running stitch, which is up to this much. A longer back and forth is taken for sewing, and the end gets a lock.
+     */
+    public static final double LONGEST_LOCK_STITCH_MM = 1.5;
+    /**
+     * A new way of the needle that is longer than this leaves a loose thread that a person may snip, so both sides of
+     * it are locked. Under it there is nothing to get scissors under.
+     */
+    public static final double LOCK_JUMP_MM = 1;
+    /**
+     * A new jump that is longer than this gets a trim. A shorter thread hardly snags, and each trim takes the machine
+     * a few seconds.
+     */
+    public static final double TRIM_JUMP_MM = 3;
+    /**
      * The hull around the stitches of a part is widened by this much. Only parts whose widened hulls don't touch, so
      * that are more than twice as far apart, may change places.
      */

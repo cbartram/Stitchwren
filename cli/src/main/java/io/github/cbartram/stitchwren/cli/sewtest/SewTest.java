@@ -1,14 +1,21 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package io.github.cbartram.stitchwren.cli.sewtest;
 
+import io.github.cbartram.stitchwren.core.Command;
 import io.github.cbartram.stitchwren.core.Point;
+import io.github.cbartram.stitchwren.core.StitchBlock;
 import io.github.cbartram.stitchwren.core.StitchPlan;
 import io.github.cbartram.stitchwren.core.ThreadColor;
+import io.github.cbartram.stitchwren.engine.document.Document;
+import io.github.cbartram.stitchwren.engine.document.FileBytes;
+import io.github.cbartram.stitchwren.engine.document.PlanChain;
+import io.github.cbartram.stitchwren.engine.document.SourceFile;
 import io.github.cbartram.stitchwren.formats.DesignCodec;
 import io.github.cbartram.stitchwren.formats.dst.DstCodec;
 import io.github.cbartram.stitchwren.formats.pes.PecPalette;
 import io.github.cbartram.stitchwren.formats.pes.PesCodec;
 import io.github.cbartram.stitchwren.formats.pes.PesForm;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -30,7 +37,9 @@ record SewTest(String name, StitchPlan plan, DesignCodec codec, String extension
                 pes("T6_TRIM", trims()),
                 pes("T7_COLORS", colors()),
                 pes("T8_LARGE", large()),
-                new SewTest("T9_DST", letterF(), new DstCodec(), "dst"));
+                new SewTest("T9_DST", letterF(), new DstCodec(), "dst"),
+                pes("T10_SAME", sameThread()),
+                pes("T11_TWO", twoThreads()));
     }
 
     private static SewTest pes(String name, StitchPlan plan) {
@@ -90,6 +99,40 @@ record SewTest(String name, StitchPlan plan, DesignCodec codec, String extension
             }
         }
         return pen.finish();
+    }
+
+    /**
+     * Four designs of one thread, sewn without a stop, so with trims and jumps between them: a short way, a long one
+     * and a short one again. A fifth line below has no lock, to compare with the locked ends.
+     */
+    private static StitchPlan sameThread() {
+        StitchPlan combined = combined(true, line(BLUE, -30), line(BLUE, -18), line(BLUE, 12), line(BLUE, 24));
+        StitchPlan unlocked = new Pen(BLUE).jumpTo(new Point(-5, 15)).runTo(new Point(5, 15)).finish();
+        StitchBlock block = combined.blocks().getFirst();
+        List<Command> commands = new ArrayList<>(block.commands());
+        commands.add(new Command.Trim());
+        commands.addAll(unlocked.blocks().getFirst().commands());
+        return new StitchPlan(List.of(block.withCommands(commands)));
+    }
+
+    /** The same four lines in two threads by turns, so the machine stops between them. */
+    private static StitchPlan twoThreads() {
+        return combined(false, line(BLUE, -30), line(RED, -18), line(BLUE, 12), line(RED, 24));
+    }
+
+    /** A design of its own: a running line of 10 mm that nothing holds at its ends. */
+    private static StitchPlan line(ThreadColor thread, double from) {
+        return new Pen(thread).jumpTo(new Point(from, 0)).runTo(new Point(from + 10, 0)).finish();
+    }
+
+    /** The stitches that the app would write for these designs, with its locks and trims. */
+    private static StitchPlan combined(boolean fewerThreadChanges, StitchPlan... designs) {
+        Document document = Document.EMPTY;
+        SourceFile file = new SourceFile("line.pes", "PES", FileBytes.of(new byte[] {1}), List.of());
+        for (StitchPlan design : designs) {
+            document = document.add(file, design);
+        }
+        return PlanChain.run(document.withFewerThreadChanges(fewerThreadChanges)).plan();
     }
 
     private static ThreadColor preset(int number) {

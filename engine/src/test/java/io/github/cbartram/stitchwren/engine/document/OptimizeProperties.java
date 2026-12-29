@@ -76,12 +76,23 @@ class OptimizeProperties {
             if (commands.stream().noneMatch(Command.Stitch.class::isInstance)) {
                 continue;
             }
-            // Behind a new neighbor, the thread is cut.
-            if (previous >= 0 && at != previous + 1) {
+            // Behind a new neighbor, the thread is cut, unless the part begins where the one before ends.
+            if (previous >= 0 && previous != sewnBefore(first, at)
+                    && stitches(first.blocks().get(previous)).getLast()
+                            .distanceTo(stitches(first.blocks().get(at)).getFirst()) > StartingValues.LOCK_JUMP_MM) {
                 assertThat(sewnCut(result, first, at)).as("cut before part %d", at).isTrue();
             }
             previous = at;
         }
+    }
+
+    /** The part with stitches before this one in the file, or -1. */
+    private static int sewnBefore(StitchPlan plan, int part) {
+        int before = part - 1;
+        while (before >= 0 && plan.blocks().get(before).stitchCount() == 0) {
+            before--;
+        }
+        return before;
     }
 
     /** Whether the new plan cuts the thread, or changes it, between the stitch before this part and its first. */
@@ -265,7 +276,16 @@ class OptimizeProperties {
 
     static Stitched sorted(StitchPlan plan) {
         Document document = Document.EMPTY.add(PlanChainTest.file("a.pes"), plan).withFewerThreadChanges(true);
-        return PlanChain.run(document);
+        return unfinished(document);
+    }
+
+    /** The chain without its last step, so without the locks and the trims of the finishing. */
+    static Stitched unfinished(Document document) {
+        Stitched result = Stitched.EMPTY;
+        for (PlanStep step : PlanChain.STEPS.subList(0, PlanChain.STEPS.size() - 1)) {
+            result = step.apply(result, document);
+        }
+        return result;
     }
 
     static int[] pixels(StitchPlan plan, PixelArea area) {

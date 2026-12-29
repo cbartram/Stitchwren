@@ -191,8 +191,9 @@ public final class ThreadOrderViewModel {
 
     private static Savings count(Document first) {
         try {
-            int changes = PlanChain.run(first).plan().threadChanges();
-            int saved = changes - PlanChain.run(first.withFewerThreadChanges(true)).plan().threadChanges();
+            int changes = PlanChain.runWithoutFinishing(first).plan().threadChanges();
+            Document fewer = first.withFewerThreadChanges(true);
+            int saved = changes - PlanChain.runWithoutFinishing(fewer).plan().threadChanges();
             return new Savings(Math.max(0, saved), changes, saved > 0 ? Why.NOTHING : why(first));
         } catch (RuntimeException | Error e) {
             System.getLogger(ThreadOrderViewModel.class.getName())
@@ -226,8 +227,8 @@ public final class ThreadOrderViewModel {
                     .movedTo((i % COLUMNS - COLUMNS / 2) * APART_MM, i / COLUMNS * APART_MM));
         }
         Document spread = document.withTransforms(apart);
-        boolean closeness = PlanChain.run(spread.withFewerThreadChanges(true)).plan().threadChanges()
-                < PlanChain.run(spread).plan().threadChanges();
+        boolean closeness = PlanChain.runWithoutFinishing(spread.withFewerThreadChanges(true)).plan().threadChanges()
+                < PlanChain.runWithoutFinishing(spread).plan().threadChanges();
         return closeness ? Why.TOO_CLOSE : Why.KEPT_ORDER;
     }
 

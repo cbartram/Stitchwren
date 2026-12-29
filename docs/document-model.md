@@ -35,10 +35,10 @@ the machine" asks about stitches and threads.
    follows another one, or that has a transform, and starts with a stitch gets a jump to that place first.
 2. **correct**: the corrections of the document, in the order they were applied.
 3. **optimize**: sews the parts in an order with fewer thread changes, when `fewerThreadChanges` is set. See below.
-4. **finish**: nothing yet (lock stitches and trims).
+4. **finish**: locks the new ends of the thread and cuts it before long new jumps. See below.
 
 Corrections are about the stitches of the objects, so they come before the order changes, and the finishing step has
-the last word: a trim or a join from a correction gets its lock stitches too.
+the last word: a jump or a join from a correction gets its lock stitches too.
 
 The result is what the canvas, the facts, the check and saving read. Validation is `DesignFiles.prepare` and
 `DesignFiles.check` on that plan, so it sees what gets written.
@@ -72,11 +72,13 @@ This saves little inside of one compact design and most for several designs side
 
 `Optimize` then takes the earliest ready part with the thread in the needle, or else the thread that lets the most
 parts be sewn before the next change. This order is taken only when it beats the first order with just the neighbors
-joined. When neither saves a thread change, the plan is returned as it was. In a new order, a part behind the same part as before stays exactly as it was, also when it begins with a stitch and
-so is sewn from where the needle is. That keeps the points of the file, and a DST file keeps sewing its way to such a
-part. A part with a new neighbor, or one that is now joined to the part before, gets a jump to its first stitch
-(`Travel`), and a trim goes after the last stitch before it. So nothing new is sewn across. Stitches keep their order
-inside of their part, and blocks and origins move together.
+joined. When neither saves a thread change, the plan is returned as it was. In a new order, a part behind the same part
+as before stays exactly as it was, also when it begins with a stitch and so is sewn from where the needle is. That keeps
+the points of the file, and a DST file keeps sewing its way to such a part. A part with the same thread that begins
+within `LOCK_JUMP_MM` of where the one before ends is sewn on to. Any other with a new neighbor, or joined to the part
+before, gets a jump to its first stitch (`Travel`), and a trim goes after the last stitch before it. So nothing longer
+is sewn across. Parts without stitches are looked past. Stitches keep their order inside of their part, and blocks and
+origins move together.
 
 `Stops` finds the stops that may be there on purpose, mostly for appliqué: two parts that follow each other with the
 same thread in the file as it was read. Such parts stay apart, and no part of any object moves across the place between
@@ -84,6 +86,63 @@ them. In a DST file, or a file whose parts got placeholder threads, that holds f
 count. `Correct` skips `JoinSameThread` while the switch is on, because a part that was joined first could only move as
 one. The optimize step joins neighbors itself, and with that fix it also joins across the stops, which the person asked
 for. The parts still stay on their side of them.
+
+## Locks and trims
+
+`Finish` only touches new ends of the thread. It works between two stitches that follow each other in the plan. The way
+between them is new when
+
+* they come from different objects,
+* they come from two source blocks that didn't follow each other in the file (blocks without stitches don't count), or
+  that are one block now,
+* or a step gave the needle a new way there: a jump that "Split the long stitches" made, or a part that the optimize step
+  moved or cut.
+
+In a layout of several designs the first and the last stitch of the plan are new ends too. With one design they are only
+when another part now holds them. A jump in front of the first stitch of the plan doesn't count.
+
+The thread ends at a new way when the thread changes there, when it is cut, or when the needle's way is longer than
+`LOCK_JUMP_MM`. Both sides then get a lock, unless they have one. A way longer than `TRIM_JUMP_MM` also gets a trim,
+and a jump when there is none. Everything else stays, so one design that nothing combined, reordered, joined or split
+gives the very plan that the steps before made, however it is moved, turned or scaled.
+
+**The lock** is four stitches: from the end to a point `LOCK_STITCH_MM` along the line and back, twice. The point is
+between two needle points of the line, so it stays inside of what the line sews, and so inside of the field. A line that
+never gets `SHORTEST_LOCK_STITCH_MM` from its end can't be locked. A line with less than `TIE_OFF_REACH_MM` of thread
+gets one lock for both ends.
+
+**An end is locked already** (`Locks.locked`) when four stitches go back over themselves: they end in the very hole
+that they started in, the third ends where the first did, each is at most `LONGEST_LOCK_STITCH_MM` long and not of no
+length, and the first begins within `TIE_OFF_REACH_MM` of thread from the end. That finds our own lock, a half stitch
+back and forth, two steps out and back, and several tiny stitches on the spot. A satin moves on with each row and a
+line of short stitches only goes forward, so neither is taken for a lock. A triangle, a star or a single back stitch
+is not recognized and gets a second lock: **an end that may be open gets one.**
+
+**Lines.** A lock is sewn along a line, which ends at a thread change, a trim or a jump longer than `LOCK_JUMP_MM`. A
+line too small for a lock hands it on to the line that a jump leads to.
+
+**Short stitches.** The check and "Merge the short stitches" measure a line as it was without the locks that the
+finishing added: each block says where they are (`StitchBlock.locks`). A block also says where the thread sews on into
+another part (`StitchBlock.sewnOn`), and a line ends there for the check, as it does in the design alone. No file holds
+either list. So a single design is checked as its stitches are, and a lump behind or before a lock is always reported.
+"Merge the short stitches" keeps the lock at each end of a line.
+
+**Sewing on.** With fewer thread changes, a part that begins within `LOCK_JUMP_MM` of where the one before with the same
+thread ends is sewn on to, without a jump, a trim or a lock.
+
+When the machine wouldn't take the added stitches, the ends behind the longest ways are locked first. The start and the
+end of the sewing and thread changes count as the longest. The others stay open and are counted, and the tab Check warns
+of them. That doesn't stop a save. An end that nothing can be sewn along, such as a single needle point, isn't counted.
+`Stitched.finishing` holds the numbers. `Stitched.reordered` says whether "Fewer thread changes" changed the order, and
+`PlanChain.runWithoutFinishing` is for who only asks about the order and the thread changes.
+
+`Stitched.traces` says for each stitch which source block it comes from and whether a step gave it a new way. It is only
+filled for documents that the finishing concerns. Fixes and the optimize step keep it up to date. A step that adds,
+removes or reorders stitches has to do that too.
+
+`PlanChain.runPartOfLayout` gives some designs of a layout the locks that they have beside the others, for the pictures
+of a drag. A plan of several designs is worked out in the background once it has more than `QUICK_STITCHES` stitches,
+also when nothing is moved.
 
 ## Transform
 
@@ -185,21 +244,6 @@ elsewhere than the transforms say. `Outlines` then publishes the transforms that
 `Arrangement.keeping` adds them to a change, because every change of a transform takes back that fix. So the other
 designs stay where they are.
 
-### Lock stitches and trims (#24)
-
-* It is a `PlanStep`. It changes `Stitched`, blocks and origins together.
-* `isQuick` takes a document that wasn't moved, has no fixes and keeps its order for instant.
-* The sewing field has to get into the chain, which so far only has the document.
-* A join, by the `JoinSameThread` correction or by the optimize step, makes one block of several, which has
-  `ObjectId.NONE` when the objects differ. Which objects a joined block came from is in `Stitched.origins`, and
-  `DesignViewModel.designsOf` gives them for a block of the shown plan.
-* Between two objects there is no trim. The way from one to the next is a jump behind the color change of the file,
-  in PES and in DST, also when both have the same thread. A trim is there only when the source of the earlier object
-  ends with one, or when the optimize step cut there.
-* The optimize step adds trims and jumps also inside of blocks that it joins, so the start of a part is not always the
-  start of a block. Only a jump that `Travel` adds is sure to end where the next stitch is. A part that begins with a
-  jump of its own, or with none, can sew from somewhere else.
-
 ### Project files (#25)
 
 * `Document` is what gets written. A `Correction` is plain data, and `ImportedDesign.file` has the bytes exactly as
@@ -217,6 +261,8 @@ threads, warm, while other builds ran. Median of five runs, each the median of 1
 | not moved | under 0.01 ms |
 | turned by 17 degrees | 6.1 ms |
 | turned by 17 degrees, with three fixes | 22.9 ms |
+
+The finishing of a layout takes about 14 ms for 100,000 stitches, measured once on the same PC.
 
 The times don't include the check and the drawing that follow. A design of 20,000 stitches turned by 17 degrees took
 under 1 ms, which is why plans of that size are worked out at once.

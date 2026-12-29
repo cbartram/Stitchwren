@@ -68,6 +68,12 @@ class DocumentBytesProperties {
 
             StitchPlan derived = PlanChain.run(document.withFixes(fixes)).plan();
 
+            // Where a fix joins parts or makes a jump, the finishing adds locks and trims, and nothing is taken away.
+            if (fixes.stream().anyMatch(fix -> fix instanceof Correction.JoinSameThread
+                    || fix instanceof Correction.SplitLongStitches)) {
+                Finishes.assertOnlyLocksAndTrims(direct, derived, false);
+                continue;
+            }
             assertThat(derived).isEqualTo(direct);
             Prepared expected = prepare(direct, codec);
             Prepared actual = prepare(derived, codec);

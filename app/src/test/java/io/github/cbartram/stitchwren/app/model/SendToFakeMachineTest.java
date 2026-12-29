@@ -7,6 +7,7 @@ import io.github.cbartram.stitchwren.app.model.ExportViewModel.Destination;
 import io.github.cbartram.stitchwren.app.model.ExportViewModel.Sent;
 import io.github.cbartram.stitchwren.app.settings.SettingsStore;
 import io.github.cbartram.stitchwren.app.watch.WatchViewModel;
+import io.github.cbartram.stitchwren.core.StitchBlock;
 import io.github.cbartram.stitchwren.core.StitchPlan;
 import io.github.cbartram.stitchwren.engine.machine.MachineProfiles;
 import io.github.cbartram.stitchwren.files.DesignFiles;
@@ -24,6 +25,7 @@ import java.nio.ByteBuffer;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.ExecutorService;
@@ -67,6 +69,33 @@ class SendToFakeMachineTest {
         export.select(new Destination.Folder(folder));
         export.save();
         assertThat(fake.designs()).singleElement().isEqualTo(Files.readAllBytes(folder.resolve("rose.pes")));
+    }
+
+    @Test
+    void aLayoutArrivesWithItsLocksAndTrims() throws Exception {
+        ready(Duration.ofSeconds(20));
+        designs.add(List.of(Files.write(computer.resolve("leaf.pes"),
+                new PesCodec().write(ExportSendTest.square(0), new WriteOptions("y")))));
+        // The dialog is opened again, for the layout that is there now.
+        export.start();
+        export.chooseMachine();
+        while (!window.isEmpty()) {
+            window.remove().run();
+        }
+        StitchPlan plan = designs.planProperty().get();
+        assertThat(plan.blocks()).anySatisfy(block -> assertThat(block.locks()).isNotEmpty());
+
+        send();
+
+        Path folder = Files.createDirectory(computer.resolve("folder"));
+        export.select(new Destination.Folder(folder));
+        export.save();
+        try (var saved = Files.list(folder)) {
+            assertThat(fake.designs()).singleElement().isEqualTo(Files.readAllBytes(saved.findFirst().orElseThrow()));
+        }
+        StitchPlan arrived = new PesCodec().read(ByteBuffer.wrap(fake.designs().getFirst())).plan();
+        assertThat(arrived.blocks()).extracting(StitchBlock::commands)
+                .containsExactlyElementsOf(plan.blocks().stream().map(StitchBlock::commands).toList());
     }
 
     @Test

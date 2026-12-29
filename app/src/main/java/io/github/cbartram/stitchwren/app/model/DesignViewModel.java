@@ -12,10 +12,12 @@ import io.github.cbartram.stitchwren.engine.document.BlockRef;
 import io.github.cbartram.stitchwren.engine.document.DesignObject;
 import io.github.cbartram.stitchwren.engine.document.Document;
 import io.github.cbartram.stitchwren.engine.document.FileBytes;
+import io.github.cbartram.stitchwren.engine.document.Finishing;
 import io.github.cbartram.stitchwren.engine.document.ImportedDesign;
 import io.github.cbartram.stitchwren.engine.document.PlanChain;
 import io.github.cbartram.stitchwren.engine.document.SourceFile;
 import io.github.cbartram.stitchwren.engine.document.Stitched;
+import io.github.cbartram.stitchwren.engine.machine.MachineProfile;
 import io.github.cbartram.stitchwren.engine.rules.StartingValues;
 import io.github.cbartram.stitchwren.engine.validate.Correction;
 import io.github.cbartram.stitchwren.engine.validate.Finding;
@@ -393,8 +395,9 @@ public final class DesignViewModel {
      * What a check of the layout lists beside the findings of the plan: the warnings of the reader, and each design
      * that was scaled so far that its stitches lie much closer or further apart.
      */
-    List<Finding> layoutFindings() {
+    List<Finding> layoutFindings(MachineProfile machine) {
         List<Finding> found = new ArrayList<>(warningFindings());
+        openEnds(machine).ifPresent(found::add);
         List<DesignObject> designs = shownDocument().objects();
         for (DesignObject object : designs) {
             double scale = object.transform().scale();
@@ -404,6 +407,20 @@ public final class DesignViewModel {
             }
         }
         return found;
+    }
+
+    /** Says that the thread can come undone where the machine had no room for a lock. It doesn't stop a save. */
+    private Optional<Finding> openEnds(MachineProfile machine) {
+        int open = shownResult.finishing().open();
+        if (open == 0) {
+            return Optional.empty();
+        }
+        String ends = open == 1 ? "1 thread end has no lock" : String.format(Locale.ROOT,
+                "%,d thread ends have no lock", open);
+        return Optional.of(new Finding(Severity.WARNING, "OPEN_ENDS", String.format(Locale.ROOT,
+                "%s, because the %s takes at most %,d stitches. The thread can come undone there. Use a design with "
+                        + "fewer stitches, or put a drop of glue or a knot on the thread behind the fabric.",
+                ends, machine.name(), machine.maxStitches())));
     }
 
     /** The designs of the shown layout, for what the check says about them. */
@@ -665,11 +682,11 @@ public final class DesignViewModel {
                     : "What you changed since the project was last saved. The project doesn't have these changes")));
         }
         boolean several = document.get().objects().size() > 1;
+        if (several) {
+            return Optional.of(new Unsaved(name(), severalChanges()));
+        }
         Stitched latest = behind ? attempt(document.get()) : null;
         StitchPlan current = latest == null ? plan.get() : latest.plan();
-        if (several) {
-            return Optional.of(new Unsaved(name(), severalChanges(current)));
-        }
         if (writingPlan != null && !writingPlan.equals(current)) {
             return Optional.of(new Unsaved(name(), List.of(
                     "What is on screen now. A save that still runs writes something else")));
@@ -693,7 +710,7 @@ public final class DesignViewModel {
             changes.add("The threads that you changed"
                     + (stitchesSaved ? ". A DST file holds no colors, so save as PES to keep them" : ""));
         }
-        if (!stitchesSaved && !replaced && isReordered(document.get(), current)) {
+        if (!stitchesSaved && !replaced && (latest == null ? shownResult : latest).reordered()) {
             changes.add("Sewing with fewer thread changes");
         }
         if (!stitchesSaved && !replaced) {
@@ -707,12 +724,12 @@ public final class DesignViewModel {
     }
 
     /** What would be lost with a layout of several designs that has no project file. */
-    private List<String> severalChanges(StitchPlan current) {
+    private List<String> severalChanges() {
         List<String> changes = new ArrayList<>();
         if (isRecolored(document.get())) {
             changes.add("The threads that you changed");
         }
-        if (isReordered(document.get(), current)) {
+        if (isReordered()) {
             changes.add("Sewing with fewer thread changes");
         }
         describeArrangement(changes);
@@ -1047,6 +1064,11 @@ public final class DesignViewModel {
         return working.getReadOnlyProperty();
     }
 
+    /** What the finishing added to the shown plan. */
+    Finishing finishing() {
+        return shownResult.finishing();
+    }
+
     /** Whether the shown plan is the one of the document. Only such a plan may be saved, sent or fixed. */
     public boolean planIsCurrent() {
         return !behind;
@@ -1210,7 +1232,8 @@ public final class DesignViewModel {
         }
         boolean asRead = next.fixes().isEmpty() && !next.fewerThreadChanges()
                 && next.objects().stream().allMatch(object -> object.transform().isIdentity());
-        if (asRead) {
+        // Several designs get locks and trims, which means going through every stitch.
+        if (asRead && next.objects().size() < 2) {
             return true;
         }
         List<StitchPlan> sources = next.objects().stream()
@@ -1326,13 +1349,25 @@ public final class DesignViewModel {
                 "Stitchwren ran into a fault. The layout is as it was before."));
     }
 
-    /** Whether the order with fewer thread changes makes this plan another one. */
-    private boolean isReordered(Document current, StitchPlan shown) {
+    /**
+     * Whether the order with fewer thread changes makes the plan another one. Only the order counts here, so a plan that
+     * isn't there yet is worked out without the finishing.
+     */
+    private boolean isReordered() {
+        Document current = document.get();
         if (!current.fewerThreadChanges()) {
             return false;
         }
-        Stitched first = attempt(current.withFewerThreadChanges(false));
-        return first == null || !first.plan().equals(shown);
+        if (!behind) {
+            return shownResult.reordered();
+        }
+        try {
+            return PlanChain.runWithoutFinishing(current).reordered();
+        } catch (RuntimeException | Error e) {
+            System.getLogger(DesignViewModel.class.getName())
+                    .log(System.Logger.Level.ERROR, "Working out the order of sewing failed", e);
+            return true;
+        }
     }
 
     private static boolean isRecolored(Document document) {

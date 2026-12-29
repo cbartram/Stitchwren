@@ -729,7 +729,7 @@ public final class ExportViewModel {
                             + "or sent.");
                 } else {
                     List<Finding> all = new ArrayList<>(said);
-                    all.addAll(designs.layoutFindings());
+                    all.addAll(designs.layoutFindings(machine));
                     findings.set(List.copyOf(all));
                     checkStatus.set(status(type, machine, all.isEmpty()));
                 }

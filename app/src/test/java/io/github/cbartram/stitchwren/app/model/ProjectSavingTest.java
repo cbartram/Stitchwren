@@ -162,6 +162,22 @@ class ProjectSavingTest {
                 task -> background.execute(task), Runnable::run));
     }
 
+    /** A project holds the designs and no stitches, so its plan has the locks that the chain makes now. */
+    @Test
+    void aProjectOfSeveralDesignsOpensWithLocksAndHasNothingUnsaved() {
+        App first = start();
+        first.designs().open(rose);
+        first.designs().add(List.of(rose));
+        first.save(project);
+        App second = start();
+
+        second.designs().open(project);
+
+        assertThat(second.designs().planProperty().get().stitchCount()).isGreaterThan(4);
+        assertThat(second.designs().unsavedChanges()).isEmpty();
+        assertThat(second.designs().unsavedProperty().get()).isFalse();
+    }
+
     @Test
     void aFileThatIsHeldAfterTheSaveIsNotCalledAnotherProgramsChange() {
         App app = start();

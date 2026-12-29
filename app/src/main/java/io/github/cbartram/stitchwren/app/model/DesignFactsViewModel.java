@@ -6,6 +6,7 @@ import io.github.cbartram.stitchwren.core.StitchBlock;
 import io.github.cbartram.stitchwren.core.StitchPlan;
 import io.github.cbartram.stitchwren.core.ThreadColor;
 import io.github.cbartram.stitchwren.engine.rules.HoopFit;
+import io.github.cbartram.stitchwren.engine.document.Finishing;
 import io.github.cbartram.stitchwren.engine.estimate.SewingTime;
 import io.github.cbartram.stitchwren.engine.machine.MachineProfile;
 import io.github.cbartram.stitchwren.engine.validate.Finding;
@@ -18,6 +19,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Optional;
 import java.util.stream.Stream;
 import java.util.Locale;
 import java.util.concurrent.Executor;
@@ -159,13 +161,25 @@ public final class DesignFactsViewModel {
             return;
         }
         int stitches = plan.stitchCount();
-        facts.set(List.of(
+        List<Fact> found = new ArrayList<>(List.of(
                 new Fact("Name", designs.name()),
                 new Fact("Size", HoopFit.written(plan).map(bounds -> size(bounds, unit)).orElse("No stitches")),
                 new Fact("Stitches", number(stitches)),
                 new Fact("Thread changes", number(plan.threadChanges())),
                 new Fact("Sewing time (estimate)",
                         stitches == 0 ? "Nothing to sew" : about(SewingTime.estimate(plan, machine)))));
+        finished(designs.finishing()).ifPresent(found::add);
+        facts.set(List.copyOf(found));
+    }
+
+    /** How many ends of the thread were locked and how many trims were added, when there is anything to say. */
+    private static Optional<Fact> finished(Finishing finishing) {
+        if (finishing.locks() == 0 && finishing.trims() == 0) {
+            return Optional.empty();
+        }
+        String text = counted(finishing.locks(), "thread end") + " locked, " + counted(finishing.trims(), "trim")
+                + " added";
+        return Optional.of(new Fact("Locks and trims", text));
     }
 
     private static String size(Bounds bounds, LengthUnit unit) {
@@ -207,7 +221,7 @@ public final class DesignFactsViewModel {
         MachineProfile machine = machines.machine();
         LengthUnit unit = machines.unit();
         String name = designs.baseName();
-        List<Finding> read = designs.layoutFindings();
+        List<Finding> read = designs.layoutFindings(machine);
         List<LayoutFindings.Design> placed = designs.layoutDesigns();
         background.execute(() -> {
             if (request != latestCheck) {

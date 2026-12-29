@@ -39,7 +39,7 @@ class SewTestCommandTest {
             assertThat(PlanValidator.validate(read(test.name() + "." + test.extension()),
                     MachineProfiles.load(MachineProfiles.DEFAULT_ID))).as(test.name()).isEmpty();
         }
-        assertThat(SewTest.all()).hasSize(9);
+        assertThat(SewTest.all()).hasSize(11);
     }
 
     @Test
@@ -68,6 +68,21 @@ class SewTestCommandTest {
                 .filteredOn(Command.Jump.class::isInstance).containsExactly(
                         new Command.Jump(new Point(-17.5, 7.5)), new Command.Jump(new Point(-2.5, 7.5)),
                         new Command.Jump(new Point(12.5, 7.5)));
+    }
+
+    /** The designs of T10 and T11 have no locks of their own, so these are the ones of the app. */
+    @Test
+    void theCombinedDesignsHaveTheLocksAndTrimsOfTheApp() throws Exception {
+        List<StitchBlock> same = read("T10_SAME.pes").blocks();
+        List<StitchBlock> two = read("T11_TWO.pes").blocks();
+
+        assertThat(same).hasSize(1);
+        assertThat(same.getFirst().commands()).filteredOn(Command.Trim.class::isInstance).hasSize(4);
+        // Four lines of five stitches, a lock at each end of the four designs, and the line without locks.
+        assertThat(same.getFirst().stitchCount()).isEqualTo(5 * 5 + 8 * 4);
+        assertThat(two).hasSize(4);
+        assertThat(two).flatExtracting(StitchBlock::commands).filteredOn(Command.Trim.class::isInstance).hasSize(1);
+        assertThat(two.stream().mapToInt(StitchBlock::stitchCount).sum()).isEqualTo(4 * 5 + 8 * 4);
     }
 
     @Test

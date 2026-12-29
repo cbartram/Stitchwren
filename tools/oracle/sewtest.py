@@ -19,6 +19,8 @@ EXPECTED = {
     "T7_COLORS.pes": (810, 100, 0, 0, 11, None),
     "T8_LARGE.pes": (960, 960, 0, 0, 0, 99000),
     "T9_DST.dst": (260, 400, 0, 1, 1, None),
+    "T10_SAME.pes": (640, 150, 20, 4, 0, None),
+    "T11_TWO.pes": (640, 0, 20, 1, 3, None),
 }
 
 
