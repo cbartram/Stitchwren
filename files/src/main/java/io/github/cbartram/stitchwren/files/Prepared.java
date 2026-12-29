@@ -85,13 +85,22 @@ public final class Prepared {
      * @return {@link SaveResult.Exists} when the file is another one now
      */
     public SaveResult save(Disk disk, Path folder, boolean replace, String seen) {
+        return save(disk, folder, replace, seen, null);
+    }
+
+    /**
+     * As above, after a save to this file that couldn't be read back.
+     *
+     * @param lastWritten the {@link ProjectFiles#digest digest} of what that save wrote, or null
+     */
+    public SaveResult save(Disk disk, Path folder, boolean replace, String seen, String lastWritten) {
         if (!canBeSaved()) {
             throw new IllegalStateException("A design with an error is never saved");
         }
         SaveResult result = SafeWrite.into(disk, folder, fileName(), bytes, replace, there -> {
             boolean another = seen != null && there != null && !seen.equals(ProjectFiles.digest(there));
             return another ? Optional.of(new SaveResult.Changed(folder.resolve(fileName()))) : Optional.empty();
-        });
+        }, lastWritten);
         if (result instanceof SaveResult.Changed(Path file)) {
             try {
                 if (disk.kind(file) == Disk.Kind.FILE) {

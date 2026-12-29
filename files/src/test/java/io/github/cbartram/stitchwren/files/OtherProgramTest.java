@@ -339,6 +339,188 @@ class OtherProgramTest {
     }
 
     @Test
+    void aDrivePulledDuringTheFirstSaveIsNotSaidToHoldAFile() throws Exception {
+        Disk pulled = new FaultyDisk(FaultyDisk.Step.NONE, FaultyDisk.Trouble.DENIED) {
+            private boolean gone;
+
+            @Override
+            public Kind kind(Path path) {
+                gone = true;
+                return Kind.MISSING;
+            }
+
+            @Override
+            public boolean isFolder(Path path) throws IOException {
+                return !gone && super.isFolder(path);
+            }
+        };
+
+        SaveResult result = SafeWrite.into(pulled, folder, "rose.pes", OTHER, false, SafeWrite.Agreement.ANY);
+
+        assertThat(((SaveResult.Failed) result).message())
+                .contains("couldn't look", "pulled out").doesNotContain("that is there");
+    }
+
+    /** A drive that mangles the rename onto a file, and has no room for a copy afterwards. */
+    private static Disk full(Path file, boolean deletes) {
+        return new FaultyDisk(FaultyDisk.Step.NONE, FaultyDisk.Trouble.DENIED) {
+            @Override
+            public void rename(Path from, Path to) throws IOException {
+                super.rename(from, to);
+                if (to.equals(file)) {
+                    Files.write(to, new byte[] {1});
+                }
+            }
+
+            @Override
+            public void write(Path path, byte[] content) throws IOException {
+                if (path.toString().endsWith(".before")) {
+                    super.write(path, Arrays.copyOf(content, 3));
+                    throw new IOException("No space left on device");
+                }
+                super.write(path, content);
+            }
+
+            @Override
+            public void delete(Path path) throws IOException {
+                if (!deletes) {
+                    throw new AccessDeniedException(path.toString());
+                }
+                super.delete(path);
+            }
+        };
+    }
+
+    @ParameterizedTest
+    @CsvSource({"true", "false"})
+    void aPartOfAKeptCopyIsRemovedOrElseNamed(boolean deletes) throws Exception {
+        Path file = folder.resolve("rose.pes");
+        Files.write(file, OLD_DESIGN);
+
+        SaveResult result = SafeWrite.into(full(file, deletes), folder, "rose.pes", OTHER, true,
+                SafeWrite.Agreement.ANY);
+
+        String message = ((SaveResult.Unconfirmed) result).message();
+        assertThat(message).contains("couldn't keep a whole copy");
+        if (deletes) {
+            assertThat(folder.resolve("rose.pes.before")).doesNotExist();
+            assertThat(message).doesNotContain("rose.pes.before");
+        } else {
+            assertThat(message).contains("rose.pes.before", "isn't whole");
+        }
+    }
+
+    /** A virus scanner that holds every file that was just renamed onto this name. */
+    private static Disk holding(Path file) {
+        return new FaultyDisk(FaultyDisk.Step.NONE, FaultyDisk.Trouble.DENIED) {
+            private boolean renamed;
+
+            @Override
+            public void rename(Path from, Path to) throws IOException {
+                super.rename(from, to);
+                renamed |= to.equals(file);
+            }
+
+            @Override
+            public byte[] read(Path path, int limit) throws IOException {
+                if (renamed && path.equals(file)) {
+                    throw new AccessDeniedException(path.toString());
+                }
+                return super.read(path, limit);
+            }
+
+            @Override
+            public void pause(long millis) {
+            }
+        };
+    }
+
+    @Test
+    void aFileThatIsHeldForLongLeavesOneCopyAndCountsAsSavedOnceItIsSeen() throws Exception {
+        Path file = folder.resolve("rose.pes");
+        Files.write(file, OLD_DESIGN);
+        byte[] first = "the first save".getBytes();
+        byte[] second = "the second save".getBytes();
+
+        SafeWrite.into(holding(file), folder, "rose.pes", first, true, SafeWrite.Agreement.ANY);
+        SaveResult next = SafeWrite.into(holding(file), folder, "rose.pes", second, true, SafeWrite.Agreement.ANY,
+                ProjectFiles.digest(first));
+
+        assertThat(((SaveResult.Unconfirmed) next).message()).contains("your last save wrote");
+        try (Stream<Path> left = Files.list(folder)) {
+            assertThat(left).containsExactlyInAnyOrder(file, folder.resolve("rose.pes.before"));
+        }
+        assertThat(folder.resolve("rose.pes.before")).hasBinaryContent(OLD_DESIGN);
+
+        SaveResult seen = SafeWrite.into(holding(file), folder, "rose.pes", second, true, SafeWrite.Agreement.ANY,
+                ProjectFiles.digest(second));
+
+        assertThat(seen).isEqualTo(new SaveResult.Saved(file, List.of()));
+    }
+
+    @Test
+    void anEmptyFileThatCouldntBeMovedIsNotSaidToBeMoved() throws Exception {
+        Path file = folder.resolve("rose.pes");
+        Disk emptying = new FaultyDisk(FaultyDisk.Step.NONE, FaultyDisk.Trouble.DENIED) {
+            @Override
+            public void rename(Path from, Path to) throws IOException {
+                if (from.equals(file)) {
+                    throw new AccessDeniedException(from.toString());
+                }
+                super.rename(from, to);
+                Files.write(to, new byte[0]);
+            }
+        };
+
+        SaveResult result = SafeWrite.into(emptying, folder, "rose.pes", OTHER, true, SafeWrite.Agreement.ANY);
+
+        assertThat(((SaveResult.Unconfirmed) result).message()).contains("couldn't move aside")
+                .doesNotContain("is now called");
+        assertThat(folder.resolve("rose.pes.unchecked")).doesNotExist();
+    }
+
+    @Test
+    void whatAnotherProgramPutsInPlaceOfAKeptCopyStays() throws Exception {
+        Path file = folder.resolve("rose.pes");
+        Path copy = folder.resolve("rose.pes.before");
+        Files.write(file, OLD_DESIGN);
+        Disk replacing = new FaultyDisk(FaultyDisk.Step.NONE, FaultyDisk.Trouble.DENIED) {
+            @Override
+            public void rename(Path from, Path to) throws IOException {
+                super.rename(from, to);
+                Files.write(to, new byte[] {1});
+            }
+
+            @Override
+            public void flush(Path path) throws IOException {
+                super.flush(path);
+                if (path.equals(copy)) {
+                    Files.write(path, OTHER);
+                }
+            }
+        };
+
+        SaveResult result = SafeWrite.into(replacing, folder, "rose.pes", "new".getBytes(), true,
+                SafeWrite.Agreement.ANY);
+
+        assertThat(((SaveResult.Unconfirmed) result).message()).contains("rose.pes.before", "isn't whole");
+        assertThat(copy).hasBinaryContent(OTHER);
+    }
+
+    @Test
+    void aCopyOfTheSameBytesIsNotWrittenASecondTime() throws Exception {
+        Path file = folder.resolve("rose.pes");
+        Files.write(file, OLD_DESIGN);
+        Files.write(folder.resolve("rose.pes.before"), OLD_DESIGN);
+
+        SaveResult result = SafeWrite.into(mangling(file, new byte[] {1}, false), folder, "rose.pes", OTHER, true,
+                SafeWrite.Agreement.ANY);
+
+        assertThat(((SaveResult.Unconfirmed) result).message()).contains("kept as rose.pes.before.");
+        assertThat(folder.resolve("rose.pes-2.before")).doesNotExist();
+    }
+
+    @Test
     void oldLeftoversGoWithTheNextSaveAndNothingElse() throws Exception {
         List<String> stay = List.of("stitchwren-0.tmp", "stitchwren-0000000g.tmp", "stitchwren-00000001.tmp.bak",
                 "my.tmp", "stitchwren-0000000b.tmp", "rose.pes.before", "rose.pes.unchecked");

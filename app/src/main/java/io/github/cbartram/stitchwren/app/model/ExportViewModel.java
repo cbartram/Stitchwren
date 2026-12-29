@@ -29,6 +29,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
@@ -221,6 +222,8 @@ public final class ExportViewModel {
     /** The plan of the latest check that was started, or null. */
     private StitchPlan checking;
     private Pending pending;
+    /** For files that couldn't be read back, the digest of what was written. */
+    private final Map<String, String> unconfirmed = new ConcurrentHashMap<>();
     private boolean abandoned;
     private boolean shown;
     /** Whether the drives were listed at all since the person asked to save. */
@@ -798,7 +801,14 @@ public final class ExportViewModel {
                         + "one. Try again, or use \"A folder\" and choose the drive there.");
             }
         }
-        return switch (work.prepared().save(disk, place.path(), replace, work.seen())) {
+        String key = place.path().resolve(file).toString().toLowerCase(Locale.ROOT);
+        SaveResult result = work.prepared().save(disk, place.path(), replace, work.seen(), unconfirmed.get(key));
+        if (result instanceof SaveResult.Unconfirmed) {
+            unconfirmed.put(key, ProjectFiles.digest(work.prepared().checkedBytes()));
+        } else if (result instanceof SaveResult.Saved) {
+            unconfirmed.remove(key);
+        }
+        return switch (result) {
             case SaveResult.Failed(String message) -> failed(message);
             case SaveResult.Unconfirmed(Path written, String message) -> {
                 designs.learn(written);

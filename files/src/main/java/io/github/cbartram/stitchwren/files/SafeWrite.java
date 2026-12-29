@@ -23,7 +23,10 @@ import java.util.regex.Pattern;
  * back and then renamed, and the file is read back under its name. When what is there then isn't what was written,
  * nothing guesses whose it is: it is kept, and the file from before is written from memory beside it.
  *
- * <p>What it deletes: its own temporary files and empty reservations of a free name, old temporary files that killed
+ * <p>A caller that couldn't read the last save back says what it wrote. When exactly that is under the name now, that
+ * save was fine after all.
+ *
+ * <p>What it deletes: its own temporary files, a kept copy that it made itself and couldn't write whole, old temporary files that killed
  * saves left behind, and the hidden {@code ._name} file that a Mac makes beside the files it has just written. The
  * steps and what isn't guaranteed are in {@code docs/project-format.md}.
  */
@@ -53,14 +56,19 @@ final class SafeWrite {
     private final String name;
     private final byte[] content;
     private final Path temporary;
+    /** The digest of what the last save to this name wrote without reading it back, or null. */
+    private final String lastWritten;
+    /** Whether what was under the name when the save started is that. */
+    private boolean lastWasFine;
     /** What was under the name when the save started, or null when there was nothing. */
     private byte[] before;
 
-    private SafeWrite(Disk disk, Path folder, String name, byte[] content) {
+    private SafeWrite(Disk disk, Path folder, String name, byte[] content, String lastWritten) {
         this.disk = disk;
         this.folder = folder;
         this.name = name;
         this.content = content;
+        this.lastWritten = lastWritten;
         this.temporary = folder.resolve(String.format(Locale.ROOT, "stitchwren-%08x.tmp",
                 ThreadLocalRandom.current().nextInt()));
     }
@@ -71,6 +79,12 @@ final class SafeWrite {
      * @param replace whether a file that already has this name may be replaced
      */
     static SaveResult into(Disk disk, Path folder, String name, byte[] content, boolean replace, Agreement agreed) {
+        return into(disk, folder, name, content, replace, agreed, null);
+    }
+
+    /** As above, with the {@link #lastWritten} digest. */
+    static SaveResult into(Disk disk, Path folder, String name, byte[] content, boolean replace, Agreement agreed,
+                           String lastWritten) {
         try {
             Optional<String> there = find(disk, folder, name);
             if (there.isPresent()) {
@@ -82,7 +96,7 @@ final class SafeWrite {
                     return new SaveResult.Exists(file);
                 }
             }
-            SafeWrite write = new SafeWrite(disk, folder, there.orElse(name), content);
+            SafeWrite write = new SafeWrite(disk, folder, there.orElse(name), content, lastWritten);
             // A file that turns up after the list was looked at was never agreed to either.
             Agreement none = found -> found == null ? Optional.empty()
                     : Optional.of(new SaveResult.Changed(folder.resolve(write.name)));
@@ -97,6 +111,12 @@ final class SafeWrite {
      * case are different names, a file that differs only in them stays.
      */
     static SaveResult toExactly(Disk disk, Path folder, String name, byte[] content, Agreement agreed) {
+        return toExactly(disk, folder, name, content, agreed, null);
+    }
+
+    /** As above, with the {@link #lastWritten} digest. */
+    static SaveResult toExactly(Disk disk, Path folder, String name, byte[] content, Agreement agreed,
+                                String lastWritten) {
         try {
             if (!disk.isFolder(folder)) {
                 return new SaveResult.Failed("Nothing was saved. The folder " + folder + " doesn't exist.");
@@ -105,7 +125,7 @@ final class SafeWrite {
             if (there != Disk.Kind.MISSING && there != Disk.Kind.FILE) {
                 return notAFile(name);
             }
-            return new SafeWrite(disk, folder, name, content).run(agreed);
+            return new SafeWrite(disk, folder, name, content, lastWritten).run(agreed);
         } catch (IOException | ReadOnlyFileSystemException e) {
             return new SaveResult.Failed("Nothing was saved. " + reason(disk, folder, e));
         }
@@ -133,12 +153,16 @@ final class SafeWrite {
                 return refusal.get();
             }
         } catch (IOException | RuntimeException e) {
-            return new SaveResult.Failed(name + " was not saved. The file that is there couldn't be read, so it "
-                    + "was left alone. " + reason(disk, folder, e));
+            return new SaveResult.Failed(name + " was not saved. Stitchwren couldn't look at what is under that "
+                    + "name, so nothing was changed. " + reason(disk, folder, e));
         }
         if (before != null && before.length > DesignFiles.MAX_FILE_SIZE) {
             return new SaveResult.Failed(name + " was not saved. The file that is there is too large to be kept "
                     + "safe while it is replaced. Save under another name.");
+        }
+        lastWasFine = lastWritten != null && before != null && lastWritten.equals(ProjectFiles.digest(before));
+        if (lastWasFine && Arrays.equals(before, content)) {
+            return saved(file, "");
         }
         try {
             disk.create(temporary);
@@ -154,8 +178,9 @@ final class SafeWrite {
                         + "The drive may be damaged.");
             }
             if (!Arrays.equals(look(file), before)) {
-                cleanUp();
-                return new SaveResult.Changed(file);
+                String left = leftover();
+                return left.isEmpty() ? new SaveResult.Changed(file)
+                        : new SaveResult.Failed(name + " was not saved. It changed while it was being saved." + left);
             }
         } catch (IOException | RuntimeException e) {
             return notSaved(reason(disk, folder, e));
@@ -165,7 +190,7 @@ final class SafeWrite {
         } catch (IOException | RuntimeException e) {
             return afterFailedRename(file, reason(disk, folder, e));
         }
-        return confirm(file);
+        return confirm(file, "");
     }
 
     /** The bytes of a file, or null when there is none. A drive that is gone is not the same as no file. */
@@ -200,9 +225,14 @@ final class SafeWrite {
 
     /** Takes the temporary file away again, and says what it can about what is left. */
     private String cleanUp() {
-        return remove(temporary) ? "No unfinished file was left behind."
-                : "An unfinished file called " + temporary.getFileName()
-                        + " may still be there. It is safe to delete it.";
+        String left = leftover();
+        return left.isEmpty() ? "No unfinished file was left behind." : left.strip();
+    }
+
+    /** Takes the temporary file away, and names it only when it may still be there. */
+    private String leftover() {
+        return remove(temporary) ? "" : " An unfinished file called " + temporary.getFileName()
+                + " may still be there. It is safe to delete it.";
     }
 
     /** @return whether the file is known to be gone */
@@ -225,23 +255,26 @@ final class SafeWrite {
             found = lookPatiently(file);
         } catch (IOException | RuntimeException e) {
             log(System.Logger.Level.WARNING, "Couldn't look at " + file, e);
-            cleanUp();
-            return unconfirmed(file, "Stitchwren can't tell whether " + name + " was saved. " + why);
+            String left = leftover();
+            return unconfirmed(file, "Stitchwren can't tell whether " + name + " was saved. " + why + left,
+                    keepBefore());
         }
         if (Arrays.equals(found, content)) {
-            cleanUp();
-            return confirm(file);
+            return confirm(file, leftover());
         }
         if (Arrays.equals(found, before)) {
             return notSaved(why + (before == null ? " There is no file of that name there."
                     : " The file that was there is as it was."));
         }
-        cleanUp();
-        return notWhatWasSaved(file, found, why);
+        return notWhatWasSaved(file, found, why + leftover());
     }
 
-    /** Reads the file under its final name. Only when it is the same is it saved. */
-    private SaveResult confirm(Path file) {
+    /**
+     * Reads the file under its final name. Only when it is the same is it saved.
+     *
+     * @param left what to say about an unfinished file that may still be there, or nothing
+     */
+    private SaveResult confirm(Path file, String left) {
         try {
             disk.flushFolder(folder);
         } catch (IOException | RuntimeException e) {
@@ -252,13 +285,23 @@ final class SafeWrite {
         try {
             found = lookPatiently(file);
         } catch (IOException | RuntimeException e) {
-            return unconfirmed(file, name + " was written, but it couldn't be read back. " + reason(disk, folder, e));
+            // A file that is held can't be told from a whole one. What the last save wrote is not copied again.
+            return unconfirmed(file, name + " was written, but it couldn't be read back. " + reason(disk, folder, e) + left,
+                    lastWasFine ? " No copy of the file from before was made, since it held what your last save wrote."
+                            : keepBefore());
         }
         if (!Arrays.equals(found, content)) {
             return notWhatWasSaved(file, found, "What is there now isn't what was written. Another program may have "
-                    + "changed it, or the drive is damaged.");
+                    + "changed it, or the drive is damaged." + left);
         }
+        return saved(file, left);
+    }
+
+    private SaveResult saved(Path file, String left) {
         List<String> notes = new ArrayList<>();
+        if (!left.isEmpty()) {
+            notes.add(left.strip());
+        }
         for (Path written : List.of(file, temporary)) {
             try {
                 removeCompanion(written);
@@ -271,9 +314,9 @@ final class SafeWrite {
         return new SaveResult.Saved(file, notes);
     }
 
-    /** Nobody knows what is under the name, so the file from before is written beside it. */
-    private SaveResult unconfirmed(Path file, String start) {
-        return new SaveResult.Unconfirmed(file, start + doNotSew() + keepBefore() + " Save again in a moment.");
+    /** Nobody knows what is under the name. */
+    private SaveResult unconfirmed(Path file, String start, String old) {
+        return new SaveResult.Unconfirmed(file, start + doNotSew() + old + " Save again in a moment.");
     }
 
     /**
@@ -290,11 +333,10 @@ final class SafeWrite {
         } else if (project && ProjectFiles.isWhole(found)) {
             int dot = name.lastIndexOf('.');
             message.append(" A different, whole project is under that name, and it was left there. ")
-                    .append(keep(content, name.substring(0, dot) + "-mine", name.substring(dot))
-                            .map(mine -> "Yours is beside it as " + mine + ".")
-                            .orElse("Stitchwren couldn't write yours beside it. It is still open."));
+                    .append(keep(content, name.substring(0, dot) + "-mine", name.substring(dot),
+                            "Yours is beside it as ", "Stitchwren couldn't write yours beside it. It is still open."));
         } else {
-            message.append(' ').append(moveAside(file));
+            message.append(' ').append(moveAside(file, found));
         }
         if (found != null && before != null && Arrays.equals(found, before)) {
             message.append(" That is the file that was there before.");
@@ -305,58 +347,100 @@ final class SafeWrite {
     }
 
     /** Moves what is under the name to a free name, and says where it is now. */
-    private String moveAside(Path file) {
-        Optional<Path> aside = reserve(name, ".unchecked");
-        if (aside.isPresent()) {
-            Path target = aside.get();
-            try {
-                disk.rename(file, target);
-                return "What lay under that name is now called " + target.getFileName() + ".";
-            } catch (IOException | RuntimeException e) {
-                log(System.Logger.Level.WARNING, "Couldn't move " + file, e);
-                releaseReservation(file, target);
-            }
-        }
-        return "Stitchwren couldn't move aside what lies there, so look at " + name
+    private String moveAside(Path file, byte[] found) {
+        String lies = "Stitchwren couldn't move aside what lies there, so look at " + name
                 + " and at files ending in .unchecked.";
-    }
-
-    /** Takes the empty file of a reservation away, as long as the file that should have replaced it still exists. */
-    private void releaseReservation(Path source, Path reserved) {
+        Optional<Path> aside = reserve(name, ".unchecked");
+        if (aside.isEmpty()) {
+            return lies;
+        }
+        Path target = aside.get();
+        String moved = "What lay under that name is now called " + target.getFileName() + ".";
         try {
-            if (disk.kind(source) == Disk.Kind.FILE && disk.read(reserved, 1).length == 0) {
-                remove(reserved);
+            disk.rename(file, target);
+            return moved;
+        } catch (IOException | RuntimeException e) {
+            log(System.Logger.Level.WARNING, "Couldn't move " + file, e);
+        }
+        try {
+            // An empty reservation looks like an empty file that was moved, so the source has to be gone.
+            if (disk.kind(file) == Disk.Kind.MISSING && disk.kind(target) == Disk.Kind.FILE && holds(target, found)) {
+                return moved;
+            }
+            // While what was found is still under the name, the reserved file holds nothing that would be lost.
+            if (holds(file, found) && remove(target)) {
+                return lies;
             }
         } catch (IOException | RuntimeException e) {
-            log(System.Logger.Level.DEBUG, "Couldn't remove " + reserved, e);
+            log(System.Logger.Level.DEBUG, "Couldn't look at " + target, e);
         }
+        return lies + " A file called " + target.getFileName() + " may be there, and it may not be whole.";
     }
 
-    /** Writes the file from before out of memory, if there was one, and says what became of it. */
+    /**
+     * Writes the file from before out of memory, if there was one, and says what became of it. A copy that an earlier
+     * save kept of the very same bytes is named instead of writing another.
+     */
     private String keepBefore() {
         if (before == null) {
             return "";
         }
-        return keep(before, name, ".before")
-                .map(kept -> " The file that was there before is kept as " + kept + ".")
-                .orElse(" Stitchwren couldn't keep a whole copy of the file that was there before.");
+        String kept = " The file that was there before is kept as ";
+        Pattern copies = Pattern.compile(Pattern.quote(name) + "(-\\d+)?\\.before");
+        try {
+            for (String entry : disk.list(folder)) {
+                if (copies.matcher(entry).matches() && holds(folder.resolve(entry), before)) {
+                    return kept + entry + ".";
+                }
+            }
+        } catch (IOException | RuntimeException e) {
+            log(System.Logger.Level.DEBUG, "Couldn't look for earlier copies in " + folder, e);
+        }
+        return keep(before, name, ".before", kept,
+                " Stitchwren couldn't keep a whole copy of the file that was there before.");
     }
 
-    /** Writes bytes under a free name, and gives the name only when they were read back from there. */
-    private Optional<Path> keep(byte[] bytes, String stem, String ending) {
+    /**
+     * Writes bytes under a free name. A copy that can't be written whole is removed again, and one that may still be
+     * there is named.
+     *
+     * @param kept   what to say in front of the name of a copy that was read back
+     * @param failed what to say when there is none
+     */
+    private String keep(byte[] bytes, String stem, String ending, String kept, String failed) {
         Optional<Path> free = reserve(stem, ending);
-        if (free.isPresent()) {
-            try {
-                disk.write(free.get(), bytes);
-                disk.flush(free.get());
-                if (holds(free.get(), bytes)) {
-                    return free.map(Path::getFileName);
-                }
-            } catch (IOException | RuntimeException e) {
-                log(System.Logger.Level.WARNING, "Couldn't write " + free.get(), e);
-            }
+        if (free.isEmpty()) {
+            return failed;
         }
-        return Optional.empty();
+        Path copy = free.get();
+        boolean written = false;
+        try {
+            disk.write(copy, bytes);
+            disk.flush(copy);
+            written = true;
+        } catch (IOException | RuntimeException e) {
+            log(System.Logger.Level.WARNING, "Couldn't write " + copy, e);
+        }
+        try {
+            byte[] found = lookPatiently(copy);
+            if (found == null) {
+                return failed;
+            }
+            boolean same = Arrays.equals(found, bytes);
+            if (same && written) {
+                return kept + copy.getFileName() + ".";
+            }
+            if (!same) {
+                // Other bytes than a part of ours, after a write that succeeded, may be somebody else's.
+                boolean ours = !written || found.length < bytes.length
+                        && Arrays.equals(found, 0, found.length, bytes, 0, found.length);
+                return ours && remove(copy) ? failed
+                        : failed + " A part of it may be there as " + copy.getFileName() + ", which isn't whole.";
+            }
+        } catch (IOException | RuntimeException e) {
+            log(System.Logger.Level.WARNING, "Couldn't read " + copy, e);
+        }
+        return failed + " A file called " + copy.getFileName() + " may be there, and it may not be whole.";
     }
 
     /** Makes a new, empty file under a name that nothing has, so that nothing is ever overwritten. */

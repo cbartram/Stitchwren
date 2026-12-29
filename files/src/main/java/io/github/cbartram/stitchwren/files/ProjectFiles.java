@@ -159,6 +159,16 @@ public final class ProjectFiles {
      */
     public static SaveResult save(Disk disk, Path file, byte[] content, boolean replaceUnreadable,
                                   Set<String> expected) {
+        return save(disk, file, content, replaceUnreadable, expected, null);
+    }
+
+    /**
+     * As above, after a save to this file that couldn't be read back.
+     *
+     * @param lastWritten the {@link #digest digest} of what that save wrote, or null
+     */
+    public static SaveResult save(Disk disk, Path file, byte[] content, boolean replaceUnreadable,
+                                  Set<String> expected, String lastWritten) {
         Path target = file.toAbsolutePath();
         String name = String.valueOf(target.getFileName());
         boolean wasThere;
@@ -178,7 +188,7 @@ public final class ProjectFiles {
                     return !wasThere && there != null
                             ? Optional.of(new SaveResult.Changed(target))
                             : refusal(target, there, replaceUnreadable, expected);
-                });
+                }, lastWritten);
     }
 
     private static Optional<SaveResult> refusal(Path target, byte[] there, boolean replaceUnreadable,

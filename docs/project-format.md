@@ -161,10 +161,13 @@ This is the same for a project and for a design for the machine (`SafeWrite`). N
 a file is or whether a design is whole.
 
 1. What is under the name is read into memory. A file that can't be read, or is larger than 64 MB, is left alone.
+   When it holds what the last save to this name wrote without reading it back, that save was fine after all. If it
+   also holds what is saved now, nothing is written and it counts as saved.
 2. The new file is written to `stitchwren-<8 hex digits>.tmp` beside it, flushed, read back and compared. If it differs,
    that temporary file is deleted and the old file was never touched.
 3. Right before the rename the file under the name is read again. If it isn't the one that the person agreed to
-   replace, nothing is renamed and the person is asked.
+   replace, nothing is renamed and the person is asked. A yes to that question counts for the file as it was when the
+   question came, so a project or a design that changes while it is open is asked about again.
 4. The temporary file is renamed.
 5. The file is read back under its name, and tried again for about a second and a half if it can't be read. The same
    bytes mean saved.
@@ -180,15 +183,22 @@ earlier saved states of that file don't count any more:
 | Nothing | Nothing is moved. |
 | A file that can't be read, or a drive that is gone | Nobody knows. The file stays where it is. |
 
-The bytes from step 1 are then written from memory to `<name>.before`, unless they are what was found. A name that is
-taken gets a number. The app never removes `.before` or `.unchecked` files and never writes over them, and no machine
-shows them as designs. The message names each file.
+The bytes from step 1 are then written from memory to `<name>.before`, unless they are what was found, or a `.before`
+file already holds the same bytes. A name that is taken gets a number. No save removes a `.before` or `.unchecked`
+file of an earlier one or writes over it, and no machine shows them as designs. A save removes only a copy that it
+made itself and couldn't write whole. The message names each file that is left.
+
+When the file can't be read in step 5, and what it replaced was what the last save wrote, no copy is made of it. So a
+file that a virus scanner or a cloud program holds for long gets one `.before`, not one per save.
 
 What isn't guaranteed:
 
 * No copy of the old file is made before the rename. If `.before` can't be written afterwards, because the drive is full
   or gone, or if the app or the computer stops between steps 4 and 5 on a drive that breaks files while renaming, the
   old bytes are lost. The message says so where the app still runs.
+* A file that is held and also broken: the bytes of the save before are then lost, since no copy was made of them.
+  The message says that none was made.
+* What the app remembers about a save that wasn't read back is gone when it closes. The next save then makes a copy.
 * Between the look in step 3 and the rename, another program or a second start of Stitchwren can still change the file,
   and that change is then replaced without a word. The gap is one rename. Nothing locks the file.
 * A second start that saves the same design between steps 4 and 5 is told that it was saved, and its file is then moved

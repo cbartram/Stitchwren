@@ -3,6 +3,7 @@ package io.github.cbartram.stitchwren.app.model;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.cbartram.stitchwren.app.model.ProjectViewModel.Consent;
 import io.github.cbartram.stitchwren.app.model.ProjectViewModel.Outcome;
 import io.github.cbartram.stitchwren.app.settings.SettingsStore;
 import io.github.cbartram.stitchwren.app.usb.EjectResult;
@@ -48,6 +49,12 @@ class ProjectSavingTest {
         Outcome save(Path file) {
             Outcome[] outcome = new Outcome[1];
             projects.save(file, Set.of(), done -> outcome[0] = done);
+            return outcome[0];
+        }
+
+        Outcome save(Path file, Consent consent) {
+            Outcome[] outcome = new Outcome[1];
+            projects.save(file, Set.of(consent), done -> outcome[0] = done);
             return outcome[0];
         }
 
@@ -173,6 +180,24 @@ class ProjectSavingTest {
     }
 
     @Test
+    void aProjectThatStaysHeldGetsNoNewCopyAtEachSave() {
+        App app = start();
+        app.designs().open(rose);
+        app.save(project);
+        drive.held = project;
+        for (int thread = 20; thread < 23; thread++) {
+            app.recolor(thread);
+            drive.renamed = null;
+            assertThat(app.save(project)).isInstanceOf(Outcome.Failed.class);
+        }
+
+        assertThat(folder.resolve("work.stitchwren.before")).exists();
+        assertThat(folder.resolve("work.stitchwren-2.before")).doesNotExist();
+        drive.held = null;
+        assertThat(app.save(project)).isInstanceOf(Outcome.Saved.class);
+    }
+
+    @Test
     void theSecondOfTwoStartsIsNotOverwrittenWithoutAWord() throws Exception {
         App first = start();
         first.designs().open(rose);
@@ -230,6 +255,28 @@ class ProjectSavingTest {
         assertThat(app.designs().unsavedChanges()).isPresent();
         app.designs().writingForMachine(null);
         assertThat(app.designs().unsavedChanges()).isEmpty();
+    }
+
+    @Test
+    void aProjectThatChangesWhileTheQuestionIsOpenIsAskedAboutAgain() throws Exception {
+        App app = start();
+        app.designs().open(rose);
+        app.save(project);
+        App other = start();
+        other.designs().open(project);
+        other.recolor(21);
+        other.save(project);
+        app.recolor(20);
+        assertThat(app.save(project)).isEqualTo(new Outcome.ChangedSince(project));
+        other.recolor(22);
+        other.save(project);
+        byte[] newest = Files.readAllBytes(project);
+
+        Outcome answered = app.save(project, Consent.REPLACE_CHANGED);
+
+        assertThat(answered).isEqualTo(new Outcome.ChangedSince(project));
+        assertThat(project).hasBinaryContent(newest);
+        assertThat(app.save(project, Consent.REPLACE_CHANGED)).isInstanceOf(Outcome.Saved.class);
     }
 
     @Test

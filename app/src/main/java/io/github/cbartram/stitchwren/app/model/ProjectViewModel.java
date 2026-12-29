@@ -60,6 +60,8 @@ public final class ProjectViewModel {
 
     /** For projects that were written and couldn't be read back, the digest of what was written. */
     private final Map<Path, String> unconfirmed = new ConcurrentHashMap<>();
+    /** For files that a save stopped at, the digest that was there when the question came, or "" for no file. */
+    private final Map<Path, String> asked = new ConcurrentHashMap<>();
     /** The folder of the open or last project when it was there at the latest look, or null. */
     private Path folderThere;
     /** The name for a copy that was worked out when the latest save stopped at a file, or null. */
@@ -243,6 +245,7 @@ public final class ProjectViewModel {
         background.execute(() -> {
             boolean own = opened != null && samePlace(target, opened.file().toAbsolutePath());
             Written written = write(document, target, own ? opened : null, agreed);
+            remember(target, written.outcome());
             boolean lost = !(written.outcome() instanceof Outcome.Saved) && own && !stillHolds(opened);
             boolean stopped = written.outcome() instanceof Outcome.ChangedSince
                     || written.outcome() instanceof Outcome.Unreadable;
@@ -312,6 +315,14 @@ public final class ProjectViewModel {
                 + " couldn't be read or written. Another program may be using it, or the drive is gone.";
         try {
             Set<String> expected = new HashSet<>();
+            // A yes to a question counts for the file as it was when the question came.
+            String answered = consent.contains(Consent.REPLACE_CHANGED) || consent.contains(Consent.REPLACE_UNREADABLE)
+                    ? asked.get(target) : null;
+            if (answered != null && !answered.isEmpty()) {
+                expected.add(answered);
+            } else if (answered != null && Files.exists(target)) {
+                return Written.not(new Outcome.ChangedSince(target));
+            }
             if (own != null && !consent.contains(Consent.REPLACE_CHANGED)) {
                 expected.add(own.digest());
                 Optional.ofNullable(unconfirmed.get(target)).ifPresent(expected::add);
@@ -328,7 +339,7 @@ public final class ProjectViewModel {
             byte[] content = ProjectFiles.encode(document,
                     ProjectPreview.png(PlanChain.run(document).plan()));
             return switch (ProjectFiles.save(disk, target, content, consent.contains(Consent.REPLACE_UNREADABLE),
-                    expected)) {
+                    expected, unconfirmed.get(target))) {
                 case SaveResult.Saved(Path file, List<String> notes) -> {
                     unconfirmed.remove(target);
                     yield new Written(new Outcome.Saved(file, notes), ProjectFiles.digest(content), false);
@@ -356,6 +367,25 @@ public final class ProjectViewModel {
             System.getLogger(ProjectViewModel.class.getName())
                     .log(System.Logger.Level.ERROR, "Saving a project failed", e);
             return Written.failed("Nothing was saved. Stitchwren ran into a fault.");
+        }
+    }
+
+    /** Takes note of what is at a file that the person is about to be asked about. */
+    private void remember(Path target, Outcome outcome) {
+        if (outcome instanceof Outcome.Saved) {
+            asked.remove(target);
+        } else if (outcome instanceof Outcome.ChangedSince || outcome instanceof Outcome.Unreadable
+                || outcome instanceof Outcome.Missing) {
+            try {
+                asked.put(target, Files.exists(target)
+                        ? ProjectFiles.digest(disk.read(target, (int) DesignFiles.MAX_FILE_SIZE + 1))
+                        : "");
+            } catch (IOException e) {
+                // A file that can't be read can't be told apart from another, so the answer counts for the name.
+                asked.remove(target);
+                System.getLogger(ProjectViewModel.class.getName())
+                        .log(System.Logger.Level.DEBUG, "Couldn't read " + target, e);
+            }
         }
     }
 
