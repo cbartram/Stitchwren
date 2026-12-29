@@ -25,6 +25,12 @@ Machine embroidery app, Java 25 and JavaFX 25. See README.md for commands and mo
 - `app --measure` moves a 100,000 stitch design on the hoop canvas, then drags a design, drags the handle of the
   timeline and plays, and prints the frame times. It opens a window.
 
+## Changelog and releases
+- What a person notices goes into `CHANGELOG.md` under "Unreleased" with the change itself, in plain words, one line for
+  each entry, below "What's new", "What's changed" or "What's fixed". Say there too what nobody has tried yet.
+- A release gives that part its version and date. The workflow makes the release page from it, and the title is
+  "Stitchwren v0.x.0". Don't write notes by hand on GitHub. Only the owner decides about a release.
+
 ## Project board
 Open work is on https://github.com/users/cbartram/projects/4. Issue #1 is the epic for phase 1, with the order of its
 stories and the rules they share.

@@ -50,6 +50,10 @@ jobs:
           distribution: temurin
           java-version: "25"
       - uses: gradle/actions/setup-gradle@v6
+      - name: Check that the changelog has this version
+        run: |
+          version=$(sed -n 's/^version=//p' gradle.properties | tr -d '\r')
+          bash .github/scripts/release-notes.sh "v$version"
       - name: Install pyembroidery
         run: |
           python3 -m venv tools/oracle/.venv
@@ -128,6 +132,10 @@ jobs:
     permissions:
       contents: write
     steps:
+      # For the changelog and the script that makes the notes from it.
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       # The file that the mac job checked. Nothing is built again.
       - uses: actions/download-artifact@v8
         with:
@@ -151,14 +159,6 @@ jobs:
             exit 1
           fi
           echo "$SHA256  release/$name" | sha256sum --check --strict
-          guide="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$TAG/docs/install-mac.md"
-          cat > notes.md <<EOF
-          An early version of Stitchwren for Macs with Apple silicon (M1 or later). Its embroidery files may not \
-          have been tried on a machine yet, so please don't sew anything you care about with it.
-
-          How to install it: [Installing Stitchwren on a Mac]($guide)
-
-          SHA-256 of \`$name\`: \`$SHA256\`
-          EOF
+          bash .github/scripts/release-notes.sh "$TAG" "$SHA256" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" > notes.md
           gh release create "$TAG" "release/$name" --repo "$GITHUB_REPOSITORY" --verify-tag --prerelease \
-            --title "Stitchwren ${TAG#v}" --notes-file notes.md
+            --title "Stitchwren $TAG" --notes-file notes.md

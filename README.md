@@ -172,6 +172,10 @@ The version is in `gradle.properties`, as three numbers. To release it, push a t
 front, such as `v0.2.0`. The workflow publishes a pre-release with the `.dmg` that passed the tests, the signature check
 and the start of the app. If the tag and the version differ, nothing is published.
 
+The page of a release is called "Stitchwren v0.2.0" and gets its text from the part of [CHANGELOG.md](CHANGELOG.md) for
+that version: what's new, what's changed and what's fixed. Without such a part the workflow fails, already on `main`. To
+see the text before, run `bash .github/scripts/release-notes.sh v0.2.0`.
+
 A Mac refuses app versions that start with 0, so the app on the Mac has the version with 1 added to the first number:
 0.2.0 is 1.2.0 and 1.0.0 is 2.0.0.
 
