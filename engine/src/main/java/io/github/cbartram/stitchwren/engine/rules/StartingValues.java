@@ -23,6 +23,18 @@ public final class StartingValues {
      */
     public static final double TIE_OFF_REACH_MM = 1.5;
     /**
+     * A lock of the finishing takes up all of {@link #TIE_OFF_REACH_MM}, and a file doesn't say that it was added. So
+     * behind such a lock one run of at most this many short stitches still ties the thread off. It is the smallest run
+     * that counts anywhere else, and it puts no more than two needle points into one hole. Anything longer may be a
+     * lump.
+     */
+    public static final int TIE_OFF_STITCHES_BEHIND_A_LOCK = 3;
+    /**
+     * Each short stitch of such a tie off behind a lock is at least this long, which is a diagonal step of a file. A
+     * stitch of one straight step of 0.1 mm, or of no length, may belong to a lump.
+     */
+    public static final double SHORTEST_TIE_OFF_STITCH_MM = 0.14;
+    /**
      * How long the small stitches of a new lock are. It is twice {@link #SHORT_STITCH_MM}, so rounding to a file never
      * makes them short, and short enough to disappear in the stitch that they lie on.
      */

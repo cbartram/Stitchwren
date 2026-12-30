@@ -17,6 +17,8 @@ public final class Locks {
     private static final double REACH = StartingValues.TIE_OFF_REACH_MM * 10;
     private static final double STEP = StartingValues.LOCK_STITCH_MM * 10;
     private static final double SHORTEST_STEP = StartingValues.SHORTEST_LOCK_STITCH_MM * 10;
+    /** The most that rounding the far end of a stitch to whole steps can add to its length. */
+    private static final double ROUNDING = Math.sqrt(0.5);
 
     /** How many stitches a lock of the finishing has. */
     public static final int STITCHES = 4;
@@ -33,6 +35,20 @@ public final class Locks {
      */
     public static boolean locked(List<Point> line) {
         return lockedFrom(line) >= 0;
+    }
+
+    /**
+     * Whether the line begins with stitches as the finishing sews them for a lock: from the end to one other hole and
+     * back, twice, with stitches of {@link StartingValues#SHORTEST_LOCK_STITCH_MM} to
+     * {@link StartingValues#LOCK_STITCH_MM}, which rounding to a file can make a little longer. A file has no mark for
+     * an added lock, so this is all that shows one.
+     */
+    static boolean beginsAsAdded(List<Point> line) {
+        if (line.size() <= STITCHES || !backAndForth(line, 0) || !Grid.same(line.get(0), line.get(2))) {
+            return false;
+        }
+        double length = Grid.length(line.get(0), line.get(1));
+        return length >= SHORTEST_STEP && length <= STEP + ROUNDING;
     }
 
     /** The first needle point of the lock at the start of the line, or -1 when it has none. See {@link #locked}. */

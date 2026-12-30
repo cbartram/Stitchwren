@@ -124,8 +124,16 @@ line too small for a lock hands it on to the line that a jump leads to.
 **Short stitches.** The check and "Merge the short stitches" measure a line as it was without the locks that the
 finishing added: each block says where they are (`StitchBlock.locks`). A block also says where the thread sews on into
 another part (`StitchBlock.sewnOn`), and a line ends there for the check, as it does in the design alone. No file holds
-either list. So a single design is checked as its stitches are, and a lump behind or before a lock is always reported.
-"Merge the short stitches" keeps the lock at each end of a line.
+either list. "Merge the short stitches" keeps the lock at each end of a line.
+
+**Short stitches in a file.** Without the marks, an added lock takes up `TIE_OFF_REACH_MM`, so a tie off of the design
+behind it would count. Where a line begins or ends as an added lock does (from the end to one other hole and back,
+twice, with stitches of `SHORTEST_LOCK_STITCH_MM` to `LOCK_STITCH_MM` plus rounding), the first run of short stitches
+that starts within `TIE_OFF_REACH_MM` behind it ties the thread off too, if it has at most
+`TIE_OFF_STITCHES_BEHIND_A_LOCK` stitches and none under `SHORTEST_TIE_OFF_STITCH_MM`. So at each locked end at most
+three short stitches go unreported. A longer lump, one of 0.1 mm steps or of no length, and every line that doesn't
+begin or end that way are counted as they are. A design whose own tie off is longer than that can still get the warning
+once it is opened from a file.
 
 **Sewing on.** With fewer thread changes, a part that begins within `LOCK_JUMP_MM` of where the one before with the same
 thread ends is sewn on to, without a jump, a trim or a lock.

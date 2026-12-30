@@ -21,6 +21,11 @@ import lombok.NoArgsConstructor;
  * stitches near either end of a line tie the thread off and are left alone, see
  * {@link StartingValues#TIE_OFF_REACH_MM}.
  *
+ * <p>A lock that the finishing added takes up that reach, and a file doesn't say which stitches were added. So where a
+ * line begins or ends with stitches that look like such a lock, the first short stitches within the same reach behind it
+ * tie the thread off too, when there are at most {@link StartingValues#TIE_OFF_STITCHES_BEHIND_A_LOCK} of them in a row
+ * and none is shorter than {@link StartingValues#SHORTEST_TIE_OFF_STITCH_MM}.
+ *
  * <p>The stitches of a lock that the finishing added are passed over, see {@link StitchBlock#locks()}, so a line is
  * measured as it was before. A line also ends where the thread sews on into another part.
  */
@@ -28,6 +33,7 @@ import lombok.NoArgsConstructor;
 public final class ShortStitches {
     private static final double LIMIT = StartingValues.SHORT_STITCH_MM * 10;
     private static final double REACH = StartingValues.TIE_OFF_REACH_MM * 10;
+    private static final double SHORTEST_TIE_OFF = StartingValues.SHORTEST_TIE_OFF_STITCH_MM * 10;
 
     /** How many stitches belong to a run of short ones. */
     public static int count(StitchPlan plan) {
@@ -189,6 +195,38 @@ public final class ShortStitches {
                 crowded.set(i);
             }
         }
+        BitSet fromStart = tiedOffBehindLock(line);
+        BitSet fromEnd = tiedOffBehindLock(line.reversed());
+        fromStart.stream().forEach(crowded::clear);
+        // The stitch that ends at point i of the reversed line ends at point size - i of the line.
+        fromEnd.stream().forEach(i -> crowded.clear(line.size() - i));
         return crowded;
+    }
+
+    /** The stitches that tie the thread off behind a lock at the start of the line, by the point each ends at. */
+    private static BitSet tiedOffBehindLock(List<Point> line) {
+        BitSet tieOff = new BitSet();
+        if (!Locks.beginsAsAdded(line)) {
+            return tieOff;
+        }
+        int first = Locks.STITCHES + 1;
+        double behind = 0;
+        while (first < line.size() && behind < REACH && Grid.length(line.get(first - 1), line.get(first)) >= LIMIT) {
+            behind += Grid.length(line.get(first - 1), line.get(first));
+            first++;
+        }
+        if (behind >= REACH) {
+            return tieOff;
+        }
+        int end = first;
+        boolean sure = true;
+        while (end < line.size() && Grid.length(line.get(end - 1), line.get(end)) < LIMIT) {
+            sure &= Grid.length(line.get(end - 1), line.get(end)) >= SHORTEST_TIE_OFF;
+            end++;
+        }
+        if (sure && end - first <= StartingValues.TIE_OFF_STITCHES_BEHIND_A_LOCK) {
+            tieOff.set(first, end);
+        }
+        return tieOff;
     }
 }

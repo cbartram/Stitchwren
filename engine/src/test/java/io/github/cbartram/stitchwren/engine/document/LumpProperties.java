@@ -12,6 +12,7 @@ import io.github.cbartram.stitchwren.engine.machine.MachineProfiles;
 import io.github.cbartram.stitchwren.engine.rules.ShortStitches;
 import io.github.cbartram.stitchwren.engine.validate.Correction;
 import io.github.cbartram.stitchwren.engine.validate.Finding;
+import io.github.cbartram.stitchwren.engine.validate.Fixes;
 import io.github.cbartram.stitchwren.engine.validate.PlanValidator;
 import java.util.ArrayList;
 import java.util.BitSet;
@@ -19,14 +20,17 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Random;
 import java.util.Set;
+import java.util.function.UnaryOperator;
 import net.jqwik.api.ForAll;
 import net.jqwik.api.Property;
+import net.jqwik.api.statistics.Statistics;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
 /**
  * Lumps of many stitches, tie offs and locks in all orders. The check has to say of a design alone what the rule of
- * version 0.4.1 says, which is written down again here, and a layout may get nothing from the finishing.
+ * version 0.4.1 says, which is written down again here, except for a tie off behind what looks like an added lock.
+ * A layout may get nothing from the finishing.
  */
 class LumpProperties {
     private static final MachineProfile MACHINE = MachineProfiles.load(MachineProfiles.DEFAULT_ID);
@@ -132,16 +136,88 @@ class LumpProperties {
         }
     }
 
-    @Property(tries = 20000)
+    /**
+     * Designs as they are, turned, mirrored and scaled. Where no line begins or ends as an added lock does, the check
+     * says what the old rule says. Where one does, it leaves out at most one tie off of three stitches at each such end.
+     */
+    @Property(tries = 50000)
     void aDesignAloneGetsWhatTheOldRuleSays(@ForAll long seed) {
         Random random = new Random(seed);
-        StitchPlan design = design(random);
+        StitchPlan design = transformed(design(random), random);
         Document document = Document.EMPTY.add(PlanChainTest.file("a.pes"), design);
 
         StitchPlan plan = PlanChain.run(document).plan();
 
         assertThat(plan).isEqualTo(design);
-        assertThat(ShortStitches.count(plan)).isEqualTo(old(design));
+        int locks = endsLikeALock(design);
+        assertThat(ShortStitches.count(plan)).isBetween(old(design) - 3 * locks, old(design));
+        if (locks == 0) {
+            assertThat(ShortStitches.count(plan)).isEqualTo(old(design));
+        }
+        Statistics.label("lock at an end").collect(locks > 0);
+        StitchPlan merged = ShortStitches.merge(design);
+        assertThat(merged.stitchCount()).isLessThanOrEqualTo(design.stitchCount());
+        if (ShortStitches.count(design) == 0) {
+            assertThat(merged).isEqualTo(design);
+        }
+        Fixes.applyAll(design, p -> PlanValidator.validate(p, MACHINE));
+    }
+
+    private static StitchPlan transformed(StitchPlan plan, Random random) {
+        double angle = random.nextBoolean() ? random.nextInt(4) * Math.PI / 2 : random.nextDouble() * 2 * Math.PI;
+        double scale = random.nextBoolean() ? 1 : 0.8 + random.nextDouble() * 0.45;
+        double side = random.nextBoolean() ? 1 : -1;
+        UnaryOperator<Point> map = at -> new Point(
+                scale * (side * at.x() * Math.cos(angle) - at.y() * Math.sin(angle)),
+                scale * (side * at.x() * Math.sin(angle) + at.y() * Math.cos(angle)));
+        return new StitchPlan(plan.blocks().stream()
+                .map(block -> block.withCommands(block.commands().stream()
+                        .<Command>map(command -> switch (command) {
+                            case Command.Stitch(Point to) -> new Command.Stitch(map.apply(to));
+                            case Command.Jump(Point to) -> new Command.Jump(map.apply(to));
+                            case Command.Trim trim -> trim;
+                        })
+                        .toList()))
+                .toList());
+    }
+
+    /** How many ends of lines have two holes, four stitches between them of 0.4 mm to 0.6 mm and rounding. */
+    private static int endsLikeALock(StitchPlan plan) {
+        int ends = 0;
+        for (StitchBlock block : plan.blocks()) {
+            List<long[]> line = new ArrayList<>();
+            long[] needle = null;
+            for (Command command : block.commands()) {
+                switch (command) {
+                    case Command.Stitch(Point to) -> {
+                        long[] at = {Math.round(to.x() * 10), Math.round(to.y() * 10)};
+                        if (!line.isEmpty() && length(needle, line.getLast()) != 0) {
+                            ends += like(line) + like(line.reversed());
+                            line.clear();
+                        }
+                        line.add(at);
+                        needle = at;
+                    }
+                    case Command.Jump(Point to) ->
+                            needle = new long[] {Math.round(to.x() * 10), Math.round(to.y() * 10)};
+                    case Command.Trim _ -> {
+                        ends += like(line) + like(line.reversed());
+                        line.clear();
+                    }
+                }
+            }
+            ends += like(line) + like(line.reversed());
+        }
+        return ends;
+    }
+
+    private static int like(List<long[]> line) {
+        if (line.size() < 5 || length(line.get(0), line.get(2)) != 0 || length(line.get(0), line.get(4)) != 0
+                || length(line.get(1), line.get(3)) != 0) {
+            return 0;
+        }
+        double length = length(line.get(0), line.get(1));
+        return length >= 4 && length <= 6.8 ? 1 : 0;
     }
 
     @Property(tries = 20000)
