@@ -8,6 +8,15 @@ What each version of Stitchwren brings, newest first. The page of a release show
 
 ## Unreleased
 
+## v0.5.1 (2026-12-29)
+
+### What's fixed
+- **False warnings about short stitches.** When you save several designs into one file and open that file again, the check no longer warns because of the lock stitches that the app added, as long as the design itself ends in at most three tiny stitches. With longer endings the warning can still show although nothing is wrong. It stays on purpose, because a real lump of stitches can break a needle.
+- **Messages about saving** say only what the app knows. When a virus scanner holds a copy, the message says that it couldn't be checked yet, and no longer that it may be damaged. When a project changes while the app asks about it, the message says so.
+
+### Good to know
+- Nobody has sewn the lock stitches from v0.5.0 yet. Sew combined designs on scrap fabric first. Two short [sewing tests](https://github.com/cbartram/Stitchwren/tree/main/docs/sewing-tests) help to find out whether they hold.
+
 ## v0.5.0 (2026-12-29)
 
 ### What's new

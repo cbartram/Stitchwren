@@ -7,10 +7,10 @@ Only do this with a file that comes from Christian or from this project's own Gi
 
 ## Download
 Go to the [releases page](https://github.com/cbartram/Stitchwren/releases). Under the newest version, open **Assets**
-and click the file that ends in `.dmg`, such as `Stitchwren-0.5.0.dmg`. You don't need a GitHub account.
+and click the file that ends in `.dmg`, such as `Stitchwren-0.5.1.dmg`. You don't need a GitHub account.
 
-The Mac shows a different version number for the installed app, with a first number that is one higher: 0.5.0 appears
-as 1.5.0.
+The Mac shows a different version number for the installed app, with a first number that is one higher: 0.5.1 appears
+as 1.5.1.
 
 ## Install
 1. Open the downloaded `.dmg` file. A window opens with the Stitchwren app.
